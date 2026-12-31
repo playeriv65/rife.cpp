@@ -67,7 +67,11 @@ class Positions {
 struct Places {  // an Axis with its memory
   Places() = default;
   Places(const Positions& p, int count, float step, float first);  // of a field along x or y
-  operator Axis() const { return {place.data() + Positions::kEnds, part.data() + Positions::kEnds, wide}; }
+  // Of none, as of a field that a step does not read, nothing
+  operator Axis() const {
+    if (place.empty()) return {};
+    return {place.data() + Positions::kEnds, part.data() + Positions::kEnds, wide};
+  }
   std::vector<int> place;
   std::vector<float> part;
   bool wide = false;

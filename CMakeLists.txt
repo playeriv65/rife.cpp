@@ -41,6 +41,19 @@ else()
   add_compile_options(-Wall -Wextra)
 endif()
 
+# On ARM64 the processor checks where a return goes (PAC) and, on Android, where an indirect jump may land (BTI); older ones ignore both. BTI needs every object of a
+# library: zig's runtime of C++, which the files for Linux contain, is built without it. For Windows Microsoft documents no BTI. Not for Apple, whose processors check signatures only
+# in arm64e, which is not open to programs of others
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND NOT APPLE)
+  if(ANDROID)
+    add_compile_options(-mbranch-protection=standard)
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_compile_options(-mbranch-protection=pac-ret)
+  elseif(MSVC) # clang-cl
+    add_compile_options(/clang:-mbranch-protection=pac-ret)
+  endif()
+endif()
+
 include(cmake/download.cmake)
 include(cmake/shaders.cmake)
 if(RIFE_CLI)

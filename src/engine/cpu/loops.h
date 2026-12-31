@@ -498,7 +498,7 @@ void field(const Flows& l, const Field& f, const float to_net[2], int row) {
         const int begin = _mm256_cvtsi256_si32(to);
         const I beside = _mm256_sub_epi32(to, _mm256_set1_epi32(begin));
         for (int j = 0; j < values; ++j) {
-          const float* const v = line[j] + begin - first;
+          const float* const v = line[j] + (begin - first);
           const F here = apart ? lerp(gathered(v, beside), gathered(v + 1, beside), part)
                                : lerp(_mm256_permutevar8x32_ps(_mm256_loadu_ps(v), beside), _mm256_permutevar8x32_ps(_mm256_loadu_ps(v + 1), beside), part);
           _mm256_store_ps(sum[j] + i, k && j < 4 ? _mm256_add_ps(_mm256_load_ps(sum[j] + i), here) : here);
@@ -598,7 +598,7 @@ APART void along(const Field& f, const Axis& x, const Axis& y, int row, int from
     const F t = _mm256_loadu_ps(part + i);
     const ptrdiff_t at = place[i];
     const I beside = _mm256_sub_epi32(_mm256_loadu_si256(reinterpret_cast<const I*>(place + i)), _mm256_set1_epi32(place[i]));
-    const float* const l = line[0] + at - first;
+    const float* const l = line[0] + (at - first);
     if (x.wide)
       for (int k = 0; k < values; ++k) put(k, i, lerp(gathered(l + k * (kLine + 8), beside), gathered(l + k * (kLine + 8) + 1, beside), t));
     else
@@ -804,7 +804,7 @@ void fit(const Fit& f, int x0, int x1, int y0, int y1) {
   for (int j = y0; j < y1; ++j)
     for (int i = x0; i < x1; i += 8) {
       const auto mean = [&](int k) {
-        const float *const a = sums[j - y0][k] + i - x0, *const b = sums[j - y0 + 1][k] + i - x0;
+        const float *const a = sums[j - y0][k] + (i - x0), *const b = sums[j - y0 + 1][k] + (i - x0);
         return _mm256_mul_ps(
             _mm256_add_ps(_mm256_add_ps(_mm256_loadu_ps(a), _mm256_loadu_ps(a + 1)), _mm256_add_ps(_mm256_loadu_ps(b), _mm256_loadu_ps(b + 1))), all(1.f / 64));
       };

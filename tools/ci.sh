@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | engine | arm | windows | playback | lint | web | browser | site
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | sanitize | engine | arm | windows | playback | lint | web | browser | site
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +17,31 @@ case ${1:?part} in
     ;;
   test)
     uv run pytest -q -ra -n "$jobs" -m "not engine and not playback and not screen" --durations=12
+    ;;
+  sanitize) # the tests without a GPU, and the engine on the processor, with AddressSanitizer and UndefinedBehaviorSanitizer; Linux with clang
+    dir=$build-sanitize
+    runtime=$(clang++ -print-file-name=libclang_rt.asan-x86_64.so)
+    flags="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -shared-libasan"
+    # libatomic: clang calls it where GCC does without
+    build=$dir configure -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_FLAGS_RELEASE="$flags" -DCMAKE_CXX_FLAGS_RELEASE="$flags" \
+      -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath,$(dirname "$runtime")" -DCMAKE_CXX_STANDARD_LIBRARIES=-latomic
+    cmake --build "$dir" --parallel "$jobs"
+    python=$(uv run python -c 'import sys; print(sys.executable)')
+    # Python is not built with the sanitizers, so their runtime has to come first, and libstdc++ with it, for the exceptions. It never frees what it has at its end
+    export RIFE_BUILD=$dir ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1
+    sanitized=(env LD_PRELOAD="$runtime $(clang++ -print-file-name=libstdc++.so.6)" "$python")
+    for wrong in past_the_end:heap-buffer-overflow too_large:"signed integer overflow"; do
+      if "${sanitized[@]}" -c "import ctypes; ctypes.CDLL('$(realpath "$dir")/librife_core.so').${wrong%:*}(1)" 2> "$dir/wrong.log"; then
+        echo "ci.sh: ${wrong%:*} went unnoticed" >&2
+        exit 1
+      fi
+      grep -m1 "${wrong#*:}" "$dir/wrong.log"
+    done
+    # Not the two files about what is released, which such a build is not, nor the test that reads the names in an object file, among which are the sanitizers'
+    "${sanitized[@]}" -m pytest -q -ra -n "$jobs" -m "not engine and not playback and not screen" --durations=12 \
+      --ignore=tests/test_release.py --ignore=tests/test_library.py \
+      --deselect=tests/test_processor.py::test_nothing_of_the_file_for_one_kind_of_processor_can_be_taken_by_others
+    OMP_NUM_THREADS=1 "${sanitized[@]}" -m pytest -q -ra -n "$jobs" -m engine --durations=6 tests/test_engine.py -k cpu
     ;;
   engine) # every kernel set and size: on a GPU (RIFE_GPU), or on Mesa's Vulkan for the CPU with many processors. Not on GitHub
     LP_NUM_THREADS=${LP_NUM_THREADS:-1} OMP_NUM_THREADS=1 uv run pytest -q -ra -n "$jobs" -m engine --durations=12

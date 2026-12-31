@@ -17,6 +17,7 @@ mkdir -p "$work/$name"/{lib,include}
 "$strip" -o "$work/$name/lib/librife.so" "$build/librife.so"
 "$strip" -o "$work/$name/lib/librife_program.so" "$build/rife" # Android unpacks only names like these
 cp "$build"/librife_dsp_v*.so "$work/$name/lib/"
+python3 tools/package.py protected "$work/$name/lib/librife.so" "$work/$name/lib/librife_program.so"
 cp include/rife.h "$work/$name/include/"
 cp LICENSE NOTICE "$work/$name/"
 mkdir -p "$out"
