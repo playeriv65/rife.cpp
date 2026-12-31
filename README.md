@@ -11,7 +11,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64), Linux (x64, ARM64) and Android (arm64). The model comes along where the table does not say otherwise.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64) and Android (arm64). The model comes along where the table does not say otherwise.
 
 | file | |
 |---|---|
@@ -23,7 +23,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 | `rife.cpp-<version>-program-android-arm64.tar.gz` | program and C library for Android 12 and later, without the model |
 | `rife.cpp-<version>-npm.tgz` | package for browsers, without the model |
 
-It runs on GPUs with a current driver. Without one the processor computes, more slowly, if it has AVX2 or is one of ARM under Linux ([docs/cpu.md](docs/cpu.md)). The engine has no other dependencies; two things around it can be missing:
+It runs on GPUs with a current driver. Without one the processor computes, more slowly, if it has AVX2 or is one of ARM under Linux or Windows ([docs/cpu.md](docs/cpu.md)). The engine has no other dependencies; two things around it can be missing:
 
 - **ffmpeg** is only needed for video files on the command line ([installation](#first-command)), not for pictures, and not for the library, the Python package or the filter.
 - **The Vulkan loader** comes with the graphics driver on Windows, and with the packages of Mesa (AMD, Intel) on Linux. With NVIDIA's driver on Ubuntu, install `libvulkan1` if it is missing (Fedora: `vulkan-loader`).
