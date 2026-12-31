@@ -48,7 +48,7 @@ def between(program, folder, *options):
     'gpus, ids, chosen, says',
     [
         ('', ['0', '1', 'cpu'], False, None),
-        ('old', ['cpu', '0'], True, 'old: the driver has no scalarBlockLayout'),
+        ('old', ['cpu', '0'], True, 'old: the driver has no storageBuffer16BitAccess'),
         ('no Vulkan', ['cpu'], True, 'Vulkan does not start'),
         ('software', ['cpu', '0'], True, 'is software'),
     ],

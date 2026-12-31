@@ -287,7 +287,6 @@ struct Features {
   VkPhysicalDeviceSamplerYcbcrConversionFeatures ycbcr = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_YCBCR_CONVERSION_FEATURES};
   VkPhysicalDeviceShaderFloat16Int8Features small = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES};
   VkPhysicalDevice8BitStorageFeatures storage8 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES};
-  VkPhysicalDeviceScalarBlockLayoutFeatures scalar = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SCALAR_BLOCK_LAYOUT_FEATURES};
   VkPhysicalDeviceBufferDeviceAddressFeatures address = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES};
   VkPhysicalDeviceVulkanMemoryModelFeatures memory = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_MEMORY_MODEL_FEATURES};
   VkPhysicalDeviceSubgroupSizeControlFeatures waves = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};
@@ -302,7 +301,6 @@ struct Features {
     add(ycbcr, VK_API_VERSION_1_1, "VK_KHR_sampler_ycbcr_conversion");
     add(small, VK_API_VERSION_1_2, "VK_KHR_shader_float16_int8");
     add(storage8, VK_API_VERSION_1_2, "VK_KHR_8bit_storage");
-    add(scalar, VK_API_VERSION_1_2, "VK_EXT_scalar_block_layout");
     add(address, VK_API_VERSION_1_2, "VK_KHR_buffer_device_address");
     add(memory, VK_API_VERSION_1_2, "VK_KHR_vulkan_memory_model");
     add(waves, VK_API_VERSION_1_3, "VK_EXT_subgroup_size_control");
@@ -312,7 +310,7 @@ struct Features {
   Features& operator=(const Features&) = delete;
 };
 // Every feature that the kernels need is asked for; a GPU without one of them is refused. Without shaderFloat16 it gets the plain kernels in fp32
-#define NEEDED(X) X(storage16, storageBuffer16BitAccess) X(scalar, scalarBlockLayout) X(f.features, shaderStorageImageExtendedFormats)
+#define NEEDED(X) X(storage16, storageBuffer16BitAccess) X(f.features, shaderStorageImageExtendedFormats)
 #define NEEDED_FOR_MATRICES(X) X(memory, vulkanMemoryModel) X(memory, vulkanMemoryModelDeviceScope) X(waves, subgroupSizeControl) X(waves, computeFullSubgroups)
 
 void ask_for_features(VkInstance instance_, VkPhysicalDevice p, Features& have) {

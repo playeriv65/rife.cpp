@@ -265,7 +265,7 @@ std::vector<Engine::Gpu> Engine::gpus() {
        "",
        {{"matrix", "matrix units", "none", "16x16x16", true, kernels.rfind("matrix", 0) == 0 ? RIFE_USED : RIFE_NOT_USED}},
        dsp},
-      {"old", "1", "none 1", {"plain"}, "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, ""}};
+      {"old", "1", "none 1", {"plain"}, "other", "1.1.0", size_t{1} << 30, "the driver has no storageBuffer16BitAccess; update the graphics driver", {}, ""}};
   const std::string faults = environment("RIFE_STUB_FAULTS");
   if (faults == "dsp=program" || faults == "dsp=permission") all[0].dsp.clear();
   if (!all[0].dsp.empty()) all[0].features.push_back({"dsp", "NPU", "Hexagon", "v81, 8 MB", true, RIFE_USED});
@@ -304,7 +304,7 @@ Tuning Engine::tune(const Model& model, const rife_options&, const std::string&,
 }
 
 rife_rates Engine::measure(int gpu, const std::string&, bool briefly) {
-  if (gpu) throw Failure(RIFE_NO_DEVICE, "the driver has no scalarBlockLayout; update the graphics driver");
+  if (gpu) throw Failure(RIFE_NO_DEVICE, "the driver has no storageBuffer16BitAccess; update the graphics driver");
   if (briefly) return {100, 0, 0, 8, 0, 0, 0, 0, 0};
   return {100, 80, 90, 8, 4, 0, 0, 50, 0};
 }
