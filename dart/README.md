@@ -37,15 +37,23 @@ await between.close();
 
 ## The library
 
-Windows x64 and ARM64, Linux x64 and ARM64 (glibc 2.28 or later): the build downloads the one of the release and checks its SHA-256. For Android ARM64, or a library of your own, name the file in the `pubspec.yaml` of the app:
+Windows x64 and ARM64, Linux x64 and ARM64 (glibc 2.28 or later), Android ARM64 (Android 12 or later) and, from the release after 0.2.3, macOS 13 or later on Apple processors and iOS 16 or later (devices, and the simulator on Apple processors): the build downloads the one of the release and checks its SHA-256. An app also builds for other targets; there `devices()` and `Interpolator` throw an `UnsupportedError`. For a library of your own, name the file in the `pubspec.yaml` of the app:
 
 ```yaml
 hooks:
   user_defines:
     rife_cpp:
-      android_arm64: native/librife.so # or linux_x64, linux_arm64, windows_x64, windows_arm64
+      android_arm64: native/librife.so # or linux_x64, linux_arm64, windows_x64, windows_arm64, macos_arm64, ios_arm64, ios_arm64_simulator
 ```
 
-The one for Android is `lib/librife.so` in `rife.cpp-<version>-program-android-arm64.tar.gz` of the [release](https://github.com/playeriv65/rife.cpp/releases/latest). It fits memory pages of 16 KB, and the package adds no permission to an app.
+The library for Android fits memory pages of 16 KB, and the package adds no permission to an app.
+
+In an app for iOS:
+
+- Set the deployment target to 16.0.
+- Give `Interpolator` a folder of the app as `cache`.
+- Flutter puts no privacy manifest into the framework that it makes of the library. The library asks for the size of its files, so the `PrivacyInfo.xcprivacy` of the app names the category `NSPrivacyAccessedAPICategoryFileTimestamp` with the reasons `C617.1` and `3B52.1`.
+
+A Flutter app for macOS and iOS: [example/flutter](example/flutter).
 
 Apache-2.0; the model is MIT, from [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) with copyright by hzwer.

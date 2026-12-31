@@ -6,32 +6,27 @@ import 'package:crypto/crypto.dart';
 import 'package:hooks/hooks.dart';
 import 'package:rife_cpp/src/release.dart';
 
-/// Bundles the library that the app's pubspec.yaml names for the target, or else the one of the release.
+/// Bundles the library that the app's pubspec.yaml names for the target, or else the one of the release. For a target
+/// without either, the app builds without a library, and the package says so when it is used.
 Future<void> main(List<String> args) => build(args, (input, output) async {
   if (!input.config.buildCodeAssets) return;
   final code = input.config.code;
-  final target = '${code.targetOS.name}_${code.targetArchitecture.name}';
-  final given = input.userDefines.path(target);
-  if (given != null) output.dependencies.add(given);
+  final simulator = code.targetOS == OS.iOS && code.iOS.targetSdk == IOSSdk.iPhoneSimulator ? '_simulator' : '';
+  final target = '${code.targetOS.name}_${code.targetArchitecture.name}$simulator';
+  var file = input.userDefines.path(target);
+  if (file != null) {
+    output.dependencies.add(file);
+  } else {
+    final archive = archives[target];
+    if (archive == null) return;
+    file = await _released(archive, target, code.targetOS, input.outputDirectoryShared);
+  }
   output.assets.code.add(
-    CodeAsset(
-      package: input.packageName,
-      name: 'src/rife.g.dart',
-      linkMode: DynamicLoadingBundled(),
-      file: given ?? await _released(target, code.targetOS, input.outputDirectoryShared),
-    ),
+    CodeAsset(package: input.packageName, name: 'src/rife.g.dart', linkMode: DynamicLoadingBundled(), file: file),
   );
 });
 
-Future<Uri> _released(String target, OS os, Uri folder) async {
-  final archive = archives[target];
-  if (archive == null) {
-    throw BuildError(
-      message:
-          'rife.cpp $version has no library for $target. Name a file in pubspec.yaml:\n'
-          'hooks:\n  user_defines:\n    rife_cpp:\n      $target: path/to/${os.dylibFileName('rife')}',
-    );
-  }
+Future<Uri> _released((String, String, String) archive, String target, OS os, Uri folder) async {
   final (name, hash, member) = archive;
   final library = File.fromUri(folder.resolve('$version/$target/${os.dylibFileName('rife')}'));
   if (library.existsSync()) return library.uri;

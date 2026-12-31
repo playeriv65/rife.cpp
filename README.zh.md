@@ -11,7 +11,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 下载
 
-**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64、ARM64）、Linux（x64、ARM64）和 Android（arm64）。除表中注明的以外，都已带模型。
+**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64、ARM64）、Linux（x64、ARM64）和 Android（arm64）；0.2.3 之后的版本还支持 Apple 处理器的 [macOS](#macos)。除表中注明的以外，都已带模型。
 
 | 文件 | |
 |---|---|
@@ -164,7 +164,9 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 ## macOS
 
-引擎和命令行程序可以从源码编译，支持 Metal 和 Vulkan，2026-12-30 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)）。还没有编译好的下载。
+0.2.3 之后的版本提供 Apple 处理器 Mac 的命令行程序 `rife`、C 库和 Python 包，用 Metal 计算，[也可以用 Vulkan](docs/metal.md#vulkan-on-a-mac)。2026-12-31 在 GitHub 的虚拟 Mac（M1，macOS 15 和 26）上测试通过。编译时的最低目标是 macOS 13。
+
+下载的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl` 和 `tar` 下载解压的可以直接运行；浏览器下载的程序会被系统拦下：执行 `xattr -dr com.apple.quarantine <文件夹>`，或在“系统设置 > 隐私与安全性”里允许。
 
 ## 编译
 

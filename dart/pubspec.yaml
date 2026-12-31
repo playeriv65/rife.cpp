@@ -10,7 +10,9 @@ environment:
 
 platforms:
   android:
+  ios:
   linux:
+  macos:
   windows:
 dependencies:
   archive: ^4.8.3

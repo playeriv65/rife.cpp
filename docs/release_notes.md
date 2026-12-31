@@ -1,21 +1,25 @@
 Less time per frame on NVIDIA, and Android programs that use the NPU of a Snapdragon. How to start: [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.md). 中文见下方。
 
-| | Windows x64 | Windows ARM64 | Linux x64 | Linux ARM64 |
-|---|---|---|---|---|
-| **Command line program `rife`**: videos, folders of pictures; takes the arguments of rife-ncnn-vulkan, with [few differences](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/cli.md#short-form) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-windows-x64.zip) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-windows-arm64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-linux-arm64.tar.gz) |
-| C and C++ library | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-windows-x64.zip) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-windows-arm64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-linux-arm64.tar.gz) |
-| Python 3.10 and later | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-win_arm64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-manylinux_2_28_x86_64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-manylinux_2_28_aarch64.whl) |
-| Filter for mpv with VapourSynth | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-windows-x64.zip) | no VapourSynth there | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-linux-arm64.tar.gz) |
-| Node for ComfyUI, needs the wheel | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-comfyui.zip) | the same | the same | the same |
+| | Windows x64 | Windows ARM64 | Linux x64 | Linux ARM64 | macOS (Apple processor) |
+|---|---|---|---|---|---|
+| **Command line program `rife`**: videos, folders of pictures; takes the arguments of rife-ncnn-vulkan, with [few differences](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/cli.md#short-form) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-windows-x64.zip) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-windows-arm64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-linux-arm64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-program-macos-arm64.tar.gz) |
+| C and C++ library | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-windows-x64.zip) | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-windows-arm64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-linux-arm64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-macos-arm64.tar.gz) |
+| Python 3.10 and later | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-win_amd64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-win_arm64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-manylinux_2_28_x86_64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-manylinux_2_28_aarch64.whl) | [wheel](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife_cpp-{version}-py3-none-macosx_13_0_arm64.whl) |
+| Filter for mpv with VapourSynth | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-windows-x64.zip) | no VapourSynth there | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-linux-arm64.tar.gz) | — |
+| Node for ComfyUI, needs the wheel | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-comfyui.zip) | the same | the same | the same | — |
 
 Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-program-android-arm64.tar.gz` for Android ([for Kotlin and Java](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)) and `rife.cpp-{version}-npm.tgz` for [browsers](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md). The two `update` files are for RIFE Kit alone.
+
+For apps: [library for iOS](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-library-ios.tar.gz) 16 and later.
+
+The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` in a terminal, bring runs as it is. After a download with a browser macOS refuses to open the program: take the mark off with `xattr -dr com.apple.quarantine <folder>`, or allow it in System Settings, Privacy & Security.
 
 **New**
 
 - **Faster on NVIDIA**, most of all with the original RIFE 4.25 lite: a new 1080p frame takes 2.33 ms on a Quadro RTX 6000, with `backend=cuda` 2.11 ms.
 - **Every GPU tries its fastest kernels first.** If the test picture of the first start is wrong or the driver fails, slower ones take over. The result is kept until the driver changes.
 - **Android**: program and C library to download. On a Snapdragon 8 Elite Gen 5 GPU and NPU compute together: 4.97 ms for a new 1080p frame at `quality` on a OnePlus 15, 7.64 ms with the GPU alone.
-- **macOS**, built from source: [Vulkan beside Metal](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac).
+- **macOS**: program, C library and Python package to download, with Metal and [Vulkan beside it](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac); a library for iOS. The Dart package takes them into apps for macOS and iOS.
 
 **Fixed**
 
@@ -37,12 +41,14 @@ Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-p
 
 NVIDIA 上每帧用时更短，Android 程序可以使用骁龙的 NPU。用法见 [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.zh.md)。下载见上面的表；Python 包用 `python -m pip install -U rife-cpp` 更新。附件里还有 Android 的 `rife.cpp-{version}-program-android-arm64.tar.gz`（[Kotlin 和 Java 的库](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)）和[浏览器](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md)的 `rife.cpp-{version}-npm.tgz`；名字里带 `update` 的两个文件只供 RIFE Kit 使用。
 
+macOS 的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl` 和 `tar` 下载解压的可以直接运行；浏览器下载的程序会被系统拦下：执行 `xattr -dr com.apple.quarantine <文件夹>`，或在“系统设置 > 隐私与安全性”里允许。
+
 **新增**
 
 - **NVIDIA 上更快**，RIFE 4.25 lite 原版权重提升最大：Quadro RTX 6000 上 1080p 一个新帧用 2.33 ms，加 `backend=cuda` 用 2.11 ms。
 - **所有 GPU 都先尝试最快的内核。** 第一次启动时计算一张测试图，画面不对或驱动出错就换用较慢的内核。结果会保存，驱动更新后重新检查。
 - **Android**：提供命令行程序和 C 库的下载。在骁龙 8 Elite Gen 5 上由 GPU 和 NPU 一起计算：一加 15 上 1080p、`quality` 级，一个新帧用 4.97 ms，只用 GPU 是 7.64 ms。
-- **macOS**（从源码编译）：除 Metal 外，[也可以用 Vulkan](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac)。
+- **macOS**：命令行程序、C 库和 Python 包可直接下载，用 Metal，[也可以用 Vulkan](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac)；另有 iOS 的库。Dart 包会把它们打进 macOS 和 iOS 应用。
 
 **修复**
 

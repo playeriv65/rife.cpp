@@ -11,7 +11,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64) and Android (arm64). The model comes along where the table does not say otherwise.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64) and Android (arm64); from the release after 0.2.3 also for [macOS](#macos) on Apple processors. The model comes along where the table does not say otherwise.
 
 | file | |
 |---|---|
@@ -165,7 +165,9 @@ Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/ho
 
 ## macOS
 
-The engine and the program build from source, with Metal and with Vulkan, tested on a virtual M1 of GitHub on 2026-12-30 ([docs/metal.md](docs/metal.md)). There is no download yet.
+From the release after 0.2.3: the program `rife`, the C library and the Python package for Macs with an Apple processor, computing with Metal, or with [Vulkan beside it](docs/metal.md#vulkan-on-a-mac). Tested on virtual Macs of GitHub (M1, macOS 15 and 26) on 2026-12-31. The deployment target is macOS 13.
+
+The downloads are not notarised by Apple. What `pip`, or `curl` and `tar` in a terminal, bring runs as it is. After a download with a browser macOS refuses to open the program: take the mark off with `xattr -dr com.apple.quarantine <folder>`, or allow it in System Settings, Privacy & Security.
 
 ## Build
 

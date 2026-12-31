@@ -1,4 +1,4 @@
-# The package for Swift (swift/README.md): the engine for macOS and iOS as one XCFramework, and its tests against PyTorch on the Mac and in the simulator, whose
+# The package for Swift (swift/README.md): the engine for Apple's systems as one XCFramework, and its tests against PyTorch on the Mac and in the simulators, whose
 # GPU is the virtual one of GitHub's Mac: its pictures count, its times do not
 name: swift
 on:
@@ -77,6 +77,21 @@ jobs:
           device=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
           TEST_RUNNER_RIFE_TEST_DATA=$RIFE_TEST_DATA xcodebuild test -scheme "$scheme" -destination "id=$device" > simulator.log 2>&1 || failed=1
           grep -E "dB|devices|✔|✘|error:|recorded an issue|TEST" simulator.log | cut -c1-300; exit ${failed:-0}
+      - name: Mac Catalyst, and the simulators of tvOS and visionOS
+        if: ${{ !cancelled() }}
+        run: |
+          scheme=$(xcodebuild -list -json 2> /dev/null | python3 -c 'import json, sys; print(next(iter(json.load(sys.stdin)["workspace"]["schemes"])))')
+          try() { # <name> <destination>
+            echo "== $1"
+            TEST_RUNNER_RIFE_TEST_DATA=$RIFE_TEST_DATA xcodebuild test -scheme "$scheme" -destination "$2" > "$1.log" 2>&1 || failed=1
+            grep -E "dB|devices|✔|✘|error:|recorded an issue|TEST" "$1.log" | cut -c1-300 || true
+          }
+          xcrun simctl list devices available
+          try catalyst 'platform=macOS,variant=Mac Catalyst'
+          for device in 'Apple TV' 'Apple Vision'; do
+            id=$(xcrun simctl list devices available | grep -m1 "$device" | grep -oE '[0-9A-F-]{36}') && try "${device#Apple }" "id=$id" || { echo "no simulator: $device"; failed=1; }
+          done
+          exit ${failed:-0}
       - name: Format
         if: ${{ !cancelled() }}
         run: swift --version && swift format lint --strict -r --configuration swift/.swift-format Package.swift swift

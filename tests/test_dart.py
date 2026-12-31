@@ -2,6 +2,7 @@
 
 import os
 import platform
+import re
 import shutil
 import subprocess
 from subprocess import PIPE, STDOUT
@@ -31,12 +32,43 @@ def package(tmp_path_factory):
     return folder / 'dart'
 
 
+WITHOUT = """import 'package:rife_cpp/rife_cpp.dart';
+
+Future<void> main() async {
+  for (final use in [devices, () async => Interpolator('model.gguf')]) {
+    try {
+      await use();
+      throw StateError('there is a library');
+    } on UnsupportedError catch (e) {
+      print(e.message);
+    }
+  }
+}
+"""
+
+
+def test_without_a_library(tmp_path):
+    """As on a target that no release has a library for: the program builds, and the package says so when it is used"""
+    for name in ('dart', 'include'):
+        shutil.copytree(ROOT / name, tmp_path / name, ignore=shutil.ignore_patterns('.dart_tool'))
+    release = tmp_path / 'dart/lib/src/release.dart'
+    text, count = re.subn(r'(?s)(?<=archives = )\{.*\};', '<String, (String, String, String)>{};', release.read_text())
+    assert count == 1
+    release.write_text(text)
+    (tmp_path / 'dart/bin').mkdir()
+    (tmp_path / 'dart/bin/without.dart').write_text(WITHOUT)
+    dart(tmp_path / 'dart', 'pub', 'get')
+    said = dart(tmp_path / 'dart', 'run', 'bin/without.dart')
+    assert said.count('rife_cpp has no library') == 2, said
+
+
 def dart(package, *arguments, **settings):
     """Dart writes to stdout what fails"""
     r = subprocess.run(
         [DART, *arguments], cwd=package, env=os.environ | settings, stdout=PIPE, stderr=STDOUT, check=False
     )
     assert r.returncode == 0, r.stdout.decode(errors='replace')
+    return r.stdout.decode(errors='replace')
 
 
 def test_format_and_analysis(package):
