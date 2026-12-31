@@ -144,7 +144,6 @@ public class Lab extends Activity {
       String[] said = read(log).split("\n");
       r.put("last_line", said[said.length - 1]);
       logcat(name, clock);
-      if (status > 128) keep_cache(name);
     }
     line(r);
     // Once more into the system's log, which Test Lab reads all the time: the files are lost if the phone restarts
@@ -179,12 +178,6 @@ public class Lab extends Activity {
     java.util.regex.Matcher pid = java.util.regex.Pattern.compile("pid=(\\d+)").matcher(p.toString());
     if (pid.find()) android.os.Process.sendSignal(Integer.parseInt(pid.group(1)), android.os.Process.SIGNAL_KILL);
     p.destroyForcibly();
-  }
-
-  /** Drivers have crashed at the compiled kernels that they had written themselves */
-  private void keep_cache(String name) throws IOException {
-    for (File f : getFilesDir().listFiles())
-      if (f.getName().startsWith("pipelines-")) Files.copy(f.toPath(), new File(out, name + "." + f.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING);
   }
 
   /** needs: "a, !b, c~text": a ended well, b did not, the output of c has this text. Returns what is not so */

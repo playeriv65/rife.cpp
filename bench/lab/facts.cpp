@@ -144,6 +144,7 @@ int end_badly(const std::string& how) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::printf("{\"page_bytes\": %ld}\n", sysconf(_SC_PAGESIZE));
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const VkApplicationInfo app = {VK_STRUCTURE_TYPE_APPLICATION_INFO, nullptr, "facts", 1, nullptr, 0, VK_API_VERSION_1_1};
   const VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, nullptr, 0, &app, 0, nullptr, 0, nullptr};

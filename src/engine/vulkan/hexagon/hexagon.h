@@ -14,13 +14,10 @@ class Hexagon {
     int generation = 0;    // 81: Hexagon v81; 0: there is none
     uint32_t on_chip = 0;  // bytes of memory
     bool open = false;     // to programs without root
+    std::string program() const;
+    std::string program_id() const;  // empty when unavailable or closed to apps
   };
   static Unit unit();
-  // Whether the engine uses that of this device. untested: also of the generations that dsp/ is built for but that nobody has tried yet, for bench
-  // (docs/hexagon.md)
-  static bool usable(bool untested = false);
-  static std::string program();     // the file with the program for this device's DSP
-  static std::string program_id();  // a number made of its content; empty: it is not where the driver would look for it
   static constexpr int kEconomical = 2;
 
   // corner: voltage level (dsp/calls.h), 0 is the fastest. on_chip: bytes of its memory, as if it had no more, for bench; 0: all
@@ -42,6 +39,7 @@ class Hexagon {
   char* memory = nullptr;
   size_t size = 0;
   int dma_buf = -1;
+  uint32_t weights = 0, weight_bytes = 0;  // one set of filters shared by all picture sizes
 
  private:
   uint64_t session_ = 0;

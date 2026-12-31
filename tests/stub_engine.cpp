@@ -6,8 +6,7 @@
 // such as "matrix=wrong plain=crash", are what its kernels do, "cpu=wrong" what the processor does. RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one
 // that does not run the engine, "software" for one that is a program on the processor. RIFE_STUB_CPU: what the processor lacks. RIFE_STUB_DSP is the signal
 // processor beside the GPU, "dsp=" in RIFE_STUB_FAULTS what the two do together; also "absent": it does not start, "other": it has no room, and "lost": it
-// stops, after RIFE_STUB_LOSE frames of a film. While the file RIFE_STUB_HOLD exists, the GPU alone does not finish a test picture. RIFE_STUB_BUSY: rife_tune
-// finds other programs on the GPU.
+// stops, after RIFE_STUB_LOSE frames of a film. RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -15,7 +14,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -139,7 +137,8 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
   if (const size_t at = faults.find(own); at != std::string::npos) state_->fault = faults.substr(at + own.size(), faults.find(' ', at) - at - own.size());
   state_->dsp = faulty == "dsp" && state_->fault != "other";
   if (state_->fault == "absent") throw DspFailure("the \"DSP\" does not start");
-  if (state_->fault == "lost") {
+  if (state_->fault == "matrix") throw DspFailure("the DSP matrix product is wrong");
+  if (state_->fault == "lost" || state_->fault == "timeout" || state_->fault == "remote_crash") {
     const std::string frames = environment("RIFE_STUB_LOSE");
     if (frames.empty() || video.width != Check::kWidth) state_->until = std::atoi(frames.c_str());
   }
@@ -181,10 +180,10 @@ double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& give
                                const Beside* beside) {
   const rife_frame a = state_->lying(given_a), b = state_->lying(given_b);
   state_->work();
-  if (state_->until-- <= 0) throw DspFailure("the \"DSP\" is gone");
-  if (state_->video.width == Check::kWidth && !state_->dsp) {
-    std::error_code ignored;
-    while (std::filesystem::exists(environment("RIFE_STUB_HOLD"), ignored)) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  if (state_->until-- <= 0) {
+    if (state_->fault == "timeout") throw DspFailure("the DSP timed out");
+    if (state_->fault == "remote_crash") throw DspFailure("the DSP process exited");
+    throw DspFailure("the \"DSP\" is gone");
   }
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
@@ -267,7 +266,9 @@ std::vector<Engine::Gpu> Engine::gpus() {
        {{"matrix", "matrix units", "none", "16x16x16", true, kernels.rfind("matrix", 0) == 0 ? RIFE_USED : RIFE_NOT_USED}},
        dsp},
       {"old", "1", "none 1", {"plain"}, "other", "1.1.0", size_t{1} << 30, "the driver has no scalarBlockLayout; update the graphics driver", {}, ""}};
-  if (!dsp.empty()) all[0].features.push_back({"dsp", "NPU", "Hexagon", "v81, 8 MB", true, RIFE_USED});
+  const std::string faults = environment("RIFE_STUB_FAULTS");
+  if (faults == "dsp=program" || faults == "dsp=permission") all[0].dsp.clear();
+  if (!all[0].dsp.empty()) all[0].features.push_back({"dsp", "NPU", "Hexagon", "v81, 8 MB", true, RIFE_USED});
   const std::string which = environment("RIFE_STUB_GPUS");
   if (which == "no Vulkan") throw Failure(RIFE_NO_DEVICE, "Vulkan does not start");
   if (which == "none") all.clear();

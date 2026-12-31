@@ -3,7 +3,6 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
-#include <algorithm>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +15,7 @@
 #include "AEEStdErr.h"
 #include "dsp/calls.h"
 #include "dsp/net.h"
+#include "relay.h"
 #include "remote.h"
 #include "rpcmem.h"
 
@@ -48,8 +48,6 @@ void check(int error, const char* what) {
   std::snprintf(code, sizeof(code), " (0x%x)", static_cast<unsigned>(error));
   throw Failure(RIFE_NO_DEVICE, "the DSP does not work: " + std::string(what) + code);
 }
-constexpr int kTested[] = {81}, kUntested[] = {73, 75, 79};  // cmake/hexagon.cmake builds a program for each
-
 // The driver looks for that program in this variable's folders, with ; between them: that of this library, unless the caller has set it
 std::string folders() {
   if (const char* const given = std::getenv("ADSP_LIBRARY_PATH")) return given;
@@ -72,7 +70,21 @@ int call(uint64_t session, int method, const void* in, size_t in_bytes, void* ou
   int n = 0;
   if (in) args[n++].buf = {const_cast<void*>(in), in_bytes};
   if (out) args[n++].buf = {out, out_bytes};
-  return invoke(session, REMOTE_SCALARS_MAKE(method, in ? 1 : 0, out ? 1 : 0), args);
+  const auto run = [&] { return invoke(session, REMOTE_SCALARS_MAKE(method, in ? 1 : 0, out ? 1 : 0), args); };
+  if (method == CALL_RUN) return run();  // the thread watching the shared words also watches for return
+  DspReturn returned;
+  bool expired = false;
+  std::thread watchdog([&] {
+    returned.wait(std::chrono::seconds(1), [&] {
+      expired = true;
+      end_process();
+    });
+  });
+  const int error = run();
+  returned.finish();
+  watchdog.join();
+  if (expired) throw DspFailure("DSP setup call " + std::to_string(method) + " timed out");
+  return error;
 }
 void end_session(uint64_t session) {
   if (const auto f = driver<decltype(&remote_handle64_close)>("remote_handle64_close")) f(session);
@@ -94,15 +106,10 @@ Hexagon::Unit Hexagon::unit() {
   return u;  // HMX_SUPPORT_DEPTH says nothing: it is 0 on the OnePlus 15, which has the matrix unit
 }
 
-bool Hexagon::usable(bool untested) {
-  const Unit u = unit();
-  const auto among = [&](const auto& list) { return std::find(std::begin(list), std::end(list), u.generation) != std::end(list); };
-  return u.open && (among(kTested) || (untested && among(kUntested)));
-}
+std::string Hexagon::Unit::program() const { return "librife_dsp_v" + std::to_string(generation) + ".so"; }
 
-std::string Hexagon::program() { return "librife_dsp_v" + std::to_string(unit().generation) + ".so"; }
-
-std::string Hexagon::program_id() {
+std::string Hexagon::Unit::program_id() const {
+  if (!open || !generation) return {};
   std::istringstream all(folders());
   for (std::string folder; std::getline(all, folder, ';');) {
     std::ifstream file(folder + "/" + program(), std::ios::binary);
@@ -121,7 +128,7 @@ Hexagon::Hexagon(int corner, uint32_t on_chip) {
   remote_rpc_control_unsigned_module own = {CDSP_DOMAIN_ID, 1};
   check(needed<decltype(&remote_session_control)>("remote_session_control")(DSPRPC_CONTROL_UNSIGNED_MODULE, &own, sizeof(own)),
         "it takes no programs of others");
-  const std::string file = program();
+  const std::string file = unit().program();
   check(needed<decltype(&remote_handle64_open)>("remote_handle64_open")(("file:///" + file + "?rife_dsp_skel_handle_invoke&_modver=1.0&_dom=cdsp").c_str(),
                                                                         &session_),
         (file + " does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names").c_str());
@@ -137,7 +144,8 @@ Hexagon::Hexagon(int corner, uint32_t on_chip) {
                  : code == AEE_ENOMEMORY  ? "cannot get on-chip memory"
                                           : "its units do not start, or another program has them");
     int32_t works = 0;
-    if (call(session_, CALL_MATRIX, nullptr, 0, &works, sizeof(works)) || !works) throw Failure(RIFE_NO_DEVICE, "the DSP has no matrix unit for fp16");
+    check(call(session_, CALL_MATRIX, nullptr, 0, &works, sizeof(works)), "matrix check failed");
+    if (!works) throw Failure(RIFE_NO_DEVICE, "the DSP returned a wrong fp16 matrix product");
   } catch (...) {
     end_session(session_);
     throw;
@@ -193,7 +201,8 @@ int Hexagon::load(size_t description) {
 }
 
 std::vector<double> Hexagon::run(int network, int first, int last, int slot) const {
-  std::vector<double> us(size_t{3} * (last - first + 1));
+  const auto stages = static_cast<size_t>(last - first + 1);
+  std::vector<double> us(3 * stages);
 #ifdef RIFE_FAULTS
   // To see on a phone what follows: RIFE_DSP_ENDS is the number of calls after which its process there ends
   static std::atomic<int> calls{0};

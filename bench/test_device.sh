@@ -26,7 +26,7 @@ echo "== the GPU" | tee -a result.txt
 run 1080p.bin --gpu-only --seconds 1
 grep -q '"check"' result.txt || { echo "The GPU cannot be used, see the last line."; exit; }
 echo "== the DSP" | tee -a result.txt # generation, on-chip memory, a product of the matrix unit, the picture
-run 1080p.bin --untested-dsp --seconds 1
+run 1080p.bin --seconds 1
 dsp=no
 if grep -q '"room": false' result.txt; then
   echo "The DSP has too little memory for this picture." | tee -a result.txt
@@ -41,7 +41,7 @@ fi
 : > cases.txt
 add() { echo "$1|./bench model.gguf $2 --play 24 --seconds \$seconds" >> cases.txt; }
 for level in 360-4 480-4 720-4 720-5 1080-5; do add "1080p_${level}_gpu" "1080p.bin --level $level --gpu-only"; done
-[ $dsp = no ] || for level in 360-4 480-4; do add "1080p_${level}_dsp" "1080p.bin --level $level --untested-dsp"; done
+[ $dsp = no ] || for level in 360-4 480-4; do add "1080p_${level}_dsp" "1080p.bin --level $level"; done
 for level in 480-4 720-4 1080-4 1080-5; do add "4K_${level}_gpu" "4K.bin --level $level --gpu-only"; done
 "$ADB" push cases.txt "$DIR/" > /dev/null
 echo "== every level once, which compiles its kernels"

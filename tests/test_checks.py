@@ -372,7 +372,7 @@ def test_a_model_that_the_dsp_does_not_compute(start, small_model):
 
 
 FILM = f"""
-import os, sys, time
+import sys
 import numpy as np
 sys.path[:0] = [{str(ROOT / 'python')!r}, {str(ROOT / 'tests')!r}]
 from concurrent.futures import ThreadPoolExecutor
@@ -388,17 +388,15 @@ def show(n):
     levels.append(level)
     if level >= 0:
         out = net.interpolate(frames[n], frames[n + 1], 0.25, level)
-        assert (out[0] == 5 * n).all()
-    time.sleep(0.02)
-print(net.kernels())
+        assert all((plane == 5 * n).all() for plane in out)
+before = net.kernels()
+print(before)
 with ThreadPoolExecutor(3) as threads:
     list(threads.map(show, range(39)))
 unready = levels.count(-1)
-if 'RIFE_STUB_HOLD' in os.environ:
-    os.remove(os.environ['RIFE_STUB_HOLD'])
 show(38)
-while levels[-1] < 0:  # a film that plays does not wait: it goes on until the GPU alone is there
-    show(38)
+if before == {BOTH!r} and net.kernels() == {MATRIX!r}:
+    assert any(result == 'lost' and detail for _, _, result, _, detail in net.library.checks(0, cache))
 print(net.kernels())
 print(levels[0], unready, levels[-1])
 """
@@ -407,12 +405,21 @@ print(levels[0], unready, levels[-1])
 @pytest.fixture
 def film(model, tmp_path):
     def film(realtime, faults='dsp=lost', **environment):
-        env = {**os.environ, 'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_FAULTS': faults, 'RIFE_STUB_LOSE': '6'}
+        log = tmp_path / 'frames.log'
+        log.write_text('')
+        env = {
+            **os.environ,
+            'RIFE_STUB_KERNELS': MATRIX,
+            'RIFE_STUB_FAULTS': faults,
+            'RIFE_STUB_LOSE': '6',
+            'RIFE_STUB_LOG': str(log),
+        }
         command = [sys.executable, '-c', FILM, model, tmp_path / 'cache', str(int(realtime))]
         done = subprocess.run(
             command, capture_output=True, text=True, env=env | HEXAGON | environment, check=False, timeout=60
         )
         assert not done.returncode, done.stderr
+        assert 'pass ' not in log.read_text(), 'the failed interpolation must run again on the GPU'
         before, after, numbers = done.stdout.splitlines()
         return before, after, [float(n) for n in numbers.split()], done.stderr
 
@@ -420,22 +427,31 @@ def film(model, tmp_path):
 
 
 @pytest.mark.parametrize('realtime', [True, False])
-def test_a_film_goes_on_when_the_dsp_stops(film, checks, realtime):
-    before, after, (first, _, last), said = film(realtime)
+@pytest.mark.parametrize('fault', ['lost', 'timeout', 'remote_crash'])
+def test_a_film_goes_on_when_the_dsp_stops(film, checks, realtime, fault):
+    before, after, (first, _, last), said = film(realtime, f'dsp={fault}')
     assert (before, after, first, last) == (BOTH, MATRIX, 1, 1)
-    assert said.count('the "DSP" is gone; the GPU goes on alone') == 1
     assert results(checks) == [(BOTH, 'lost'), (MATRIX, 'right')]
+    reason = checks()[0][4]
+    assert reason and said.count(reason + '; the GPU goes on alone') == 1
 
 
-def test_a_film_does_not_wait_for_the_gpu_alone(film, tmp_path):
-    """Its test picture is held back until the whole film has been shown, as it is: a call that waited for it would never return"""
-    (tmp_path / 'hold').touch()
-    _, after, (_, unready, last), _ = film(True, RIFE_STUB_LOSE='2', RIFE_STUB_HOLD=str(tmp_path / 'hold'))
-    assert after == MATRIX and unready > 2 and last == 1
+@pytest.mark.parametrize(
+    'fault', ['program', 'permission', 'absent', 'other', 'matrix', 'wrong', 'timeout', 'remote_crash']
+)
+def test_dsp_rejection_returns_gpu_frames(film, fault):
+    before, after, _, _ = film(True, f'dsp={fault}', RIFE_STUB_LOSE='')
+    assert before == after == MATRIX
+
+
+def test_lost_dsp_reason_is_readable_without_a_writable_cache(film, tmp_path):
+    (tmp_path / 'cache').touch()
+    _, after, _, said = film(True)
+    assert after == MATRIX and 'the "DSP" is gone' in said
 
 
 def test_a_film_when_the_gpu_alone_fails_too(film, start, checks):
-    """The reason comes back as an error, not as a crash. Without `realtime` the film waits for it, else it may be over before"""
+    """The caller receives the failure of the GPU retry."""
     with pytest.raises(AssertionError, match='computes wrong pictures'):
         film(False, 'dsp=lost ' + faults_of(3, 'wrong'))
 

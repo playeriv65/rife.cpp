@@ -2,7 +2,7 @@
 # The program `rife` and the library with the C interface for Android (arm64, Android 12), as a package of the release for apps that start the program or play with our mpv, as
 # RIFE Kit does. rife-android is for all others. On Linux:
 #   ANDROID_NDK=<NDK r29> android/program.sh <folder for the archive>
-# It also uses the DSP of a Snapdragon (docs/hexagon.md): v81, the generation that src/engine/vulkan/hexagon/hexagon.cpp calls tested. RIFE_HEXAGON_LLVM: the compiler for it, else it is downloaded.
+# It also uses the DSP of a Snapdragon (docs/hexagon.md) when the matching program passes its checks. RIFE_HEXAGON_LLVM: the compiler for it, else it is downloaded.
 set -euo pipefail
 out=$(realpath "$1") root=$(dirname "$(dirname "$(realpath "$0")")")
 cd "$root"
@@ -16,7 +16,7 @@ work=$(mktemp -d) && trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/$name"/{lib,include}
 "$strip" -o "$work/$name/lib/librife.so" "$build/librife.so"
 "$strip" -o "$work/$name/lib/librife_program.so" "$build/rife" # Android unpacks only names like these
-cp "$build/librife_dsp_v81.so" "$work/$name/lib/"
+cp "$build"/librife_dsp_v*.so "$work/$name/lib/"
 cp include/rife.h "$work/$name/include/"
 cp LICENSE NOTICE "$work/$name/"
 mkdir -p "$out"

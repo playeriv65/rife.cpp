@@ -193,9 +193,9 @@ struct rife {
   std::shared_ptr<Engine> opened(const std::string& with);
   void lose_dsp(const std::shared_ptr<Engine>& old, const std::string& why);
   void replace(const std::string& why);
-  std::shared_ptr<Engine> after_loss();
+  std::shared_ptr<Engine> after_loss(bool wait);
 
-  // A DSP that fails while a film plays: another engine for the GPU alone takes the place of the first one, which goes on to pass frames until then
+  // One replacement per film. Playback can ask for readiness while an interpolation waits to retry on the GPU.
   enum State { kWhole, kReplacing, kReplaced };
   std::atomic<State> state_{kWhole};
   std::exception_ptr failure_;  // why there is no other engine
@@ -297,10 +297,9 @@ void rife::replace(const std::string& why) {
   change_.notify_all();
 }
 
-// The engine that has taken the other one's place. Waits for it, unless a film plays: nothing then
-std::shared_ptr<Engine> rife::after_loss() {
+std::shared_ptr<Engine> rife::after_loss(bool wait) {
   std::unique_lock<std::mutex> lock(mutex_);
-  if (!options_.realtime) change_.wait(lock, [&] { return state_ == kReplaced; });
+  if (wait) change_.wait(lock, [&] { return state_ == kReplaced; });
   if (failure_) std::rethrow_exception(failure_);
   return state_ == kReplaced ? engine_ : nullptr;
 }
@@ -314,10 +313,7 @@ double rife::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
       lose_dsp(e, why.what());
     }
   }
-  const std::shared_ptr<Engine> next = after_loss();
-  // A film goes on with its own frames until the kernels for the GPU alone are there
-  if (!next || (options_.realtime && !next->ready(level))) return engine()->pass(t < 0.5f ? a : b, out);
-  return next->interpolate(a, b, t, level, outputs, out, beside);
+  return after_loss(true)->interpolate(a, b, t, level, outputs, out, beside);
 }
 
 bool rife::ready(int level) {
@@ -329,7 +325,7 @@ bool rife::ready(int level) {
       lose_dsp(e, why.what());
     }
   }
-  const std::shared_ptr<Engine> next = after_loss();
+  const std::shared_ptr<Engine> next = after_loss(!options_.realtime);
   return next && next->ready(level);
 }
 
@@ -344,7 +340,7 @@ int rife::pick(double milliseconds, int level) {
   }
   std::shared_ptr<Engine> next;
   try {
-    next = after_loss();
+    next = after_loss(!options_.realtime);
   } catch (const std::exception&) {
     return level;  // whoever computes with it gets the reason
   }

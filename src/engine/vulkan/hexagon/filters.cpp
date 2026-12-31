@@ -8,10 +8,10 @@
 namespace {
 
 constexpr int T = 32;  // channels of a tile
-using Value = std::function<float(int out, int tap, int in)>;
 
 // A layer of n x k channels and `taps` taps; what lies outside is zero
-void add(std::vector<uint16_t>& all, int n, int taps, int k, const Value& weight, const std::function<float(int)>& bias) {
+template <class Value, class Bias>
+void add(std::vector<uint16_t>& all, int n, int taps, int k, const Value& weight, const Bias& bias) {
   std::vector<float> v;
   const int outs = tiles(n, T), ins = tiles(k, T);
   v.reserve(static_cast<size_t>(outs) * taps * ins * T * T + static_cast<size_t>(outs) * T * 2);

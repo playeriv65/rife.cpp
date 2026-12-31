@@ -1,9 +1,9 @@
 # GPU and Hexagon DSP together (Snapdragon)
 
 An Android build with `-DRIFE_HEXAGON=ON` (on Linux x86-64; CMake downloads the compiler for the DSP, 195 MB, 510 MB unpacked, or takes the one at `RIFE_HEXAGON_LLVM`) computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks (that of
-block 4 with its first convolution), output frame. The library then uses it on every device that has this DSP and the GPU engine alone on all others (`Hexagon::usable`), or where it fails (below); without the option nothing of
+block 4 with its first convolution), output frame. The library tries the program matching the device and checks its output before use. Without the option nothing of
 this is compiled. It computes networks of the present structure ([model_file.md](model_file.md)): features at half resolution, a block 4 with an image stem and its flow and mask on the grid of its
-ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run on the GPU alone. `librife_dsp_v81.so` from the build directory goes into the folder of the library, an app also needs
+ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run on the GPU alone. Each `librife_dsp_v*.so` from the build directory goes into the folder of the library, an app also needs
 `<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`. Code: `src/engine/vulkan/hexagon`, the program for the DSP in `dsp/`. Written for and measured on the OnePlus 15
 (SM8850, Hexagon v81, Adreno 840); the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`,
 docs/hexagon.md.
@@ -15,7 +15,7 @@ Both return `void*` and take an `int` heap and `uint32_t` flags. Use `rpcmem_all
 `rpcmem_alloc` (`int` bytes) if the size rounded up to a page fits.
 
 Even [FastRPC v0.1.0](https://github.com/qualcomm/fastrpc/tree/v0.1.0/inc) declares both allocators and all the functions below. It gives no list of exports
-by DSP generation. On a Galaxy S23 Ultra (v73, Android 14), `bench --untested-dsp` found no `rpcmem_alloc2`. There are no corresponding logs here for v75 or v79.
+by DSP generation. On a Galaxy S23 Ultra (v73, Android 14), `bench` found no `rpcmem_alloc2`.
 
 | Calls in `libcdsprpc.so` | Evidence from that v73 run |
 |---|---|
@@ -33,22 +33,36 @@ Workers outrank the caller and wait for rows it produces. A worker in `pause(#8)
 A flag, DMA transfer or job outstanding for three seconds ends the DSP process with a diagnostic. The idle pool sleeps on a futex between jobs.
 The QTimer conversion of the firmware sets the deadlines and converts all three stage times, including time waiting for rows.
 
+## Starting a frame
+
+Each HexagonNetwork starts one FastRPC thread before the first submission. It sleeps on a condition variable between jobs. The submitter watches
+the shared words and sets Vulkan events. The submission lock covers both sides. Closing the network joins the worker. No call stays open between frames.
+
+At 1080p, 720-5, two 15 s runs per method on Snapdragon 8 Gen 2 gave means of 11.45/11.40 ms with a new thread per frame (P99 25.3/25.0 ms, 33/29 frames at least 1.8 times the median), 11.10/11.11 ms with FastRPC on the submitter (P99 12.0/12.0 ms, 0/0 slow frames) and 11.08/11.09 ms with the persistent thread (P99 12.0/12.0 ms, 1/0 slow frames), while on 8 Elite Gen 5 the faster persistent run took 4.58 ms, close to the per-frame thread (4.56/4.71 ms) and ahead of the submitter (4.84 ms).
+
 ## When it fails
 
-The GPU then computes alone. The reason is in the log (logcat, tag `rife`) and in `device.describe`: `why` of the feature `dsp`, and the `checks`.
+The GPU works alone if FastRPC is unavailable or the matching program is missing. See the DSP feature in `device.describe`.
+For a candidate device the engine checks the following before it processes a film.
 
-- **At the start.** The DSP is checked with the test picture of the model like the matrix kernels of the GPU ([vulkan.md](vulkan.md)). The order is: GPU and DSP, the GPU alone, its plain kernels. What is remembered names the DSP and a
-  number made of its program (`matrix 64x64x16 + Hexagon v81 1f3a5c7e`), so neither the picture of the GPU alone nor that of another build answers for it. A wrong picture is final until library or driver change.
-- **It does not start**, perhaps because another program has it: this film goes without, the next one asks again. So an app closes the network of a film that nobody sees any more: a paused one has the DSP too.
-- **A second network in the same program** while one has the DSP: it computes on the GPU alone, and the first goes on.
-- **While a film plays** its call returns an error, or no answer comes for a second. The process on the DSP is then ended, and a second engine for the GPU alone is made ready on a thread; until then `rife_pick_level` returns -1 and
-  the film shows its own frames. A program that converts a film waits instead and gets every new frame. The next film checks the DSP again; after three such failures it stays off.
+- Open an unsigned DSP session and check a known fp16 matrix product with `rt_matrix_works`. Some devices silently return zeros.
+  If a second network cannot acquire the DSP, the first keeps it.
+- Check on-chip memory for each size. Sizes that do not fit run on the GPU.
+- Use the model’s stored test picture and the same 50 dB threshold as for the GPU ([vulkan.md](vulkan.md)).
+  The cache key includes the DSP generation and program hash. A wrong picture rules out that combination.
+  Startup does not benchmark speed against the GPU.
+
+The DSP runs in a separate process. Its death reaches the host as a FastRPC failure. A stalled setup job, shared word or final
+RPC return has a one-second timeout. Recovery asks FastRPC to terminate the remote process and relies on the driver to release the call.
+If a call fails during playback, the engine logs the reason once (Android tag `rife`). The same detail appears in `rife_checks`
+and the checks in `device.describe`. The failed interpolation waits for the GPU engine and runs again there, also in real time.
+Readiness queries can return unavailable during replacement. The GPU finishes the film. The next film can try again until three losses.
 
 `tests/test_checks.py` does all this with a stand-in for the engine. On a phone: a build of the program with `-DCMAKE_CXX_FLAGS=-DRIFE_FAULTS` ends the process on the DSP after as many calls as `RIFE_DSP_ENDS` says.
 
 ## In packages
 
-`librife_dsp_v81.so` (50 KB), the one that is used, goes beside `librife.so`. `android/program.sh` makes the package for Android with it. Nothing in either comes from Qualcomm's Hexagon SDK, and none of its terms apply: a package with the DSP may be published
+`android/program.sh` packages all four DSP programs beside `librife.so`. Nothing in either comes from Qualcomm's Hexagon SDK, and none of its terms apply: a package with the DSP may be published
 like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too, as every part is downloaded by version and hash.
 
 ## Open parts
@@ -76,25 +90,20 @@ like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too
 
 ## Which devices
 
-It is used on Hexagon v81, and nowhere else. The build also makes the programs for v73, v75 and v79; they stay off until somebody has tried them on such a phone, because the matrix unit, the DMA and the
-clocks differ between generations. To try one takes a phone or tablet with USB debugging, adb, and one command in the folder that `bench/test_device.sh pack` makes:
+The library looks for `librife_dsp_v<generation>.so` in the DSP search path. Each phone decides by the checks above.
+Even two v73 chips can give different results. The programs for v73, v75 and v79 compute the same bytes as v81 in the emulator.
 
-```
-./test_device.sh
-```
-
-It says whether the DSP can be used (generation, on-chip memory, a product of the matrix unit in fp16, which some chips lack) and whether the output frames are right. Then the cable is unplugged, and it
-measures videos with 24 frames per second at 60: time, late frames, power and temperature of the GPU alone at all levels of 1080p and 4K, and of the DSP. If its frames are right, the generation goes
-from `kUntested` to `kTested` in `hexagon.cpp`. The programs for v73, v75 and v79 compute the same bytes as that for v81, in an emulator.
+To measure a phone with USB debugging and adb, run `./test_device.sh` in the folder made by `bench/test_device.sh pack`.
+It checks the matrix product and pictures, then measures 24 to 60 playback, late frames, power and temperature.
 
 | Hexagon | chips, on-chip memory [1] | fp16 matrix unit for a process without root | here |
 |---|---|---|---|
 | v81 | Snapdragon 8 Elite Gen 5 (SM8850) and 8 Gen 5 (SM8845), 8 MB | llama.cpp [2]; measured here on SM8850 | used |
-| v79 | 8 Elite (SM8750), 8 MB | llama.cpp [2], with a log of a phone [3]; MNN [4] | off, wants a test |
-| v75 | 8 Gen 3 (SM8650), 8 MB | llama.cpp [2], MNN [4] | off, wants a test |
-| v73 | 8 Gen 2 (SM8550), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | off, wants a test |
+| v79 | 8 Elite (SM8750), 8 MB | llama.cpp [2], with a log of a phone [3]; MNN [4] | measured on Galaxy S25 Ultra |
+| v75 | 8 Gen 3 (SM8650), 8 MB | llama.cpp [2], MNN [4] | measured on Galaxy S24 Ultra |
+| v73 | 8 Gen 2 (SM8550), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | measured on Galaxy S23 Ultra |
 | v73 | 7+ Gen 3 (SM7675), 4 MB | none: products return zeros, and nothing reports it (measured on a Xiaomi Pad 7) | no: the first product is checked |
-| v73 | 8s Gen 3 (SM8635), 4 MB | reported wrong by users of llama.cpp [5], while its developers and those of ONNX Runtime [6] expect it to work | no, for the same reason |
+| v73 | 8s Gen 3 (SM8635), 4 MB | reported wrong by users of llama.cpp [5], while its developers and those of ONNX Runtime [6] expect it to work | check on device |
 | v69, v68 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 888 (SM8350) | neither supports them | no |
 
 The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP.
@@ -127,7 +136,7 @@ The blocks 0 and 1 in fp16 on HVX would take 3 ms at 480 lines instead of 0.1.
 
 ## Speed
 
-The published model (`rife-4.25-lite-enhanced` of 2026-12-23), 1080p, bear of DAVIS, on 2026-12-28, the same minutes for both; DSP at voltage level 2; its three rows at full load are of 2026-12-30. The pictures: luma 63.5 dB against PyTorch, 62.7 to
+The published model (`rife-4.25-lite-enhanced` of 2026-12-23), 1080p, bear of DAVIS, on 2026-12-28, the same minutes for both; DSP at voltage level 2; its full-load rows are from 2026-12-30 except for 720-5 with the persistent thread (faster of two 15 s runs on 2026-12-31). The pictures: luma 63.5 dB against PyTorch, 62.7 to
 63.2 with the GPU alone.
 
 ms from the submission to the end of the work. At full load it is one new frame with one output, and the GPU runs at 1225 MHz; "24 to 60" is `bench --play 24` with the GPU at 700 MHz at most, all the
@@ -140,7 +149,7 @@ work between two frames of the film, for which there are 41.7 ms (480 of them, 2
 | 720-4, full load | GPU alone | 5.29 | 5.67 | 8.04 | 8.58 | 9.9 |
 | | GPU and DSP | **3.60** | 3.79 | 3.85 | 3.95 | 4.2 |
 | 720-5, full load | GPU alone | 7.64 | 9.99 | 10.3 | 10.9 | 12.5 |
-| | GPU and DSP | **4.97** | 5.01 | 5.06 | 5.18 | 5.4 |
+| | GPU and DSP | **4.58** | 4.80 | 4.82 | 4.84 | 6.54 |
 | 360-4, 24 to 60 | GPU alone | 10.6 | 13.1 | 14.0 | 16.4 | 24.3 |
 | | GPU and DSP | **7.0** | 7.3 | 7.6 | 9.4 | 16.3 |
 | 720-4, 24 to 60 | GPU alone | 14.8 | 18.2 | 19.3 | 22.0 | 28.2 |

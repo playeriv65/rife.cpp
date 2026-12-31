@@ -73,7 +73,7 @@ part of the filter that is loaded then serves several rows, also for the warped 
 The program for the Hexagon DSP (src/engine/vulkan/hexagon) is our own code. How that processor's matrix unit and its DMA are used was learnt from two open projects, as docs/hexagon.md lists point by point:
 llama.cpp / ggml, https://github.com/ggml-org/llama.cpp, MIT License, Copyright (c) 2023-2026 The ggml authors
 MNN, https://github.com/alibaba/MNN, Apache License 2.0, Copyright (c) Alibaba Group Holding Limited
-Android packages that use the DSP contain it as librife_dsp_v81.so, with routines of compiler-rt of LLVM, https://github.com/llvm/llvm-project, Apache License 2.0 with LLVM Exceptions. It and librife.so are compiled with the headers of
+Android packages that use the DSP contain it as librife_dsp_v*.so, with routines of compiler-rt of LLVM, https://github.com/llvm/llvm-project, Apache License 2.0 with LLVM Exceptions. It and librife.so are compiled with the headers of
 FastRPC, https://github.com/qualcomm/fastrpc, BSD License, under the three conditions and the disclaimer printed above for libwebp (with its holder in place of Google), Copyright (c) 2024, Qualcomm Innovation Center, Inc. All rights reserved.
 The declarations of the functions of the phone's DSP software are our own, after the open projects that docs/hexagon.md, "Open parts", lists. No part of Qualcomm's Hexagon SDK is contained or used.
 

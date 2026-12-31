@@ -140,3 +140,11 @@ def test_a_browser_that_rounds(core):
         test = Test(core, gpu, tick=tick)
         test.time()
         assert test.settled == settled
+
+
+def test_dsp_reuses_rpc_thread_and_signals_on_submitter_after_failure(core):
+    assert core.dsp_frames() == 0b1101
+
+
+def test_a_stuck_dsp_call_is_stopped_even_after_its_last_output(core):
+    assert core.dsp_stalled_return()
