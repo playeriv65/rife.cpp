@@ -2,6 +2,7 @@
 
 import ctypes as c
 import sys
+import sysconfig
 import weakref
 
 import numpy as np
@@ -110,6 +111,16 @@ class Change(c.Structure):
     _fields_ = [('cut', c.c_float), ('brightest', c.c_float)]
 
 
+class _Compared(Change):
+    """What rife_compare returns, for ctypes on Windows on ARM: it reads a structure of up to 8 bytes from the registers for integers, as x86 returns it, and ARM
+    returns two floats in those for floats. With a third one it looks there"""
+
+    _fields_ = [('unused', c.c_float)]
+
+
+_COMPARED = _Compared if sysconfig.get_platform() == 'win-arm64' else Change
+
+
 MOVES, STILL, CUT = range(3)  # rife_motion
 FIRST, NEW, SECOND = range(3)  # rife_shown
 
@@ -171,7 +182,7 @@ class Library:
         lib.rife_kernels.restype, lib.rife_kernels.argtypes = c.c_char_p, [c.c_void_p]
         lib.rife_checks.argtypes = [c.POINTER(Gpu), c.c_char_p, c.POINTER(c.POINTER(Check))]
         lib.rife_open.restype = c.c_void_p
-        lib.rife_compare.restype = Change
+        lib.rife_compare.restype = _COMPARED
         lib.rife_motion_of.argtypes = [Change]
         lib.rife_shown_at.argtypes = [c.c_double] * 3
         lib.rife_compare_on_gpu.argtypes = [c.c_void_p, c.POINTER(Frame), c.POINTER(Frame), c.POINTER(Change)]

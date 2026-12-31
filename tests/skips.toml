@@ -44,11 +44,6 @@
 "test_dart.py::test_format_and_analysis" = "the same everywhere"
 "test_dart.py::test_around_the_stand_in" = "Dart is only put on the computer with Linux"
 
-[windows-arm] # beside [windows]
-"test_checks.py::test_a_film_goes_on_with_the_processor" = "VapourSynth does not exist for Windows on ARM"
-"test_checks.py::test_a_player_shows_the_film_as_it_is" = "VapourSynth does not exist for Windows on ARM"
-"test_players.py::test_potplayers_frames_get_the_rate_of_the_film" = "VapourSynth does not exist for Windows on ARM"
-
 [playback]
 
 [web]

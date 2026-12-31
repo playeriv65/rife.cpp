@@ -10,6 +10,8 @@ import pytest
 from conftest import ROOT, built
 
 DART = shutil.which('dart')
+if DART and os.name == 'nt':  # which() takes the ending from PATHEXT, in capitals, and Dart then adds a second one
+    DART = DART[:-4] + '.exe'
 pytestmark = pytest.mark.skipif(not DART, reason='needs Dart, which comes with Flutter')
 
 
