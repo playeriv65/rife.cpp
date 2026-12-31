@@ -39,15 +39,23 @@ BIND(1) StructuredBuffer<uint4> f;
 BIND(2) StructuredBuffer<float4> b;
 #if MODE < LAST
 BIND(3) RWStructuredBuffer<uint4> o;
+#elif MODE != FEATURES && !defined(WEB) && !defined(CUDA) && !defined(METAL)
+// The four images share one allocation. Bind it once to stay within four storage buffers.
+#define LEVEL_BUFFER
+PICTURE(3, half, float, "r32f", level);
+PICTURE(3, half4, float4, "rgba16f", vectors);
+void put4(int base, int2 pos, half4 value) {
+  vectors[(base >> 2) + pos.y * (a.level_pitch.x >> 2) + pos.x] = value;
+}
 #else
 PICTURE(3, half4, float4, "rgba16f", flow);  // FEATURES: the Encoder's output
-#endif
 #if MODE >= LAST && MODE != FEATURES
 PICTURE(4, half, float, "r32f", mask_map);
 #endif
 #if MODE == LAST
 PICTURE(5, half4, float4, "rgba16f", g0);
 PICTURE(6, half4, float4, "rgba16f", g1);
+#endif
 #endif
 static const int P = 4, G = CO / 4;
 // Its length comes from outside and is not computed here from the others: Adreno's driver 114a4db556 then reserves too little, and the sums of the lanes mix
@@ -120,16 +128,27 @@ void store(int px, int py, int tile, float4 v[2]) {
   const int2 to = int2(4 * px + 2 * (g >> 2 & 1) + (g & 1), 4 * py + 2 * (g >> 3) + (g >> 1 & 1));
 #if MODE == LAST
   if ((tile & 1) != 0) {
+#ifdef LEVEL_BUFFER
+    put4(a.level_at.y, to, half4(v[0]));
+    put4(a.level_at.z, to, half4(v[1]));
+#else
     PUT(g0, to, a.level_pitch.x >> 2, half4(v[0]));
     PUT(g1, to, a.level_pitch.x >> 2, half4(v[1]));
+#endif
     return;
   }
 #endif
+#elif MODE == CELL
+  const int2 to = int2(px, py);
+#endif
+#if MODE == LAST || MODE == FLOW || MODE == CELL
+#ifdef LEVEL_BUFFER
+  put4(a.level_at.x, to, half4(v[0]));
+  level[a.level_at.w + to.y * a.level_pitch.y + to.x] = half(v[1].x);
+#else
   PUT(flow, to, a.level_pitch.x >> 2, half4(v[0]));
   PUT(mask_map, to, a.level_pitch.y, half(v[1].x));
-#elif MODE == CELL
-  PUT(flow, int2(px, py), a.level_pitch.x >> 2, half4(v[0]));
-  PUT(mask_map, int2(px, py), a.level_pitch.y, half(v[1].x));
+#endif
 #elif MODE == FEATURES
   const int2 to = WHOLE ? int2(px, py) : int2(2 * px + (tile & 1), 2 * py + (tile >> 1));
   PUT(flow, to, a.level_pitch.x >> 2, half4(v[0]));

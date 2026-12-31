@@ -20,10 +20,8 @@ float code(int plane, int2 p) {
   return float((planes[a.at[plane] + p.y * a.pitch[plane] + p.x / per_word] >> (p.x % per_word * bits)) & ((1u << bits) - 1));
 }
 
-[shader("compute")]
-[numthreads(16, 16, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
-  const int2 to = int2(id.xy), p = TURNED == 1 ? int2(to.y, a.h - 1 - to.x) : to, half_ = int2((a.w + 1) >> 1, (a.h + 1) >> 1);
+void pixel(int2 to) {
+  const int2 p = TURNED == 1 ? int2(to.y, a.h - 1 - to.x) : to, half_ = int2((a.w + 1) >> 1, (a.h + 1) >> 1);
   if (any(p < 0) || p.x >= a.w || p.y >= a.h) return;
   const float2 at = (float2(p) + 0.5 - a.shift) * 0.5 - 0.5, c = floor(at), f = at - c;
   float2 colour = 0;
@@ -37,4 +35,12 @@ void main(uint3 id : SV_DispatchThreadID) {
   const float2 uv = (colour / one - 128) / (FULL == 1 ? most / one : 224.0);
   const float r = KR * 1e-4, b = KB * 1e-4, red = y + 2 * (1 - r) * uv.y, blue = y + 2 * (1 - b) * uv.x;
   image[to] = float4(red, (y - r * red - b * blue) / (1 - r - b), blue, 1);
+}
+
+[shader("compute")]
+[numthreads(16, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+  const int2 to = int2(id.xy) * int2(1, 2);
+  pixel(to);
+  pixel(to + int2(0, 1));
 }

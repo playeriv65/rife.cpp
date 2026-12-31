@@ -4,7 +4,7 @@ ARGS(MarginArgs, 1);
 BIND(0) RWStructuredBuffer<uint4> o;
 
 [shader("compute")]
-[numthreads(256, 1, 1)]
+[numthreads(128, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
   const int i = int(id.x), cells = a.plane * a.planes;
   if (i >= cells) return;

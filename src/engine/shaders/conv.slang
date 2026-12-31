@@ -9,8 +9,11 @@
 // A small map has fewer waves than the GPU has compute units, and one wave has up to 108 steps. Then the steps are split over `parts` waves (STAGE
 // PARTIAL), which store their sums, and a second launch (STAGE SUM) adds them up. STAGE WHOLE does everything in one launch. Not with M = 64: SPLIT waves
 // of a group share the steps of a tile, each takes every SPLIT-th, and the first one adds up the sums from group memory.
+#if MODE >= 2 && M != 64
+#define MATRIX_LEVEL
+#endif
 #include "common.slang"
-ARGS(ConvArgs, 6);
+ARGS(MatrixArgs, 6);
 #define WHOLE 0
 #define PARTIAL 1
 #define SUM 2
@@ -49,7 +52,9 @@ static const int TOGETHER = 1;
 #define FLOATS(v, i) (v)[i]
 #endif
 BIND(0) StructuredBuffer<half> x;
+#if STAGE != SUM
 BIND(1) StructuredBuffer<half> f;  // [N output channels][tap][K input channels] and IN_B
+#endif
 #if STAGE == PARTIAL
 BIND(2) RWStructuredBuffer<Sum> sums;  // [part][M pixels][N channels][pixel][channel]
 #else
@@ -59,23 +64,23 @@ BIND(2) StructuredBuffer<half4> b;
 BIND(2) StructuredBuffer<float> b;
 #endif
 #if STAGE == SUM
-BIND(3) StructuredBuffer<vector<Sum, 4>> sums;
+BIND(1) StructuredBuffer<vector<Sum, 4>> sums;
 #endif
 #if MODE == LAST && M == 64
-BIND(4) [format("rgba16f")] WTexture2D<float4> flow;
-BIND(5) [format("r16f")] WTexture2D<float> mask_map;
-BIND(6) [format("rgba16f")] WTexture2D<float4> g0;
-BIND(7) [format("rgba16f")] WTexture2D<float4> g1;
+BIND(3) [format("rgba16f")] WTexture2D<float4> flow;
+BIND(4) [format("r16f")] WTexture2D<float> mask_map;
+BIND(5) [format("rgba16f")] WTexture2D<float4> g0;
+BIND(6) [format("rgba16f")] WTexture2D<float4> g1;
 #elif M == 64
-BIND(4) RWStructuredBuffer<uint4> o;
+BIND(3) RWStructuredBuffer<uint4> o;
 #else
-BIND(4) RWStructuredBuffer<Values> o;  // LAST: the memory of the four images
+BIND(3) RWStructuredBuffer<Values> o;  // LAST: the memory of the four images
 #endif
 #if MODE == RES
 #if M == 64
-BIND(5) StructuredBuffer<half4> r;  // the same buffer as x
+BIND(0) StructuredBuffer<half4> r;  // the same buffer as x
 #else
-BIND(5) StructuredBuffer<Values> r;
+BIND(0) StructuredBuffer<Values> r;
 #endif
 #endif
 #endif
@@ -97,18 +102,18 @@ void level_pixel(int px, int py, int parity, int j, float4 fl, float4 ma, float4
 #else
 void store8(int at, int px, int p, int n, float4 u, float4 v) {  // channels n .. n + 7 of an output pixel; p: the pixel in the input map
 #if MODE == RES
-  const int q = ((a.base + off(4) + p) * a.ps + (n >> 4) * a.cs + (n & 15)) >> 2;  // the centre tap
+  const int q = ((a.base + off(4) + p) * a.ps1 + (n >> 4) * INPUT_CS + (n & 15)) >> 2;  // the centre tap
   u += float4(r[q]);
   v += float4(r[q + 1]);
 #endif
   const uint4 w = pack8(lrelu(half4(u)), lrelu(half4(v)));
-  const int k = (n >> 4) * a.ocs + (n & 15);
+  const int k = n;
   if (TARGET != 2) {
-    o[(at * a.ops + k) >> 3] = w;
+    o[(at * a.map.stride + k) >> 3] = w;
   } else {
-    o[(at * a.ops + k) >> 3] = px < a.w - a.ocopies ? w : uint4(0);
-    o[((at + a.oplane) * a.ops + k) >> 3] = w;
-    o[((at + 2 * a.oplane) * a.ops + k) >> 3] = px < a.ocopies ? uint4(0) : w;
+    o[(at * a.map.stride + k) >> 3] = px < a.w - a.map.ocopies ? w : uint4(0);
+    o[((at + a.map.oplane) * a.map.stride + k) >> 3] = w;
+    o[((at + 2 * a.map.oplane) * a.map.stride + k) >> 3] = px < a.map.ocopies ? uint4(0) : w;
   }
 }
 #endif
@@ -140,10 +145,10 @@ void main(uint3 group : SV_GroupID) {
   const int tap0 = FIRST_TAP(nt);
 #if M == 64
   Sums acc = no_sums();
-  const int part = int(group.z), steps = a.taps * a.chunks, to = (part + 1) * steps / a.parts;
-#define IN_AT(i) ((a.base + first + off(tap0 + (i) / a.chunks)) * a.ps + (i) % a.chunks * a.cs)
+  const int part = int(group.z), steps = a.taps * ((a.ps1 + 15) >> 4), to = (part + 1) * steps / a.map.parts;
+#define IN_AT(i) ((a.base + first + off(tap0 + (i) / ((a.ps1 + 15) >> 4))) * a.ps1 + (i) % ((a.ps1 + 15) >> 4) * INPUT_CS)
 #define FILTER_AT(i) ((nt * steps + (i)) * N * 16)
-  int s = part * steps / a.parts;
+  int s = part * steps / a.map.parts;
   // There is at least one step (Network::matrix gives no part less). Asking behind it spares one driver's compiler a loop that it refuses.
   // AHEAD == 2: the loads of two steps are issued together, against waiting for memory at every step; it needs more registers, so fewer waves run at a
   // time. Kernels with few waves gain from it. (Loads that cross an iteration make Adreno's compiler fail.) Of an odd number of steps the last pair has one:
@@ -151,19 +156,19 @@ void main(uint3 group : SV_GroupID) {
 #if AHEAD == 2 && !defined(EMULATE)
   [loop] do {
     const int next = MODE == LAST ? s + 1 : min(s + 1, to - 1);
-    const FactorA A0 = LOAD_A(x, IN_AT(s), a.ps);
+    const FactorA A0 = LOAD_A(x, IN_AT(s), a.ps1);
     const FactorB B0 = LOAD_B(f, FILTER_AT(s));
-    const FactorA A1 = LOAD_A(x, IN_AT(next), a.ps);
+    const FactorA A1 = LOAD_A(x, IN_AT(next), a.ps1);
     const FactorB B1 = LOAD_B(f, FILTER_AT(next));
     acc = MULTIPLY_ADD(A0, B0, acc);
     if (MODE == LAST || next > s) acc = MULTIPLY_ADD(A1, B1, acc);
     s += 2;
   } while (s < to);
 #else
-  [loop] do STEP(acc, x, IN_AT(s), a.ps, f, FILTER_AT(s)) while (++s < to);
+  [loop] do STEP(acc, x, IN_AT(s), a.ps1, f, FILTER_AT(s)) while (++s < to);
 #endif
 #if STAGE == PARTIAL
-  const int at = ((part * a.mtiles + mt) * a.ntiles + nt) * M * N;
+  const int at = ((part * a.mtiles + mt) * ((a.map.cout + 63) >> 6) + nt) * M * N;
 #ifdef EMULATE
   [loop] for (int e = 0; e < HELD; ++e) sums[at + place(lane, e)] = acc[e];
 #else
@@ -184,7 +189,7 @@ void main(uint3 group : SV_GroupID) {
   const int TILE_VALUES = a.taps * (PARTS * 16 + 8) * N;  // with a step of 8
 #define WITH_REST(there, otherwise) (REST != 0 ? there : otherwise)  // two forms of one address: each is the faster one on A40 or L40S
 #define REST_FILTER(tile, t) ((tile) * TILE_VALUES + (a.taps * PARTS * 16 + (t) * 8) * N)
-#define REST_AT(t) ((a.base + first + off(tap0 + (t))) * a.ps1 + PARTS * a.cs)
+#define REST_AT(t) ((a.base + first + off(tap0 + (t))) * a.ps1 + PARTS * INPUT_CS)
 #define REST_A(t) InputsA<8>.Load<CoopMatMatrixLayout.RowMajor>(x, uint(REST_AT(t)), uint(a.ps1))
 #define REST_B(j, t) load_b<8>(f, REST_FILTER(nt + (j), t))
 #else
@@ -194,7 +199,7 @@ void main(uint3 group : SV_GroupID) {
 #define FILTER_AT(tile, s) WITH_REST((tile) * TILE_VALUES + (s) * N * K, ((tile) * steps + (s)) * N * K)
 #define FILTER_HERE(t) WITH_REST(nt * TILE_VALUES + t * PARTS * N * K, (nt * a.taps + t) * PARTS * N * K)
 #define FILTER_THERE(j, s) WITH_REST((j) * TILE_VALUES + (s) * N * K, (j * a.taps * PARTS + s) * N * K)
-#define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
+#define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * INPUT_CS)
   const int steps = a.taps * PARTS;
 #ifdef EMULATE
   [loop] for (int s = part; s < steps; s += SPLIT)
@@ -278,7 +283,7 @@ void main(uint3 group : SV_GroupID) {
 #else
   const int at = output_pixel(px, py);
   UNROLL for (int e = 0; e < 64; e += 8)
-    if (nt * 64 + e < a.cout) store8(at, px, p, nt * 64 + e, VALUE(e), VALUE(e + 4));
+    if (nt * 64 + e < a.map.cout) store8(at, px, p, nt * 64 + e, VALUE(e), VALUE(e + 4));
 #endif
 
 #elif STAGE == WHOLE
@@ -311,7 +316,7 @@ void main(uint3 group : SV_GroupID) {
 #if MODE == RES
   Values res[TILES][HELD];  // all loads before the arithmetic: one wait for memory
   UNROLL for (int j = 0; j < NT; ++j)
-      UNROLL for (int e = 0; e < HELD; e += TOGETHER) res[j][e] = r[VALUES_AT((a.base + off(4) + first + row0) * OUT_VALUES(nt + j) + ch0 + IN_IT(nt + j) + CHUNK(nt + j) * a.cs + ROW(e) * OUT_VALUES(nt + j) + CH(e))];
+      UNROLL for (int e = 0; e < HELD; e += TOGETHER) res[j][e] = r[VALUES_AT((a.base + off(4) + first + row0) * OUT_VALUES(nt + j) + ch0 + IN_IT(nt + j) + CHUNK(nt + j) * INPUT_CS + ROW(e) * OUT_VALUES(nt + j) + CH(e))];
 #endif
   int px[HELD], py[HELD];
   UNROLL for (int e = 0; e < HELD; ++e) {
@@ -326,7 +331,7 @@ void main(uint3 group : SV_GroupID) {
       const bool inside = px[e] < a.w && py[e] < a.h;
       Floats v = FLOATS(sum[j], e) + FLOATS(b, tile * N + ch);
 #if MODE == CELL
-      if (inside && k < 5) o[k == 4 ? a.level_at.w + py[e] * a.level_pitch.y + px[e] : a.level_at.x + py[e] * a.level_pitch.x + px[e] * 4 + k] = half(v);
+      if (inside && k < 5) o[k == 4 ? a.level.level_at.w + py[e] * a.level.level_pitch.y + px[e] : a.level.level_at.x + py[e] * a.level.level_pitch.x + px[e] * 4 + k] = half(v);
 #elif MODE == LAST || MODE == FLOW
 #if MODE == LAST
       const int value = k, g = CHUNK(tile);  // [parity][pixel of the 2 x 2]; flow 0-3, mask 4, features 8-15
@@ -335,7 +340,7 @@ void main(uint3 group : SV_GroupID) {
 #endif
       const int y4 = 4 * py[e] + 2 * (g >> 3) + (g >> 1 & 1), x4 = 4 * px[e] + 2 * (g >> 2 & 1) + (g & 1);
       if (inside && (value < 5 || value > 7))
-        o[value == 4 ? a.level_at.w + y4 * a.level_pitch.y + x4 : (value < 4 ? a.level_at.x : value < 12 ? a.level_at.y : a.level_at.z) + (value & 3) + y4 * a.level_pitch.x + x4 * 4] = half(v);
+        o[value == 4 ? a.level.level_at.w + y4 * a.level.level_pitch.y + x4 : (value < 4 ? a.level.level_at.x : value < 12 ? a.level.level_at.y : a.level.level_at.z) + (value & 3) + y4 * a.level.level_pitch.x + x4 * 4] = half(v);
 #else
 #if MODE == RES
       v += Floats(res[j][e]);
@@ -343,13 +348,13 @@ void main(uint3 group : SV_GroupID) {
       v = max(v, 0.2 * v);
       if (TARGET == 2) {
         if (!inside) continue;
-        const int q = (a.obase + py[e] * a.opitch + px[e]) * 16 + CHUNK(tile) * a.ocs + k;
-        o[VALUES_AT(q)] = Values(px[e] < a.w - a.ocopies ? v : 0.0);
-        o[VALUES_AT(q + a.oplane * 16)] = Values(v);
-        o[VALUES_AT(q + 2 * a.oplane * 16)] = Values(px[e] < a.ocopies ? 0.0 : v);
+        const int q = (a.map.obase + py[e] * a.map.opitch + px[e]) * 16 + CHUNK(tile) * a.map.stride + k;
+        o[VALUES_AT(q)] = Values(px[e] < a.w - a.map.ocopies ? v : 0.0);
+        o[VALUES_AT(q + a.map.oplane * 16)] = Values(v);
+        o[VALUES_AT(q + 2 * a.map.oplane * 16)] = Values(px[e] < a.map.ocopies ? 0.0 : v);
       } else {  // pixels behind the end of a row are its margin, in the output too: zero
         const int per = OUT_VALUES(tile);
-        const int q = TARGET == 3 ? (a.obase + first + row0) * per + ch0 + IN_IT(tile) + CHUNK(tile) * a.ocs + ROW(e) * per + CH(e) : output_pixel(px[e], py[e]) * per + CHUNK(tile) * a.ocs + k;
+        const int q = TARGET == 3 ? (a.map.obase + first + row0) * per + ch0 + IN_IT(tile) + CHUNK(tile) * a.map.stride + ROW(e) * per + CH(e) : output_pixel(px[e], py[e]) * per + CHUNK(tile) * a.map.stride + k;
         if (OUT24 == 0 || k < per) o[VALUES_AT(q)] = inside ? Values(v) : Values(0);
       }
 #endif
@@ -364,12 +369,12 @@ void main(uint3 group : SV_GroupID) {
   const int e = z * n;
   float4 v[4];
   UNROLL for (int i = 0; i < n; ++i) v[i] = float4(b[nt * 16 + e + i]);
-  [loop] for (int q = 0; q < a.parts; ++q)
-    UNROLL for (int i = 0; i < n; ++i) v[i] += float4(sums[(((q * a.mtiles + mt) * a.ntiles + nt) * 64 + lane) * 16 + e + i]);
+  [loop] for (int q = 0; q < a.map.parts; ++q)
+    UNROLL for (int i = 0; i < n; ++i) v[i] += float4(sums[(((q * a.mtiles + mt) * ((a.map.cout + 63) >> 6) + nt) * 64 + lane) * 16 + e + i]);
 #if MODE == LAST
   level_pixel(px, py, nt, z, v[0], v[1], v[2], v[3]);
 #else
-  if (nt * 64 + z * 8 < a.cout) store8(output_pixel(px, py), px, p, nt * 64 + z * 8, v[0], v[1]);
+  if (nt * 64 + z * 8 < a.map.cout) store8(output_pixel(px, py), px, p, nt * 64 + z * 8, v[0], v[1]);
 #endif
 #endif
 }

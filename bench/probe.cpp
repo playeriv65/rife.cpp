@@ -13,6 +13,8 @@ using Args = Rates::Args;
 static int run(int gpu) {
   Vulkan vk(gpu, ".", true);
   Rates rates(vk);
+  const int width = rates.width, height = width / 16;
+  const auto probe = [&](const char* kernel) { return Kernel(kernel, {width}); };
   const std::vector<Bind>& ab = rates.ab;
   const auto best = [&](const Program& p, int reps) { return rates.best(p, reps).value; };
   printf("{\"commit\": \"%s\", \"device\": \"%s\", \"on_chip_mb\": %.1f}\n", kCommit, vk.d.name.c_str(), vk.tile_heap() / 1e6);
@@ -22,8 +24,9 @@ static int run(int gpu) {
     const struct {
       const char* name;
       Launch l;
-    } work[] = {{"multiply-add", vk.launch(vk.d.fp16 ? "probe_mad16_256" : "probe_mad32_256", "", rates.constants, Args{256}, 1536)},
-                {"read 64 MB", vk.launch("probe_read", "", ab, Args{4 << 20, 1}, 512)}};
+    } work[] = {{"multiply-add",
+                 vk.launch(Kernel((vk.d.fp16 ? "probe_mad16_" : "probe_mad32_") + std::to_string(width)), "", rates.constants, Args{256}, 1536 * 256 / width)},
+                {"read 64 MB", vk.launch(probe("probe_read"), "", ab, Args{4 << 20, 1}, 512 * 256 / width)}};
     for (const auto& w : work) {
       Sampled s(rates.clock, {w.l}, 40);
       std::map<int, std::vector<double>> at;
@@ -46,8 +49,8 @@ static int run(int gpu) {
   }
   const auto mad = [&](const char* kind, int lanes, int groups) { return rates.multiply_add(kind, lanes, groups); };
   const auto fp16 = [&](int lanes, int groups) { return vk.d.fp16 ? mad("mad16", lanes, groups).value : 0; };
-  const double two = fp16(128, 768), one = fp16(64, 1536), wide = fp16(256, 384);
-  const auto [full, full_mhz] = mad("mad32", 256, 384);
+  const double two = fp16(128, 768), one = fp16(64, 1536), wide = width == 256 ? fp16(256, 384) : two;
+  const auto [full, full_mhz] = mad("mad32", width, 98304 / width);
   printf(
       "{\"probe\": \"multiply-add\", \"fp16_tflops\": %.2f, \"fp16_groups_of_two_waves\": %.2f, \"fp16_groups_of_one_wave\": %.2f, \"fp32_tflops\": %.2f, "
       "\"mhz\": %.0f}\n",
@@ -73,12 +76,12 @@ static int run(int gpu) {
     memory("on-chip memory", 4096, {x, y});
   }
   printf("{\"probe\": \"group memory\", \"read_gb_s\": %.0f}\n",
-         768 * 256.0 * 256 * 16 * 16 / best({vk.launch("probe_shared", "", ab, Args{256}, 768)}, 4) / 1e6);
+         768 * 256.0 * 256 * 16 * 16 / best({vk.launch(probe("probe_shared"), "", ab, Args{256}, 768 * 256 / width)}, 4) / 1e6);
 
   for (const bool linear : {true, false}) {
     constexpr int S = 1024;
     const Img i = rates.filled(S, S, VK_FORMAT_R32G32B32A32_UINT, 16, linear);
-    const Launch l = vk.launch("probe_texels", "", {Bind(i, vk.sampler(Vulkan::NEAREST)), rates.b}, Args{0, 0, S, S}, S / 16, S / 16);
+    const Launch l = vk.launch(probe("probe_texels"), "", {Bind(i, vk.sampler(Vulkan::NEAREST)), rates.b}, Args{0, 0, S, S}, S / 16, S / height);
     printf("{\"probe\": \"texels of 16 bytes\", \"tiling\": \"%s\", \"gtexels_s\": %.0f}\n", linear ? "rows" : "driver's", S * S * 16. / best({l}, 4) / 1e6);
     fflush(stdout);
   }
@@ -102,7 +105,8 @@ static int run(int gpu) {
       for (const int n : {1, 2, 4, 8, 16}) {
         Program p;
         for (const Img& i : im4)
-          p.push_back(vk.launch("probe_stride", "", {Bind(i, vk.sampler(Vulkan::LINEAR)), rates.b}, Args{n, 0, S, S, 0.3f, 0.3f}, S / n / 16, S / n / 16));
+          p.push_back(
+              vk.launch(probe("probe_stride"), "", {Bind(i, vk.sampler(Vulkan::LINEAR)), rates.b}, Args{n, 0, S, S, 0.3f, 0.3f}, S / n / 16, S / n / height));
         printf(", \"us_every_%d\": %.0f", n, best(p, 1) * 1e3 / 4);
       }
       printf("}\n");

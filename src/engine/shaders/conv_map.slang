@@ -12,11 +12,18 @@
 [[vk::constant_id(6)]] const int SPLIT = 1;    // waves that share the steps of a tile
 
 int off(int t) { return a.off[t >> 2][t & 3]; }
+#ifdef MATRIX_LEVEL
+#define INPUT_CS a.level.cs
+#else
+#define INPUT_CS a.map.cs
+#endif
 int row_of(int p) { return int((float(p) + 0.5) * a.inv_pitch); }  // p / pitch, exact for p < 2^20
+#if MODE < LAST
 int output_pixel(int px, int py) {
-  if (TARGET == 1) return a.obase + ((py & 1) * 2 + (px & 1)) * a.oplane + (py >> 1) * a.opitch + (px >> 1);
-  return a.obase + py * a.opitch + px;
+  if (TARGET == 1) return a.map.obase + ((py & 1) * 2 + (px & 1)) * a.map.oplane + (py >> 1) * a.map.opitch + (px >> 1);
+  return a.map.obase + py * a.map.opitch + px;
 }
+#endif
 #if MODE == FLOW  // first tap of a tile of output channels: every parity of a `last` has 2 x 2 of its own
 #define FIRST_TAP(tile) ((tile) * N / 32 * 4)
 #else

@@ -11,6 +11,10 @@
 #include "common.slang"
 ARGS(EncoderArgs, 5);
 #define M 16
+#ifdef SMALL
+#define ENCODER_H SMALL_H
+#define ENCODER_W SMALL_W
+#endif
 #ifndef WAVES
 #define WAVES 4  // with more, the filters of a layer do not fit in the registers that a wave may have (780M). kernels.txt: 8 for RGB on NVIDIA's Turing
 #endif

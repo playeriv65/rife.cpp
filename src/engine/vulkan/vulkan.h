@@ -59,9 +59,9 @@ struct Bind {  // one binding of a kernel, in the order of the binding numbers
     return f;
   }
   Bind(const Img& i) : type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE), image{VK_NULL_HANDLE, i.v, VK_IMAGE_LAYOUT_GENERAL} {}
-  static Bind part(const Buf& b, size_t from) {
+  static Bind part(const Buf& b, uint64_t from, uint64_t bytes) {
     Bind p(b);
-    p.buffer.offset = from, p.buffer.range -= from;
+    p.buffer.offset = from, p.buffer.range = bytes;
     return p;
   }
   static Bind uniform(const Buf& b) {

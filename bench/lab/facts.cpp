@@ -74,6 +74,16 @@ void describe(VkInstance instance, VkPhysicalDevice p) {
       static_cast<unsigned long long>(l.minUniformBufferOffsetAlignment), static_cast<unsigned long long>(l.minStorageBufferOffsetAlignment),
       l.maxPerStageDescriptorStorageImages, l.maxPerStageDescriptorStorageBuffers, floats.shaderRoundingModeRTEFloat16, floats.shaderDenormPreserveFloat16);
 
+  std::printf("{\"image_2d\": %u, \"group_count\": [%u, %u, %u], \"buffer_image_granularity\": %llu, \"max_waves\": %u, \"required_wave_stages\": \"0x%x\"}\n",
+              l.maxImageDimension2D, l.maxComputeWorkGroupCount[0], l.maxComputeWorkGroupCount[1], l.maxComputeWorkGroupCount[2],
+              static_cast<unsigned long long>(l.bufferImageGranularity), sizes.maxComputeWorkgroupSubgroups, sizes.requiredSubgroupSizeStages);
+  std::printf(
+      "{\"stage_resources\": %u, \"samplers\": %u, \"sampled_images\": %u, \"uniform_buffers\": %u, "
+      "\"set_samplers\": %u, \"set_sampled_images\": %u, \"set_uniform_buffers\": %u, \"set_storage_images\": %u, \"set_storage_buffers\": %u}\n",
+      l.maxPerStageResources, l.maxPerStageDescriptorSamplers, l.maxPerStageDescriptorSampledImages, l.maxPerStageDescriptorUniformBuffers,
+      l.maxDescriptorSetSamplers, l.maxDescriptorSetSampledImages, l.maxDescriptorSetUniformBuffers, l.maxDescriptorSetStorageImages,
+      l.maxDescriptorSetStorageBuffers);
+
   VkPhysicalDeviceMemoryProperties memory;
   vkGetPhysicalDeviceMemoryProperties(p, &memory);
   for (uint32_t i = 0; i < memory.memoryTypeCount; ++i)
