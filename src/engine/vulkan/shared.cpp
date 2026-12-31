@@ -240,6 +240,7 @@ void SharedFrames::import_rows(rife_memory& m) const {
   const VkExternalMemoryBufferCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
                                                    static_cast<VkExternalMemoryHandleTypeFlags>(kind_of(m.s))};
   const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, &shared, 0, m.s.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
+  m.rows.size = m.s.size;
   Vulkan::check(vk_.CreateBuffer(vk_.dev, &ci, nullptr, &m.rows.b), "buffer in shared memory");
   VkMemoryRequirements needed;
   vk_.GetBufferMemoryRequirements(vk_.dev, m.rows.b, &needed);

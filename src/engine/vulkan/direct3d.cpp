@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "../../core/failure.h"
+#include "../engine.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -244,7 +245,12 @@ bool Texture::is_on(const std::string& luid) const {
     check(state_->device->adapter()->GetDesc(&d), "adapter");
     its = d.AdapterLuid;
   }
-  return !std::memcmp(&its, luid.data(), sizeof(its)) || same_gpu(luid, &its);
+  if (luid.size() != sizeof(its)) return false;
+  if (!std::memcmp(&its, luid.data(), sizeof(its))) return true;
+  // Remote desktop can give the same GPU a second adapter. A second Vulkan GPU of the same model makes this ambiguous.
+  if (!same_gpu(luid, &its)) return false;
+  static const auto all = Engine::gpus();
+  return std::none_of(all.begin(), all.end(), [&](const Engine::Gpu& g) { return g.luid != luid && !g.luid.empty() && same_gpu(g.luid, &its); });
 }
 
 void Texture::wait(uint64_t value) const {
