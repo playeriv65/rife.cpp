@@ -23,10 +23,13 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SYSTEMS = 'windows-x64', 'linux-x64', 'linux-arm64'
+SYSTEMS = 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64'
 UPDATED = 'windows-x64', 'linux-x64'  # where RIFE Kit replaces its engine by itself (docs/release.md)
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
-OURS = 'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'
+OURS = {
+    'windows-x64': ('rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'),
+    'windows-arm64': ('rife.exe', 'rife.dll'),
+}
 DEFAULT_MODEL = 'rife-4.25-lite-enhanced-20261223.gguf'
 # Its name in the packages, where the weights of a later day take its place: programs of others name our files one by one
 PACKED_MODEL = 'rife-4.25-lite-enhanced.gguf'
@@ -120,16 +123,20 @@ def finish(folder, assets):
 
 
 def packages(native, system, assets, work):
-    program, plugin, library = (work / f'rife.cpp-{kind}-{system}' for kind in ('program', 'mpv', 'library'))
+    program, library = (work / f'rife.cpp-{kind}-{system}' for kind in ('program', 'library'))
+    folders = [program, library]
     shutil.copytree(native / 'program', program)
     add_paper(ROOT / 'docs/cli.md', program / 'cli.md')
-    shutil.copytree(native / 'plugin', plugin)
-    add_paper(ROOT / 'vapoursynth/README.md', plugin / 'vapoursynth.md')
-    if system == 'windows-x64':  # mpv-lazy is an mpv for Windows
-        shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
+    if system != 'windows-arm64':  # VapourSynth does not exist for it
+        plugin = work / f'rife.cpp-mpv-{system}'
+        folders.append(plugin)
+        shutil.copytree(native / 'plugin', plugin)
+        add_paper(ROOT / 'vapoursynth/README.md', plugin / 'vapoursynth.md')
+        if system == 'windows-x64':  # mpv-lazy is an mpv for Windows
+            shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
     shutil.copytree(native / 'library', library, symlinks=True)
     shutil.copytree(ROOT / 'example', library / 'example')
-    for folder in (program, plugin, library):
+    for folder in folders:
         finish(folder, assets)
 
 
@@ -164,18 +171,19 @@ def build(parts, assets, work):
 
 
 def ours(work):
-    """Every place of the files for Windows that are built from our own source. SignPath signs no others"""
-    return {name: found for name in OURS if (found := sorted(work.rglob(name)))}
+    """Every place of the files for Windows that are built from our own source, by <system>/<name>. SignPath signs no others"""
+    found = {f'{s}/{name}': sorted(work.glob(f'*-{s}/**/{name}')) for s, names in OURS.items() for name in names}
+    if missing := [name for name, places in found.items() if not places]:
+        raise SystemExit(f'not found: {missing}')
+    return found
 
 
 def take(work, unsigned):
-    unsigned.mkdir(parents=True)
     for name, places in ours(work).items():
         if len({checksum(p.read_bytes()) for p in places}) != 1:
             raise SystemExit(f'the copies of {name} differ: {places}')
-        shutil.copy(places[0], unsigned)
-    if missing := set(OURS) - {p.name for p in unsigned.iterdir()}:
-        raise SystemExit(f'not found: {missing}')
+        (unsigned / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(places[0], unsigned / name)
 
 
 def put(signed, work):
@@ -202,12 +210,14 @@ def dart(sums):
     major, minor, _ = new.split('.')
     release, about, changes = (ROOT / 'dart' / f for f in ('lib/src/release.dart', 'pubspec.yaml', 'CHANGELOG.md'))
     text = re.sub(r"(?<=version = ')[^']+", new, release.read_text(encoding='utf-8'))
-    text = re.sub(
-        r"'(rife\.cpp-)\$version(-library-[^']+)',(\s+)'[0-9a-f]{64}'",
-        lambda m: f"'{m[1]}$version{m[2]}',{m[3]}'{of[m[1] + new + m[2]]}'",
-        text,
-    )
-    text = re.sub(r'(?<=librife\.so\.)[\d.]+', major if major != '0' else f'0.{minor}', text)  # as cmake/install.cmake
+    so = major if major != '0' else f'0.{minor}'  # as cmake/install.cmake
+    archives = ''
+    for system in sorted(SYSTEMS):
+        name = 'rife.cpp-{}-library-' + system + ending(system)
+        member = 'bin/rife.dll' if 'windows' in system else f'lib/librife.so.{so}'
+        lines = name.format('$version'), of[name.format(new)], member
+        archives += f"  '{system.replace('-', '_')}': (\n" + ''.join(f"    '{line}',\n" for line in lines) + '  ),\n'
+    text = re.sub(r'(?s)(?<=const archives = \{\n).*(?=\};)', lambda _: archives, text)
     release.write_text(text, encoding='utf-8', newline='\n')
     text = re.sub(r'(?m)^version: .*', f'version: {new}', about.read_text(encoding='utf-8'))
     about.write_text(text, encoding='utf-8', newline='\n')

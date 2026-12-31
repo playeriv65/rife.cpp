@@ -344,7 +344,7 @@ const Engine::Gpu& describe_cpu() {
     Engine::Gpu g = {};
     g.name = p.name, g.id = "cpu", g.driver = "none", g.kernels = {p.avx2 ? "avx2" : p.neon ? "neon" : "none"}, g.kind = "cpu", g.memory = p.memory;
     if (!p.x86 && !p.neon)
-      g.missing = "the engine for the processor is written for x86-64, and for ARM with 64 bits under Linux";
+      g.missing = "the engine for the processor is written for x86-64, and for ARM with 64 bits under Linux and Windows";
     else if (p.x86 && !p.avx2)
       g.missing = "lacks AVX2 with FMA, which Intel's processors have from Haswell (2013) on, but for most Pentium and Celeron, and AMD's from Zen on";
     if (p.x86) g.features = {{"avx2", "vectors of 256 bits", "AVX2, FMA, F16C", "", p.avx2, RIFE_NEEDED}};

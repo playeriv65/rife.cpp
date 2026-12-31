@@ -167,9 +167,10 @@ def pytest_runtest_makereport(item):
     """In CI a test is skipped only if skips.toml says so"""
     report = yield
     if report.skipped and (part := os.environ.get('RIFE_SKIPS')):
-        may = tomllib.loads((ROOT / 'tests/skips.toml').read_text())[part]
+        skips = tomllib.loads((ROOT / 'tests/skips.toml').read_text())
+        may = {name for one in part.split() for name in skips[one]}
         name = f'{item.path.name}::{item.nodeid.partition("::")[2]}'
-        if not {name, name.partition('[')[0]} & may.keys():
+        if not {name, name.partition('[')[0]} & may:
             report.outcome, report.longrepr = (
                 'failed',
                 f'skipped, which tests/skips.toml does not allow: {report.longrepr[2]}',
