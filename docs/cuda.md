@@ -45,7 +45,7 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 | | | CUDA | 0.701 | 0.709 | 0.718 | 21% | 10% |
 | | 720-5 | Vulkan | 1.011 | 1.020 | 1.023 | 21% | 13% |
 | | | CUDA | 0.958 | 0.971 | 0.976 | 22% | 13% |
-| | full-5 | Vulkan | 1.677 | 1.696 | 1.703 | 31% | 17% |
+| | 1080-5 | Vulkan | 1.677 | 1.696 | 1.703 | 31% | 17% |
 | | | CUDA | 1.588 | 1.606 | 1.614 | 32% | 18% |
 | A40 (Ampere) | 360-4 | Vulkan | 0.514 | 0.518 | 0.521 | 23% | 4% |
 | | | CUDA | 0.484 | 0.486 | 0.487 | 25% | 4% |
@@ -55,7 +55,7 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 | | | CUDA | 0.675 | 0.678 | 0.680 | 24% | 11% |
 | | 720-5 | Vulkan | 0.965 | 0.971 | 0.974 | 24% | 13% |
 | | | CUDA | 0.887 | 0.890 | 0.892 | 26% | 14% |
-| | full-5 | Vulkan | 1.633 | 1.646 | 1.653 | 35% | 18% |
+| | 1080-5 | Vulkan | 1.633 | 1.646 | 1.653 | 35% | 18% |
 | | | CUDA | 1.493 | 1.504 | 1.510 | 38% | 19% |
 | L40S (Ada) | 360-4 | Vulkan | 0.284 | 0.286 | 0.287 | in the cache | 3% |
 | | | CUDA | 0.273 | 0.274 | 0.275 | in the cache | 4% |
@@ -65,7 +65,7 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 | | | CUDA | 0.358 | 0.359 | 0.360 | in the cache | 11% |
 | | 720-5 | Vulkan | 0.519 | 0.521 | 0.522 | in the cache | 12% |
 | | | CUDA | 0.471 | 0.473 | 0.473 | in the cache | 14% |
-| | full-5 | Vulkan | 0.849 | 0.854 | 0.857 | 5% | 17% |
+| | 1080-5 | Vulkan | 0.849 | 0.854 | 0.857 | 5% | 17% |
 | | | CUDA | 0.740 | 0.749 | 0.754 | 6% | 20% |
 
 The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720-5, Vulkan -> CUDA in us: the encoder 130 -> 107 on the Quadro, 113 -> 82 on the A40 and 48 -> 41 on the

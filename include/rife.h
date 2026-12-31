@@ -232,7 +232,7 @@ RIFE_API rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const
 RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
-RIFE_API const char* rife_level_name(const rife* r, int level);  // lines of the network's picture and how many of its blocks run: "720-5", "full-5"
+RIFE_API const char* rife_level_name(const rife* r, int level);  // lines of the network's picture and how many of its blocks run: "720-5", "1080-5"
 
 // The level that a person or a program asks for by name
 typedef struct rife_wish {

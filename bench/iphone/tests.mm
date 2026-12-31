@@ -209,7 +209,7 @@ NSString* level(NSString* name, NSString* clip) {  // "720-5" -> "720-uncorrecte
   [self bench:@[ [level(@"480-4", kCorrected) stringByAppendingString:@" --end-to-end 1000"] ] within:120];
 }
 - (void)test034_time_1080_5 {
-  [self bench:@[ @"720 --level full-5 --end-to-end 300" ] within:120];
+  [self bench:@[ @"720 --level 1080-5 --end-to-end 300" ] within:120];
 }
 - (void)test035_two_new_frames {
   [self bench:@[ @"720 --seconds 5" ] within:120];

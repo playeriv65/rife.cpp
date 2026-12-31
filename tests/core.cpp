@@ -25,9 +25,9 @@
 #define EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
-static Levels levels_of(int frame, const int* levels, int count) {
+static Levels levels_of(int frame, const int* levels, int count, int shorter = 0) {
   std::vector<Level> all;
-  for (int l = 0; l < count; ++l) all.push_back({frame, levels[2 * l], levels[2 * l + 1]});
+  for (int l = 0; l < count; ++l) all.push_back({frame, levels[2 * l], levels[2 * l + 1], shorter});
   return Levels(all);
 }
 static LevelChoice::Time at(double seconds) {
@@ -141,8 +141,10 @@ EXPORT void choice_ready(LevelChoice* c, int level, double alone) { c->ready(lev
 EXPORT double choice_milliseconds(LevelChoice* c, int level) { return c->milliseconds(level); }
 
 // Of the levels (lines, block) of a size of frames: the wish for `name`, level and whether it stays
-EXPORT int find_level(int frame, const int* levels, int count, const char* name, int* stays) {
-  const Levels::Wish wish = levels_of(frame, levels, count).find(name);
+EXPORT int find_level(int frame, const int* levels, int count, int shorter, const char* name, int* stays, char* reported) {
+  const Levels choices = levels_of(frame, levels, count, shorter);
+  const Levels::Wish wish = choices.find(name);
+  if (wish.level >= 0) name_of(choices.all[wish.level]).copy(reported, 31);
   *stays = wish.stays;
   return wish.level;
 }

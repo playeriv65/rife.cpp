@@ -167,7 +167,7 @@ A OnePlus 15 on the charger, the whole network at 1080p without a pause, takes 1
 ## Networks that move less memory
 
 A new frame waits for memory more than for arithmetic, so the bundled model has features with half the width and height of the picture, and its block 4 computes on a quarter of it (`rife.feature_stride` 2, `rife.block.image_stem`, `rife.block.output_stride` 4 in
-[model_file.md](model_file.md)). At 1080p 100 MB go through memory for one new frame at 720-4, 181 at 720-5 and 348 at full-5 (`bench/budget.py` for the 780M's cache). With features of full size it would be 123, 250 and 503, and at 720-5 a fifth more time.
+[model_file.md](model_file.md)). At 1080p 100 MB go through memory for one new frame at 720-4, 181 at 720-5 and 348 at 1080-5 (`bench/budget.py` for the 780M's cache). With features of full size it would be 123, 250 and 503, and at 720-5 a fifth more time.
 
 A network with `rife.area_inputs` reads means over the pixels of a block's grid. `average.slang` makes them once per new frame, for all grids at once, in one launch for the luma
 and one for the features, and they stay with the frame: 0.8 bytes per pixel of the network's picture. A block then takes one sample of each map instead of four (`input.slang`, `AREA`). It also stores the
@@ -229,7 +229,7 @@ Older NVIDIA and AMD GPUs, Intel, later browsers and Metal: `plain.slang`. Tesla
 | 480-4 | 1.00 | 1.00 | 1.01 | 1.01 | 1.04 | 9% | 18% |
 | 720-4 | 1.19 | 1.21 | 1.21 | 1.22 | 1.22 | 10% | 32% |
 | 720-5 | 1.65 | 1.70 | 1.70 | 1.71 | 1.72 | 10% | 46% |
-| full-5 | 2.74 | 2.80 | 2.80 | 2.81 | 2.82 | 15% | 63% |
+| 1080-5 | 2.74 | 2.80 | 2.80 | 2.81 | 2.82 | 15% | 63% |
 
 Shares: of 900 GB/s and of the 28.3 TFLOPS that its 80 processors have in fp16. With its matrix steps left out (`bench --plain`), 720-4 / 720-5: Adreno 840 5.5 / 7.6 (with them 4.2 / 6.2), NVIDIA A40 0.94 / 1.32
 (0.74 / 1.10), Quadro RTX 6000 1.08 / 1.52 (0.88 / 1.42).
@@ -257,7 +257,7 @@ The plain kernels on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p
 | 480-4 | 2.63 / 2.80 / 2.93 / 3.09 / 4.42 |
 | 720-4 | 4.16 / 4.31 / 4.38 / 4.55 / 4.55 |
 | 720-5 | 5.64 / 5.84 / 5.88 / 5.95 / 6.07 |
-| full-5 | 11.07 / 11.47 / 11.64 / 11.84 / 11.90 |
+| 1080-5 | 11.07 / 11.47 / 11.64 / 11.84 / 11.90 |
 
 The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720-4 takes 3.0 ms and 720-5 4.3. On a Quadro RTX 6000 the plain kernels take 1.2 to 1.5 times as long as those with matrix steps (next table and "Matrix steps as NVIDIA's lanes hold them").
 
@@ -279,7 +279,7 @@ Quadro RTX 6000, driver 550.120, 2026-12-26, plain kernels, 1080p, one new frame
 | 480-4 | 0.78 / 0.79 / 0.79 | 0.92 / 0.93 / 0.93 |
 | 720-4 | 1.12 / 1.15 / 1.16 | 1.30 / 1.34 / 1.34 |
 | 720-5 | 1.40 / 1.44 / 1.44 | 1.73 / 1.75 / 1.76 |
-| full-5 | 2.66 / 2.73 / 2.74 | 3.24 / 3.32 / 3.33 |
+| 1080-5 | 2.66 / 2.73 / 2.74 | 3.24 / 3.32 / 3.33 |
 
 At 720-5, a frame uses 11% of the memory's bandwidth and 7% of the arithmetic, with fp16 13% and 8%: as above, most of the time is waiting for loads and for the sums of others. Of the 0.32 ms more, the ResConvs of block 4
 take 0.12. A Radeon 780M (driver 26.12.1, Windows) needs 6 to 11% more than with fp16: 2.07 instead of 1.93 ms at 360-4, 6.06 instead of 5.59 at 720-5.
@@ -346,7 +346,7 @@ The three blocks above full resolution, Quadro RTX 6000, 2026-12-31, input and f
 | `last` of 24 channels, 272 x 480 | 212 | 76 | 218 | 65 |
 | input and first convolution, 1088 x 1920, RGB | 554 | 340 | 401 | 230 |
 
-Whole frames at 1080p in 4:2:0 on an A40 take 23% less with the original weights and 11% less with full-5, on an L40S 21 and 13%. At 360 lines nothing changes, and no level got slower.
+Whole frames at 1080p in 4:2:0 on an A40 take 23% less with the original weights and 11% less with 1080-5, on an L40S 21 and 13%. At 360 lines nothing changes, and no level got slower.
 
 - A frame at 720-5 used 55% of the cache's bandwidth and now 25%, that of all lines 68 and 30%; memory (21 and 31%) and arithmetic (13 and 17%) stay as they were.
 - Smaller layers stay with `conv.slang`: below two to five tiles of 16 pixels and 8 channels per `Device::busy`, by the number of channels (ten for a `last`), this way takes up to 2.2 times as long, because too few groups are left for the card.
@@ -362,7 +362,7 @@ A new GPU could time the candidates by itself and keep the fastest, instead of f
 | | Quadro RTX 6000, 550.120 | A40, 580.196.11 | L40S, 580.196.11 |
 |---|---|---|---|
 | rules for waves and tiles: gain of the best other one, over all levels | 0 to 1.1% | 0 to 1.4% | 0 to 2.4% |
-| loss with the worst one, full-5 at 4K | 33% | 34% | 10% |
+| loss with the worst one, 2160-5 at 4K | 33% | 34% | 10% |
 | plain kernels with bound buffers instead of pointers | 1.8% faster to 4.6% slower | 2 to 6% slower | 2 to 9% slower |
 | leaves the present choice, quiet GPU (matrix and plain kernels) | 0 of 440 | 0 of 440 | 0 of 440 |
 | the same right after a pause of the GPU, matrix kernels | 39 of 60 | 3 of 30 | 29 of 30 |
@@ -498,7 +498,7 @@ every 8 ms; ms from its call to the end, mean / P95 / P99 / largest of two round
 | engine on the queue that draws, full load | 12.3 / 13.0 / 13.2 / 13.2 | 11.3 / 11.8 / 12.1 / 13.9 | |
 
 - Pieces alone cost 9% at the pace of a film and 16% under full load, a gap of 0.4 costs 42% and 137%. So it is for the moments when something else needs the GPU, a window that is resized for example.
-- On a Quadro RTX 6000 with Linux there is less to win. At full-5, a 4K picture that takes 2.8 ms alone: 3.8 / 5.1 / 5.3 / 5.4 ms without a gap, 3.4 / 4.4 / 5.0 / 5.2 with 0.4, and new frames
+- On a Quadro RTX 6000 with Linux there is less to win. At 2160-5, a 4K picture that takes 2.8 ms alone: 3.8 / 5.1 / 5.3 / 5.4 ms without a gap, 3.4 / 4.4 / 5.0 / 5.2 with 0.4, and new frames
   take 34% longer.
 - Tried without effect: `VK_KHR_global_priority` with LOW, which the driver accepts; pieces that are submitted one behind the other without waiting. The driver tells Windows that it can stop computing at
   the end of a submission only.

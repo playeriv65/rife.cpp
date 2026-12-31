@@ -35,9 +35,9 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 ## One new 1080p frame (ms)
 
 From the submission to the end of the wait for the GPU, mean / P99, one frame after the other at full load after warming up. The two frames and the new one are in the memory of the GPU, three full planes with 8 bits (RGB or YUV 4:4:4). As in a video, what was computed for the older frame is kept.
-Reading and writing the video and copies between main memory and the GPU are not in it. `build/bench MODEL CLIP --end-to-end 100000 --at-most 5`, for the original weights with `--off all --level full-5` ([bench/README.md](../bench/README.md)).
+Reading and writing the video and copies between main memory and the GPU are not in it. `build/bench MODEL CLIP --end-to-end 100000 --at-most 5`, for the original weights with `--off all --level 1080-5` ([bench/README.md](../bench/README.md)).
 
-| device | original weights | `full-5` | `720-5` | `720-4` | `480-4` | `360-4` | commit | date |
+| device | original weights | `1080-5` | `720-5` | `720-4` | `480-4` | `360-4` | commit | date |
 |---|---:|---:|---:|---:|---:|---:|---|---|
 | Quadro RTX 6000, Vulkan | 2.33 / 2.44 | 2.00 / 2.14 | 1.32 / 1.49 | 0.98 / 1.10 | 0.83 / 0.92 | 0.75 / 0.84 | e0c272e | 2026-12-30 |
 | Quadro RTX 6000, CUDA | 2.11 / 2.25 | 1.90 / 2.06 | 1.15 / 1.23 | 0.88 / 0.96 | 0.75 / 0.84 | 0.66 / 0.75 | e0c272e | 2026-12-30 |
@@ -53,7 +53,7 @@ Systems: Quadro (2018) Linux, driver 550.120; 780M in a laptop at 2.7 GHz, Windo
 A virtual Mac of GitHub (M1, macOS 26.7.3) with a virtual GPU, 2026-12-30, timed as above: `bench` and `bench_vulkan` in turn (Metal, Vulkan, Vulkan, Metal), 5 s for each level, mean / P99 of the quicker of the two passes. The passes of one engine differ by up to a quarter.
 They compare the two engines and say nothing about the speed of a Mac. `gh workflow run metal.yml -f times=true` repeats them.
 
-| 1080p | `full-5` | `720-5` | `720-4` | `480-4` | `360-4` |
+| 1080p | `1080-5` | `720-5` | `720-4` | `480-4` | `360-4` |
 |---|---:|---:|---:|---:|---:|
 | Metal | 27.7 / 28.6 | 14.8 / 15.6 | 10.5 / 11.6 | 8.8 / 10.3 | 7.4 / 11.7 |
 | Vulkan, MoltenVK 1.4.2 | 30.3 / 31.2 | 15.2 / 16.3 | 10.2 / 13.6 | 6.4 / 8.3 | 5.3 / 6.9 |
@@ -153,8 +153,8 @@ From opening the library to the first new 1080p frame. The driver compiles the k
 
 | device, level | empty cache | later | version | date |
 |---|---:|---:|---|---|
-| Quadro RTX 6000, Linux, `full-5` | 0.9 | 0.4 | 0.2.1 | 2026-12-29 |
-| OnePlus 15, `full-5` | 2.3 | 0.2 | 0.2.1 | 2026-12-29 |
+| Quadro RTX 6000, Linux, `1080-5` | 0.9 | 0.4 | 0.2.1 | 2026-12-29 |
+| OnePlus 15, `1080-5` | 2.3 | 0.2 | 0.2.1 | 2026-12-29 |
 
 ## Memory (MB)
 

@@ -57,7 +57,7 @@ One new frame at 1080p, end to end: ms from the submission to the end of the wai
 
 | `level` | Radeon 780M, laptop, at 2.7 GHz | Quadro RTX 6000 (2018) | Tesla V100 (2017), no matrix units used | L40S |
 |---|---:|---:|---:|---:|
-| `full-5` | 11.1 | 2.00 | 3.01 | 0.98 |
+| `1080-5` | 11.1 | 2.00 | 3.01 | 0.98 |
 | `720-5`, the default | 6.2 | 1.32 | 1.92 | 0.65 |
 | `720-4` | 3.9 | 0.98 | 1.46 | 0.49 |
 | `480-4` | 2.9 | 0.83 | 1.28 | 0.43 |
@@ -67,7 +67,7 @@ One frame after the other at full load, with three full planes (RGB or 4:4:4); a
 On NVIDIA GPUs from the RTX 20 series on, `backend=cuda` computes the same pictures but for rounding, on a Quadro RTX 6000 in 5 to 13% less time: [docs/cuda.md](docs/cuda.md).
 
 Programs that have their frames in the memory of the GPU already hand them to the Vulkan engine there, textures of a decoder and tensors as they are: [docs/shared_memory.md](docs/shared_memory.md).
-From 24 to 60 frames per second there are 20.8 ms for each new frame. A level is the most lines of the picture that the network sees, and how many of its blocks run; `full-5` is the whole network on the whole picture; at 1080p its LPIPS, a measure of visible errors, is no better than that of `720-5`. By name there are three: `level=smooth` (360-4), `balanced` (720-4) and `quality` (720-5); in playback they follow the speed of the GPU. [docs/levels.md](docs/levels.md)
+From 24 to 60 frames per second there are 20.8 ms for each new frame. A level is the most lines of the picture that the network sees, and how many of its blocks run; `1080-5` runs all five blocks on the whole 1080p picture. Its LPIPS, a measure of visible errors, is no better than that of `720-5`. By name there are three: `level=smooth` (360-4), `balanced` (720-4) and `quality` (720-5); in playback they follow the speed of the GPU. [docs/levels.md](docs/levels.md)
 
 Beside other engines on a Quadro RTX 6000, timed in the same way. The first six run the original weights of RIFE 4.25 lite, the last two the bundled model: [versions and settings](docs/numbers.md#beside-other-engines-ms).
 
@@ -81,7 +81,7 @@ Beside other engines on a Quadro RTX 6000, timed in the same way. The first six 
 The new frames are not bit for bit those of the original PyTorch code:
 
 - the network's values are kept in 16-bit floating point;
-- every level but `full-5` lets the network see a smaller picture, and the faster ones stop it earlier. The output always has the full size;
+- at 1080p every level but `1080-5` lets the network see a smaller picture, and the faster ones stop it earlier. The output always has the full size;
 - frames are sampled with a cubic B-spline, the original samples bilinearly;
 - the motion is corrected once more on the full frames, in the parts of the picture that need it;
 - several new frames between the same two share one run of the network where the motion allows it.

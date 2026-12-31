@@ -21,7 +21,11 @@ export function wanted({ level = 'balanced', speed = {} }: Kept, lines: number, 
   const tests = Object.values(speed).filter((test) => !!test);
   const sizes = tests.sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.sizes ?? [];
   const size = sizes.find((size) => size.lines >= lines) ?? sizes.at(-1);
-  const presets = size && by ? by(size.items) : size?.presets;
+  const items = size?.items.map((item) => {
+    const [height, blocks] = item.level.split('-');
+    return height === 'full' || height === String(size.lines) ? { ...item, level: `${lines}-${blocks}` } : item;
+  });
+  const presets = items && by ? by(items) : size?.presets;
   const found = presets?.find(({ fps }) => fps === FPS)?.[level as 'smooth' | 'balanced' | 'quality'];
   return found ? `max-${found}` : level;
 }

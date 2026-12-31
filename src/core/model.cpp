@@ -279,8 +279,14 @@ std::vector<Level> Model::levels_for(int width, int height) const {
   for (const Level& l : levels)
     if (size(l) >= shorter) group = std::min(group, size(l));
   std::vector<Level> all;
-  for (const Level& l : levels)
-    if (size(l) == group) all.push_back(l);
+  for (const Level& l : levels) {
+    if (size(l) != group) continue;
+    // At 720p, for example, 720-5 and full-5 are the same level.
+    if (!l.lines && std::any_of(levels.begin(), levels.end(),
+                                [&](const Level& other) { return other.frame == l.frame && other.lines == shorter && other.block == l.block; }))
+      continue;
+    all.push_back({l.frame, l.lines, l.block, shorter});
+  }
   return all;
 }
 

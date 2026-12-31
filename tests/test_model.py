@@ -20,6 +20,15 @@ def test_opens_a_converted_model(library, small_model):
         assert network.levels() == 2
 
 
+def test_the_whole_picture_is_already_a_level(library, tmp_path):
+    path = tmp_path / 'm.gguf'
+    levels = [(0, 360, 0), (0, 720, 1), (0, 0, 1)]
+    write(path, layers(random_state((32, 16), 2)), 'levels', [4, 2], levels=levels, **ABOUT)
+    with library.open(path, Video(1280, 720, 8, 1, 1)) as network:
+        assert [network.level_name(i) for i in range(network.levels())] == ['360-1', '720-2']
+        assert network.find_level('full-2').level == network.find_level('720-2').level == 1
+
+
 def test_opens_a_network_with_only_luma_at_full_resolution(library, tmp_path):
     """The converter reads the structure from the weights, the library from the file"""
     path = tmp_path / 'm.gguf'

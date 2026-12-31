@@ -272,7 +272,7 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
         if (f.mhz > 0) mhz.push_back(f.mhz);
       }
     std::printf("{\"case\": \"%s\", \"level\": \"%s\", \"runs\": %d, \"correction\": %d, \"local\": %d, \"bspline\": %d, ", interval ? "24to60" : "30to60",
-                name_of({0, lines, last}).c_str(), runs, correction, correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
+                name_of({0, lines, last, clip.shorter()}).c_str(), runs, correction, correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
     std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, \"mhz\": %.0f}\n", ms.size(), mean(ms),
                 at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), mean(mhz));
     std::fflush(stdout);
@@ -281,7 +281,7 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
   const auto single = [&](bool correction, bool bspline) {
     for (const int lines : {360, 480, 540, 720, 864, 1080, 0})
       for (const int last : {3, 4})
-        if (lines < std::min(clip.video.width, clip.video.height)) time(lines, last, 1, false, correction, bspline);
+        if (lines < clip.shorter()) time(lines, last, 1, false, correction, bspline);
   };
   single(true, true);
   for (const auto& [lines, last] : shared)
@@ -344,7 +344,7 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
     }
     for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
       if (s.mhz > 0) mhz.push_back(s.mhz);
-    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, \"mhz\": %.0f, %s}\n", name_of({0, lines, last}).c_str(),
+    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, \"mhz\": %.0f, %s}\n", name_of({0, lines, last, clip.shorter()}).c_str(),
                 mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), mean(mhz), temperatures().c_str());
     std::fflush(stdout);
   }
@@ -419,7 +419,7 @@ class Bench {
       std::vector<char> made(frames.words * 4);
       vk.download(frames.output, made.data(), made.size());
       const char* expected = clip.expected[e].data();
-      if (!pictures.empty()) write(pictures + "/" + name_of({0, clip.lines, clip.blocks[e]}) + ".yuv", made);
+      if (!pictures.empty()) write(pictures + "/" + name_of({0, clip.lines, clip.blocks[e], clip.shorter()}) + ".yuv", made);
       std::printf("{\"check\": \"output frame\", \"blocks\": %d", clip.blocks[e] + 1);
       for (int p = 0; p < 3; ++p) {
         const Frames::Plane& plane = frames.plane[p];
@@ -524,7 +524,8 @@ class Bench {
     for (const auto& [layer, cuts] : found.cuts.layers)
       for (const auto& [places, c] : cuts) std::printf("{\"layer\": \"%s\", \"places\": %d, \"cut\": [%d, %d, %d]}\n", layer.c_str(), places, c[0], c[1], c[2]);
     for (const rife_gain& g : found.gains)
-      std::printf("{\"level\": \"%s\", \"before_ms\": %.4f, \"after_ms\": %.4f}\n", name_of({0, g.lines, g.blocks - 1}).c_str(), g.before_ms, g.after_ms);
+      std::printf("{\"level\": \"%s\", \"before_ms\": %.4f, \"after_ms\": %.4f}\n", name_of({0, g.lines, g.blocks - 1, std::min(g.width, g.height)}).c_str(),
+                  g.before_ms, g.after_ms);
     std::printf("{\"tune_s\": %.1f}\n", (now_ms() - start) / 1e3);
     std::fflush(stdout);
   }

@@ -17,10 +17,12 @@ struct Clip {
   std::vector<int> blocks;  // the last ones, an expected frame for each
   std::vector<std::vector<char>> frames, expected;
 
+  int shorter() const { return std::min(video.width, video.height); }
+
   // Only the output after `block`, of a picture of `of` lines; whether the clip holds its expected frame
   bool choose(int of, int block) {
     const auto it = std::find(blocks.begin(), blocks.end(), block);
-    const bool held = of == lines && it != blocks.end();
+    const bool held = (of ? of : shorter()) == (lines ? lines : shorter()) && it != blocks.end();
     if (held) expected = {std::move(expected[it - blocks.begin()])};
     lines = of, blocks = {block};
     return held;
