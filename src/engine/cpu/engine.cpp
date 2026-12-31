@@ -40,7 +40,7 @@ class CpuEngine : public Engine {
  public:
   CpuEngine(const Model& model, const rife_options& options, const rife_video& video)
       : kernels_(kernels_or_refuse()),
-        pool_(threads_of(cpu::processor().cores)),
+        pool_(threads_of(cpu::cores())),
         weights_(model),
         frames_(pool_, kernels_, video, model),
         given_(video),
@@ -354,7 +354,7 @@ const Engine::Gpu& describe_cpu() {
     else if (p.x86 && !p.avx2)
       g.missing = "lacks AVX2 with FMA, which Intel's processors have from Haswell (2013) on, but for most Pentium and Celeron, and AMD's from Zen on";
     if (p.x86) g.features = {{"avx2", "vectors of 256 bits", "AVX2, FMA, F16C", "", p.avx2, RIFE_NEEDED}};
-    g.features.push_back({"cores", "cores", "", std::to_string(p.cores), true, RIFE_USED});
+    g.features.push_back({"cores", "cores", "", std::to_string(cpu::cores()), true, RIFE_USED});
     return g;
   }();
   return one;
