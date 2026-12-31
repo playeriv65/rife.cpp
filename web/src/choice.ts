@@ -2,7 +2,7 @@
 import type { Size, Timed } from './plan.js';
 
 export interface Kept {
-  level?: string; // `smooth`, `balanced`, `quality`, or a level by hand: `720/4`
+  level?: string; // `smooth`, `balanced`, `quality`, or a level by hand: `720-5`
   speed?: Record<string, Test | null>; // by GPU, browser, model and version
 }
 interface Test {
@@ -17,7 +17,7 @@ export const measured = ({ speed = {} }: Kept): boolean => Object.values(speed).
 // The level for a video with so many lines, as Player.wanted takes it. The last test counts, also after an update of the browser
 // by: what the presets are by the times of the test, which an earlier version may have made with another rule; without it as they were kept
 export function wanted({ level = 'balanced', speed = {} }: Kept, lines: number, by?: (items: Timed[]) => Size['presets']): string {
-  if (level.includes('/')) return level;
+  if (!['smooth', 'balanced', 'quality'].includes(level)) return level;
   const tests = Object.values(speed).filter((test) => !!test);
   const sizes = tests.sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.sizes ?? [];
   const size = sizes.find((size) => size.lines >= lines) ?? sizes.at(-1);

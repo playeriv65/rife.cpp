@@ -30,7 +30,7 @@ For another system: put `include/rife.h` into `video/filter` of mpv 0.42.0, appl
 | `library`, `model`, `cache` | files, and the folder for compiled kernels, by default that of the program `rife` |
 | `fps` | frames in a second; 0, the default: the refresh rate of the display divided by a whole number, nearest to 60 and not under 48 |
 | `display` | the refresh rate, if mpv does not know it |
-| `level` | `smooth`, `balanced` or `quality`, the default, which gets faster by itself where the GPU is too slow; or one that stays, such as `720/4` or `all/4` ([levels.md](../../docs/levels.md)) |
+| `level` | `smooth`, `balanced` or `quality`, the default, which gets faster by itself where the GPU is too slow; or one that stays, such as `720-5` or `full-5` ([levels.md](../../docs/levels.md)) |
 | `max-width`, `max-height` | larger pictures are made smaller first |
 | `share` | of the time between two frames that the GPU may work for the new ones, 0.7 |
 | `gpu` | a number as in `include/rife.h`, -1 for the processor; `auto`, the default: the first GPU that runs the engine. If none does, or it computes wrong pictures, the processor takes its place, and the log says so |

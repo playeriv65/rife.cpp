@@ -16,8 +16,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>
  meson.options                     |    1 +
  video/filter/rife_frames.h        |   92 ++
  video/filter/rife_frames_memory.c |  143 +++
- video/filter/vf_rife.c            | 1456 +++++++++++++++++++++++++++++
- 7 files changed, 1705 insertions(+)
+ video/filter/vf_rife.c            | 1458 +++++++++++++++++++++++++++++
+ 7 files changed, 1707 insertions(+)
  create mode 100644 video/filter/rife_frames.h
  create mode 100644 video/filter/rife_frames_memory.c
  create mode 100644 video/filter/vf_rife.c
@@ -332,7 +332,7 @@ new file mode 100644
 index 0000000..4ea7efe
 --- /dev/null
 +++ b/video/filter/vf_rife.c
-@@ -0,0 +1,1456 @@
+@@ -0,0 +1,1458 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -1534,8 +1534,10 @@ index 0000000..4ea7efe
 +        return p->off || !strcmp(to, "yes");
 +    }
 +    if (!strcmp(what, "level")) {
-+        if (p->lib.find_level(NULL, to).level < 0)
++        if (p->lib.find_level(NULL, to).level < 0) {
++            MP_ERR(p, "%s\n", p->lib.error());
 +            return false;
++        }
 +        talloc_replace(p, p->wanted, to);
 +        return true;
 +    }

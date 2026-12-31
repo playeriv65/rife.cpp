@@ -31,7 +31,9 @@ def main():
     ap.add_argument('--step', type=int, default=1, help='frames from the first to the second one')
     ap.add_argument('--lines', type=int, default=0, help="of the network's picture; 0: those of the frames")
     ap.add_argument('--time', type=float, default=0.5)
-    ap.add_argument('--blocks', type=int, nargs='+', default=[4, 3], help='last blocks')
+    ap.add_argument(
+        '--blocks', type=int, nargs='+', default=[5, 4], help='how many blocks run, an expected frame for each'
+    )
     ap.add_argument('--off', type=int, default=0, help='sum of the parts of the engine (rife_part) that are left out')
     ap.add_argument('--device', default='cpu', help='where PyTorch runs')
     ap.add_argument('--out', required=True)
@@ -55,8 +57,9 @@ def main():
         for p, s in zip(np.split(planes, ends[:-1]), video.shapes() * 2, strict=True)
     ]
     reference = Reference(a.model, a.device)
-    reference.levels = [(0, k) for k in a.blocks]
-    head = 'clip', w, h, bits, sx, sy, 0, a.lines, a.time, *a.blocks, *(('off', a.off) if a.off else ())
+    last = [n - 1 for n in a.blocks]  # the clip and the reference count blocks from 0
+    reference.levels = [(0, k) for k in last]
+    head = 'clip', w, h, bits, sx, sy, 0, a.lines, a.time, *last, *(('off', a.off) if a.off else ())
     with open(a.out, 'wb') as f:
         f.write((' '.join(map(str, head)) + '\n').encode())
         f.write(raw)

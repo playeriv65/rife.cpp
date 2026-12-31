@@ -147,6 +147,16 @@ def checked(path, *args, **options):
         write(path, *args, **options, **values(plain))
 
 
+def level_of(name):
+    """(lines, index of the last block) of "720-5"; "full": 0 lines"""
+    if old := re.fullmatch(r'(all|\d+)/(\d+)', name):
+        new = f'{"full" if old[1] == "all" else old[1]}-{int(old[2]) + 1}'
+        raise argparse.ArgumentTypeError(f'{name} is now written {new}')
+    if not (parts := re.fullmatch(r'(full|\d+)-([1-9]\d*)', name)):
+        raise argparse.ArgumentTypeError(f'{name} is no level such as 720-5 or full-5')
+    return 0 if parts[1] == 'full' else int(parts[1]), int(parts[2]) - 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('weights', help='flownet.pkl')
@@ -165,8 +175,8 @@ def main():
     ap.add_argument(
         '--levels',
         nargs='+',
-        type=lambda s: tuple(map(int, s.split('/'))),
-        help='lines/block of every speed, fastest first, for example 480/3 1080/4; 0 lines: the whole picture',
+        type=level_of,
+        help='lines-blocks of every speed, fastest first, for example 480-4 full-5; full: the whole picture',
     )
     ap.add_argument(
         '--output-filter',

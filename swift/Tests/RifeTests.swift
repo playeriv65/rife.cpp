@@ -75,7 +75,7 @@ func thePictureIsThatOfPyTorch(format: OSType, name: String) async throws {
   }
   CVBufferSetAttachment(p[0], kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
   for device in Rife.devices where device.missing == nil {  // of a program for Intel also the processor
-    let made = try await Interpolator(model: model, level: "all/4", device: device).interpolate(p[0], p[1], at: 0.5)
+    let made = try await Interpolator(model: model, level: "full-5", device: device).interpolate(p[0], p[1], at: 0.5)
     let db = psnr(bytes(made), bytes(p[2]))
     print("\(name) on \(device.name): \(db) dB from PyTorch")
     #expect(db > 50)
@@ -92,7 +92,7 @@ func thePictureIsThatOfPyTorch(format: OSType, name: String) async throws {
       width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 4 * width, space: CGColorSpace(name: CGColorSpace.displayP3)!,
       bitmapInfo: order, provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
   }
-  let made = try await Interpolator(model: model, level: "all/4").interpolate(p[0], p[1])
+  let made = try await Interpolator(model: model, level: "full-5").interpolate(p[0], p[1])
   #expect(made.colorSpace?.name == CGColorSpace.displayP3)
   let data = try #require(made.dataProvider?.data as Data?)
   let packed = (0..<height).flatMap { y in data[y * made.bytesPerRow..<y * made.bytesPerRow + 4 * width] }
@@ -166,7 +166,7 @@ func film(_ pictures: [CVPixelBuffer]) -> AsyncStream<TimedPicture> {  // with 2
 @Test func aFilmWithANetworkThatSeesColours() async throws {
   let p = try pictures(kCVPixelFormatType_32BGRA, "colours")
   var made: [TimedPicture] = []
-  let interpolator = try Interpolator(model: folder.appending(path: "colours.gguf"), level: "all/4")
+  let interpolator = try Interpolator(model: folder.appending(path: "colours.gguf"), level: "full-5")
   for try await frame in interpolator.frames(of: film([p[0], p[1]]), fps: 48) { made.append(frame) }
   try #require(made.count == 3)
   #expect(psnr(bytes(made[1].picture), bytes(p[2])) > 50)

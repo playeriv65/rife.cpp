@@ -33,7 +33,7 @@ public struct Device: Sendable, Hashable, Identifiable {
   }
 }
 
-/// How large the picture is that the network sees, and after which block it stops: docs/levels.md
+/// How large the picture is that the network sees, and how many of its blocks run: docs/levels.md
 public struct Level: Sendable, Hashable, ExpressibleByStringLiteral {
   public let name: String
 
@@ -41,7 +41,7 @@ public struct Level: Sendable, Hashable, ExpressibleByStringLiteral {
   public static let balanced: Level = "balanced"
   public static let quality: Level = "quality"
 
-  /// Also the lines of the network's picture and its last block, such as "720/4" or "all/4"
+  /// Also the lines of the network's picture and how many of its blocks run, such as "720-5" or "full-5"
   public init(stringLiteral name: String) { self.name = name }
 }
 

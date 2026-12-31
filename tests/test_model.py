@@ -1,3 +1,4 @@
+import argparse
 import importlib.util
 import os
 import sys
@@ -7,7 +8,7 @@ import numpy as np
 import pytest
 import torch
 from conftest import ABOUT, random_state
-from convert import layers, write
+from convert import layers, level_of, write
 from reference import ALL_PARTS, Reference
 from rife.library import Video
 
@@ -161,3 +162,9 @@ def test_reference_equals_the_release(release, tmp_path, monkeypatch):
             expected = net(torch.cat((a, b), 1), 0.4, [32, 16, 8, 4, 1])[2][-1]
         difference = (Reference(path)(a, b, 0.4, off=ALL_PARTS) - expected).abs().max().item()
         assert difference < 2e-3  # half a step of 8 bits; fp16 weights and beta folded into them
+
+
+def test_levels_are_given_with_the_number_of_blocks():
+    assert [level_of(name) for name in ('480-4', 'full-5')] == [(480, 3), (0, 4)]
+    with pytest.raises(argparse.ArgumentTypeError, match='all/4 is now written full-5'):
+        level_of('all/4')

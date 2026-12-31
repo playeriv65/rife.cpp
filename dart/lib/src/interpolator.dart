@@ -171,7 +171,7 @@ typedef _Ahead = ({Picture picture, int id, bool stays});
 final class Interpolator implements Finalizable {
   /// Prepares an interpolator for the [model], a GGUF file of rife.cpp such as that of [modelUrl].
   ///
-  /// The [level] is "smooth", "balanced" or "quality", or an exact one such as "720/4". Without a [device] it is the
+  /// The [level] is "smooth", "balanced" or "quality", or an exact one such as "720-5". Without a [device] it is the
   /// first GPU on which the engine runs, or else the processor. Compiled kernels go to the folder [cache], by default
   /// to that of the user; on Android name one of the app.
   ///

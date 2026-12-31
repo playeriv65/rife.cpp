@@ -264,14 +264,14 @@ def test_the_script_asks_only_for_what_the_plugin_has(rife, small_model, tmp_pat
 
 
 def test_the_script_takes_a_preset_by_the_lines_of_the_video(rife, small_model, tmp_path):
-    found = {'240': 'all/0', '480': 'max-all/1'}
+    found = {'240': 'full-1', '480': 'max-full-2'}
     script, status = (ROOT / 'players/mpv-lazy/MEMC_RIFE_VK.vpy').read_text(encoding='utf-8'), tmp_path / 'status'
     clip = video(range(9)).std.AssumeFPS(fpsnum=24, fpsden=1)
     options = json.dumps({'Model': str(small_model), 'Status': str(status), 'Level': found, 'Load': 0})
     variables = {'video_in': clip, 'container_fps': 24.0, 'display_fps': 60, 'user_data': options}
     exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
     variables.pop('clip').get_frame(1)
-    assert json.loads(status.read_text())['level'] == 'all/0'
+    assert json.loads(status.read_text())['level'] == 'full-1'
 
 
 @pytest.mark.parametrize(
@@ -360,7 +360,11 @@ def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
 def test_the_level_that_is_wanted(rife, tmp_path, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '4')  # 2 at the faster level
     status = tmp_path / 'status.json'
-    for options, used, ms in (({'level': 'smooth'}, 'all/0', 2), ({'level': 'all/0'}, 'all/0', 2), ({}, 'all/1', 4)):
+    for options, used, ms in (
+        ({'level': 'smooth'}, 'full-1', 2),
+        ({'level': 'full-1'}, 'full-1', 2),
+        ({}, 'full-2', 4),
+    ):
         for realtime in (0, 0.7):
             clip = rife(video(range(9)), realtime=realtime, status=str(status), **options)
             assert len(list(clip.frames())) == 18
@@ -380,15 +384,15 @@ def test_a_limit_from_outside(rife, log, tmp_path, realtime):
     best = '0' if realtime else '1'  # up again only after a while
     frames = []
     for text, levels, gap in (
-        ('max-all/0\n', ['0'], None),
-        ('max-all/0 0.4\n', ['0'], '0.40'),
+        ('max-full-1\n', ['0'], None),
+        ('max-full-1 0.4\n', ['0'], '0.40'),
         ('', ['0'], None),  # half written
         ('none', [], '0.00'),
         (None, [best], None),
         ('smooth', ['0'], None),
         ('nonsense', ['0'], None),  # with a warning
         ('quality 0.4\r\n', [best], '0.40'),
-        ('all/1', ['1'], '0.00'),
+        ('full-2', ['1'], '0.00'),
     ):
         limit.unlink(missing_ok=True) if text is None else limit.write_bytes(text.encode())
         time.sleep(0.12)
@@ -420,14 +424,14 @@ def test_too_slow_a_gpu_makes_as_many_frames_as_it_can(rife, log, tmp_path, monk
     most = 96 * 0.7 * 1e3 * float(FILM) / 2 / 100
     assert 0.7 * most < made < most + 1.5  # the stand-in takes longer on a busy computer
     now = json.loads(status.read_text())
-    assert now['left_out'] > 10 and now['level'] == 'all/0' and now['frames'] <= made
+    assert now['left_out'] > 10 and now['level'] == 'full-1' and now['frames'] <= made
 
 
 def test_a_level_that_was_named_stays(rife, log, tmp_path, monkeypatch):
     """It takes 40 ms and there are 21: frames are left out, and no other level comes in its place"""
     monkeypatch.setenv('RIFE_STUB_MS', '40')
     status = tmp_path / 'status'
-    clip = rife(video(range(34), size=(246, 320)), realtime=0.7, level='all/1', status=str(status))
+    clip = rife(video(range(34), size=(246, 320)), realtime=0.7, level='full-2', status=str(status))
     for n in range(66):
         clip.get_frame(n)
     levels = [line.split()[6] for line in log().splitlines() if line.startswith('frame')]
@@ -487,7 +491,7 @@ def test_the_film_goes_on_while_the_network_is_compiled(rife, log, tmp_path, mon
     assert not computed(log) and not status.exists() and 'pass' not in log()
     time.sleep(1)
     list(clip.frames())
-    assert len(computed(log)) > 10 and json.loads(status.read_text())['level'] == 'all/1'
+    assert len(computed(log)) > 10 and json.loads(status.read_text())['level'] == 'full-2'
     list(rife(video(range(3), size=(248, 320)), **size).frames())
     assert len(computed(log)) > 12
 

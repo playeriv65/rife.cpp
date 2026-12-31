@@ -2,7 +2,7 @@
 # bench as an app for iPhones, on a Mac: build.sh <build directory> <model.gguf> <folder with 720.bin 480.bin 360.bin> <out>
 # Makes <out>/Payload/rifetest.app and, of a build for devices, <out>/rife-test.ipa. That is not signed: whoever installs it signs it with an own Apple ID.
 # Build directory: cmake -S . -B <directory> -DRIFE_BENCH=ON -DRIFE_CLI=OFF -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0, for the simulator also
-# -DCMAKE_OSX_SYSROOT=iphonesimulator. Clips: ../clip.py --lines 720 --blocks 4 3 and so on
+# -DCMAKE_OSX_SYSROOT=iphonesimulator. Clips: ../clip.py --lines 720 --blocks 5 4 and so on
 set -euo pipefail
 build=$1 model=$2 clips=$3 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../.. metal=$here/../../src/engine/metal

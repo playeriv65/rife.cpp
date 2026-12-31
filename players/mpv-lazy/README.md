@@ -33,7 +33,7 @@ RIFE Kit（还没有发布下载）的“工具 > 接入播放器”会自动装
 TAB                  script-binding rife/switch                #! VF 滤镜 > 开/关 RIFE 补帧
 Shift+TAB            script-binding rife/status                #! VF 滤镜 > RIFE 状态文字
 F6                   script-binding rife/rate                  #! VF 滤镜 > RIFE 补到 60 / 120 帧
-F7                   script-message-to rife level smooth       # 还有 balanced、quality，或指定一档：720/4、all/4
+F7                   script-message-to rife level smooth       # 还有 balanced、quality，或指定一档：720-5、full-5
 ```
 
 `rife.lua` 开着时会停用其它补帧脚本，并把硬件解码换成带拷回的模式；关掉后恢复解码设置。选项写在 `portable_config/script-opts/rife.conf`，见脚本开头。

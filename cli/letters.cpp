@@ -123,7 +123,7 @@ void run(std::map<char, std::string> given) {
   }
   if (has('m')) values.push_back("model=" + model_of(given['m']));
   if (has('g')) values.push_back("device=" + gpu_of(given['g']));
-  if (has('u')) values.emplace_back("level=1080/4");
+  if (has('u')) values.emplace_back("level=1080-5");
 
   Run how;
   how.replace = true, how.not_kept = tell_not_kept;

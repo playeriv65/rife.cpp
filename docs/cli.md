@@ -94,8 +94,8 @@ Only files in the folder of the player change, and of PotPlayer three values und
 
 | | |
 |---|---|
-| `kernels` | how far the driver is with compiling, counted: `{"360/3": [34, 34], "720/3": [20, 35], "720/4": [20, 39]}` are those done and needed for the levels that the presets are where nobody has timed the GPU. While the test picture is computed there is `test_picture` instead. A cached kernel is done at once |
-| `timing` | the level that is being timed, or was the last one: `{"lines": 1080, "level": "720/3"}` |
+| `kernels` | how far the driver is with compiling, counted: `{"360-4": [34, 34], "720-4": [20, 35], "720-5": [20, 39]}` are those done and needed for the levels that the presets are where nobody has timed the GPU. While the test picture is computed there is `test_picture` instead. A cached kernel is done at once |
+| `timing` | the level that is being timed, or was the last one: `{"lines": 1080, "level": "720-4"}` |
 | `sizes` | what is known so far, like `sizes` of the result: the levels that were timed, and a preset only when no other level can change it. A size with all its presets is over |
 
 Where the result will not have everything of the video, the first line says so, before any work:
@@ -169,7 +169,7 @@ time, without a video or a player. Its items, the fastest level first:
 
 | | |
 |---|---|
-| `level` | its name, such as `720/4` |
+| `level` | its name, such as `720-5` |
 | `frames` | new ones |
 | `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` | per new frame, with the copies to and from the GPU |
 | `late` | 0 to 1: the share of new frames that took longer than a frame is shown |
@@ -202,7 +202,7 @@ at 1080p only and for a shorter time, two seconds with kernels that are compiled
 
 With `known`, `sizes` of an earlier result as JSON, nothing is timed: the result has these `sizes` with the presets that the times in their `items` lead to. A level that was not timed then is not considered.
 
-A player hands the level on as `max-720/4`: from this one down, whatever the GPU keeps up with.
+A player hands the level on as `max-720-5`: from this one down, whatever the GPU keeps up with.
 
 Without `device`, `device.benchmark` and `device.presets` use what every other action would: `device` of the result is its name, and `processor` says whether it is the processor.
 
@@ -237,14 +237,14 @@ program `curl`, on Windows that of the system with the proxy of the system setti
 
 The writing actions take `input` and `output`. Without `output` the file goes beside the input under the input's name with an addition that says what was done. The container is that of the
 input where it can hold the result (mp4, mov, m4v), else mkv. All return `output`, `frames`, `fps`, `duration_s`, `codec`, `size_mb`; a dry run returns the same as estimates and `expected_s`,
-the time the work will take. `video.interpolate`, `video.compare` and `video.slow_motion` also name what was used: `level` (`720/4`), `device`, `processor` (whether that is the processor and no GPU) and `encoder` of ffmpeg. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `HDR metadata` (mastering display, MaxCLL and MaxFALL: ffmpeg writes them from 9.0 on), `HDR10+` and `Dolby Vision` (data that change with the picture; what is left is the HDR10, HLG or SDR picture that they belong to), `subtitles`. Without `--progress` a line
+the time the work will take. `video.interpolate`, `video.compare` and `video.slow_motion` also name what was used: `level` (`720-5`), `device`, `processor` (whether that is the processor and no GPU) and `encoder` of ffmpeg. `not_kept` lists what of the video the result does not have: `alpha`, `4:4:4` or `4:2:2` (the result has less colour), the depth such as `12 bit`, `HDR metadata` (mastering display, MaxCLL and MaxFALL: ffmpeg writes them from 9.0 on), `HDR10+` and `Dolby Vision` (data that change with the picture; what is left is the HDR10, HLG or SDR picture that they belong to), `subtitles`. Without `--progress` a line
 on stderr says it before the work begins.
 
 | action | parameter | default | |
 |---|---|---|---|
 | `video.interpolate` | `fps` | `60` | frames per second (`60`, `24000/1001`; `23.976`, `29.97` and `59.94` mean the exact ones) or a multiple (`2x`). Higher or lower than that of the video: every frame of the result is the one of its time, new where the video has none, and the length stays |
 | | `format` | `source` | `source`: below; `editing`: ProRes 422 HQ with 10 bits in a `.mov` file (or `.mkv`, if `output` says so), compressed sound as PCM with 24 bits, PCM as it is. Large, about 220 Mbit/s for 1080p with 30 frames per second |
-| | `model`, `level`, `device` | `rife-4.25-lite-enhanced`, `quality`, first | `level`: `smooth`, `balanced` or `quality`, at 1080p 360/3, 720/3 and 720/4; or the most lines that the network sees and the block after which it stops: `720/4`, `all/4` ([levels.md](levels.md)). A size of video without that level takes the best one that is no larger |
+| | `model`, `level`, `device` | `rife-4.25-lite-enhanced`, `quality`, first | `level`: `smooth`, `balanced` or `quality`, at 1080p 360-4, 720-4 and 720-5; or the most lines that the network sees and how many of its blocks run: `720-5`, `full-5` ([levels.md](levels.md)). A size of video without that level takes the best one that is no larger |
 | `video.compare` | as above, and `right` | `film` | the left half as `video.interpolate` makes it, a line, and in the right half at every moment the nearest frame of the video (`film`), or new frames by optical flow (`dis`) or motion compensation in blocks (`memc`; [vulkan.md](vulkan.md), "Two other methods beside the network"). Without visible loss, so about 45 Mbit/s at 1080p; 8 bits as H.264. RIFE Kit makes its demo with it |
 | `video.slow_motion` | `slowdown` | `2` | the video takes this many times as long; examples 2, 4, 8 |
 | | `sound` | `slow` | `slow` (same pitch), `keep` (plays at its own speed and ends early), `none` |
@@ -320,7 +320,7 @@ The letters are those of [rife-ncnn-vulkan](https://github.com/nihui/rife-ncnn-v
 | `-n`, `-s` | only with models of version 4 | always |
 | `-g` | `-1` is the CPU, `0,1` are two GPUs | `-1` is the processor too ([cpu.md](cpu.md)); of several the first one is used, with a line on stderr |
 | `-j` | threads | no effect |
-| `-u` | motion at half the size | `level=1080/4`: a smaller picture for the network where the video is larger than that |
+| `-u` | motion at half the size | `level=1080-5`: a smaller picture for the network where the video is larger than that |
 | `-x`, `-z` | averages of several runs | no effect, with a line on stderr |
 | `-q`, `-l` | in TNTwise's fork: quality of WebP, list of GPUs | the same |
 | `-o` with a folder that does not exist | 255 | the folder is made |

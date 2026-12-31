@@ -135,7 +135,7 @@ def test_a_film_with_a_cut_and_a_repeated_picture(rife, tmp_path, film):
     run(FFMPEG, '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-video_size', f'{W}x{H}', '-framerate', film.fps, '-i', raw,
         '-c:v', 'libx264', '-qp', 0, '-pix_fmt', 'yuv420p', clip)  # fmt: skip
     result = rife('video.interpolate', input=clip, output=tmp_path / 'out.mkv', fps=film.to)
-    assert (result['level'], result['device'], result['processor']) == ('all/1', 'stub', False)
+    assert (result['level'], result['device'], result['processor']) == ('full-2', 'stub', False)
     assert result['encoder'].startswith(('libx264', 'h264'))
     new = re.findall(r'^frame (\d+) .* of (\d+)$', (tmp_path / 'log').read_text(), re.M)
     assert sorted((int(k), int(of)) for k, of in new) == film.beside()
@@ -587,24 +587,24 @@ def test_levels(rife, clips, program, tmp_path):
     try:
         offered = {m['id']: m['levels'] for m in rife('model.list')['items']}['rife-five']
         used = {}
-        for level in ('balanced', '480/0', '1080/1'):
-            output = tmp_path / f'{level.replace("/", "_")}.mkv'
+        for level in ('balanced', '480-1', '1080-2'):
+            output = tmp_path / f'{level}.mkv'
             rife('video.interpolate', input=clips / 'film.mkv', output=output, model='rife-five', level=level)
             used[level] = int(re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1])
     finally:
         path.unlink()
-    names = [f'{lines or "all"}/{block}' for lines, block in places[0][1]]
+    names = [f'{lines or "full"}-{block + 1}' for lines, block in places[0][1]]
     assert [size['lines'] for size in offered] == [1080, 1440, 2160]
     assert offered[0] == {
         'lines': 1080,
         'all': names,
         'automatic': names,
-        'smooth': '360/0',
-        'balanced': '720/0',
-        'quality': 'all/1',
+        'smooth': '360-1',
+        'balanced': '720-1',
+        'quality': 'full-2',
     }
-    assert offered[2]['all'] == ['480/0', 'all/1']
-    assert used == {'balanced': 2, '480/0': 1, '1080/1': 4}
+    assert offered[2]['all'] == ['480-1', 'full-2']
+    assert used == {'balanced': 2, '480-1': 1, '1080-2': 4}
 
 
 def test_parts_of_the_engine_can_be_turned_off(rife, clips, tmp_path):
@@ -632,11 +632,11 @@ def test_presets_of_this_computer(program, monkeypatch):
     assert found['rates'] == {'read_gb_s': 100, 'fp16_tflops': 8}
     for size in found['sizes']:
         (fast,) = size['items']  # nobody times the better one where this one is too slow
-        assert (fast['level'], fast['gpu_mean_ms'], fast['gpu_p99_ms']) == ('all/0', 50, 50)
+        assert (fast['level'], fast['gpu_mean_ms'], fast['gpu_p99_ms']) == ('full-1', 50, 50)
         for preset, fps in zip(size['presets'], (60, 120), strict=True):
-            assert preset == {'fps': fps, **dict.fromkeys(('smooth', 'balanced', 'quality'), 'all/0'), 'keeps_up': False}  # fmt: skip
+            assert preset == {'fps': fps, **dict.fromkeys(('smooth', 'balanced', 'quality'), 'full-1'), 'keeps_up': False}  # fmt: skip
     named = [(line['timing']['lines'], line['timing']['level']) for line in lines if 'timing' in line]
-    assert list(dict.fromkeys(named)) == [(lines, 'all/0') for lines in (1080, 1440, 2160)]
+    assert list(dict.fromkeys(named)) == [(lines, 'full-1') for lines in (1080, 1440, 2160)]
     assert 'sizes' not in next(line for line in lines if 'timing' in line) and lines[-1]['sizes'] == found['sizes']
 
 
@@ -647,18 +647,20 @@ def test_presets_from_times_that_are_known(rife):
             'lines': lines,
             'items': [
                 {'level': level, 'gpu_mean_ms': 1, 'gpu_p99_ms': ms}
-                for level, ms in (('all/0', 5), ('all/1', p99), ('gone', 1))
+                for level, ms in (('full-1', 5), ('full-2', p99), ('gone', 1))
             ],
-            'presets': [{'fps': 60, 'smooth': 'all/0', 'balanced': 'all/0', 'quality': 'all/0', 'keeps_up': True}],
+            'presets': [{'fps': 60, 'smooth': 'full-1', 'balanced': 'full-1', 'quality': 'full-1', 'keeps_up': True}],
         }
         for lines, p99 in ((1080, 9), (2160, 11.5))
     ]
     found = rife('device.presets', known=json.dumps(old))['sizes']
     assert [size['items'] for size in found] == [size['items'] for size in old]
     names = [[one[name] for name in ('smooth', 'balanced', 'quality')] for size in found for one in size['presets']]
-    slow = ['all/0', 'all/0', 'all/0']
-    assert names == [['all/0', 'all/1', 'all/1'], slow, ['all/0', 'all/0', 'all/1'], slow]
+    slow = ['full-1', 'full-1', 'full-1']
+    assert names == [['full-1', 'full-2', 'full-2'], slow, ['full-1', 'full-1', 'full-2'], slow]
     assert rife('device.presets', known='x', status=2)['code'] == 'bad_argument'
+    old[0]['items'][0]['level'] = 'all/0'
+    assert 'all/0 is now written full-1' in rife('device.presets', known=json.dumps(old), status=2)['message']
 
 
 def test_the_progress_says_which_presets_are_ready(program, monkeypatch):
@@ -668,14 +670,14 @@ def test_the_progress_says_which_presets_are_ready(program, monkeypatch):
     done = subprocess.run([program, 'device.presets', 'extent=brief', '--progress'], capture_output=True, text=True)
     lines = [json.loads(line) for line in done.stderr.splitlines()]
     (size,) = json.loads(done.stdout)['sizes']
-    assert size['lines'] == 1080 and [x['level'] for x in size['items']] == ['all/0', 'all/1']
+    assert size['lines'] == 1080 and [x['level'] for x in size['items']] == ['full-1', 'full-2']
     counts = [line['kernels'] for line in lines if 'kernels' in line]
-    assert any(0 < c['all/0'][0] < c['all/0'][1] and c['all/1'][0] == 0 for c in counts)
-    assert counts[-1] == {'all/0': [10, 10], 'all/1': [10, 10]}
+    assert any(0 < c['full-1'][0] < c['full-1'][1] and c['full-2'][0] == 0 for c in counts)
+    assert counts[-1] == {'full-1': [10, 10], 'full-2': [10, 10]}
     known = [set(line['sizes'][0]['presets'][0]) - {'fps', 'keeps_up'} for line in lines if 'sizes' in line]
     assert known[0] == {'smooth'} and known[-1] == {'smooth', 'balanced', 'quality'}
     first = next(line for line in lines if 'timing' in line)  # a level is named before it has a time
-    assert first['timing'] == {'lines': 1080, 'level': 'all/0'} and 'sizes' not in first
+    assert first['timing'] == {'lines': 1080, 'level': 'full-1'} and 'sizes' not in first
     shares = [line['progress'] for line in lines]
     assert shares == sorted(shares) and shares.index(1) == len(shares) - 1
 
@@ -695,7 +697,7 @@ def test_benchmark(rife, monkeypatch):
     result = rife('device.benchmark', width=W, height=H, seconds=0.5, fps=30)
     assert result['first_picture_ms'] >= 40
     fast, best = result['items']
-    assert (fast['level'], best['level']) == ('all/0', 'all/1')
+    assert (fast['level'], best['level']) == ('full-1', 'full-2')
     for item, ms in (fast, 20), (best, 40):  # some frames are of the film, and a level may be too slow for all
         assert item['gpu_mean_ms'] == item['gpu_p95_ms'] == ms and 0 < item['frames'] <= 15
         assert 0 < item['mean_ms'] <= item['max_ms']

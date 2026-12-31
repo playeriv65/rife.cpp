@@ -1,13 +1,13 @@
 -- Turns MEMC_RIFE_VK.vpy on and off in mpv, chooses its level, and shows what it does. In input.conf:
 --   TAB        script-binding rife/switch
 --   Shift+TAB  script-binding rife/status
---   1          script-message-to rife level smooth         (balanced, quality, or one level such as 720/4 or all/4)
+--   1          script-message-to rife level smooth         (balanced, quality, or one level such as 720-5 or full-5)
 --   6          script-binding rife/rate                    (60 or 120 frames per second)
 -- Options, in script-opts/rife.conf, which RIFE Kit writes:
 --   start=no                          only after the key; else with every video
 --   level=balanced                    the first one
 --   model=rife-4.25-lite-enhanced     another model beside the plugin
---   balanced=1080:720/3,2160:480/3    what a preset is on this computer, by the lines of the video up to which it counts; also smooth and quality
+--   balanced=1080:720-4,2160:480-4    what a preset is on this computer, by the lines of the video up to which it counts; also smooth and quality
 local utils = require 'mp.utils'
 
 local script = '~~/vs/MEMC_RIFE_VK.vpy'
@@ -17,13 +17,12 @@ local options = {start = true, level = 'quality', model = '', smooth = '', balan
 require('mp.options').read_options(options, 'rife')
 local on, level, target = options.start, options.level, 60
 
--- 720/4 is 720 行五模块: they are counted from 0
 local function name_of(level)
-    local lines, block = level:match('^(%w+)/(%d+)$')
-    return names[level] or lines and ('%s行%s模块'):format(lines == 'all' and '全部' or lines .. ' ', block == '4' and '五' or '四') or level
+    local lines, blocks = level:match('^(%w+)%-(%d+)$')
+    return names[level] or lines and ('%s行%s模块'):format(lines == 'full' and '全部' or lines .. ' ', blocks == '5' and '五' or '四') or level
 end
 
--- The level, or what the preset was found to be here: {["1080"] = "max-720/4"}
+-- The level, or what the preset was found to be here: {["1080"] = "max-720-5"}
 local function wanted()
     if not names[level] or options[level] == '' then return level end
     local found = {}

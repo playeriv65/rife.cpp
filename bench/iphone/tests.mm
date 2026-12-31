@@ -69,9 +69,9 @@ NSString* news() {
 
 NSString *const kCorrected = @"", *const kUncorrected = @"-uncorrected";
 
-NSString* level(NSString* name, NSString* clip) {  // "720/4" -> "720-uncorrected --off correction --block 4"
-  NSArray<NSString*>* const l = [name componentsSeparatedByString:@"/"];
-  return [NSString stringWithFormat:@"%@%@ %@ --block %@", l[0], clip, clip.length ? @"--off correction" : @"", l[1]];
+NSString* level(NSString* name, NSString* clip) {  // "720-5" -> "720-uncorrected --off correction --level 720-5"
+  NSString* const lines = [name componentsSeparatedByString:@"-"][0];
+  return [NSString stringWithFormat:@"%@%@ %@ --level %@", lines, clip, clip.length ? @"--off correction" : @"", name];
 }
 
 }  // namespace
@@ -167,26 +167,26 @@ NSString* level(NSString* name, NSString* clip) {  // "720/4" -> "720-uncorrecte
 }
 
 // The pictures. The first case is the one in which the system has none of the kernels
-- (void)test020_picture_360_3 {
-  [self bench:@[ [level(@"360/3", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
+- (void)test020_picture_360_4 {
+  [self bench:@[ [level(@"360-4", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
 }
-- (void)test021_picture_720_3 {
-  [self bench:@[ [level(@"720/3", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
+- (void)test021_picture_720_4 {
+  [self bench:@[ [level(@"720-4", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
 }
-- (void)test022_picture_720_4 {
-  [self bench:@[ [level(@"720/4", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
+- (void)test022_picture_720_5 {
+  [self bench:@[ [level(@"720-5", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
 }
-- (void)test023_picture_480_3 {
-  [self bench:@[ [level(@"480/3", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
+- (void)test023_picture_480_4 {
+  [self bench:@[ [level(@"480-4", kCorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
 }
-- (void)test025_uncorrected_360_3 {
-  [self bench:@[ [level(@"360/3", kUncorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
+- (void)test025_uncorrected_360_4 {
+  [self bench:@[ [level(@"360-4", kUncorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
 }
-- (void)test026_uncorrected_720_3 {
-  [self bench:@[ [level(@"720/3", kUncorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
+- (void)test026_uncorrected_720_4 {
+  [self bench:@[ [level(@"720-4", kUncorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
 }
-- (void)test027_uncorrected_720_4 {
-  [self bench:@[ [level(@"720/4", kUncorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
+- (void)test027_uncorrected_720_5 {
+  [self bench:@[ [level(@"720-5", kUncorrected) stringByAppendingString:@" --seconds 0"] ] within:120];
 }
 
 // The times, from the submission of a new frame to the end of the wait, after a warm-up
@@ -196,20 +196,20 @@ NSString* level(NSString* name, NSString* clip) {  // "720/4" -> "720-uncorrecte
   ]
        within:180];
 }
-- (void)test030_time_360_3 {
-  [self time:@"360/3"];
+- (void)test030_time_360_4 {
+  [self time:@"360-4"];
 }
-- (void)test031_time_720_3 {
-  [self time:@"720/3"];
+- (void)test031_time_720_4 {
+  [self time:@"720-4"];
 }
-- (void)test032_time_720_4 {
-  [self time:@"720/4"];
+- (void)test032_time_720_5 {
+  [self time:@"720-5"];
 }
-- (void)test033_time_480_3 {
-  [self bench:@[ [level(@"480/3", kCorrected) stringByAppendingString:@" --end-to-end 1000"] ] within:120];
+- (void)test033_time_480_4 {
+  [self bench:@[ [level(@"480-4", kCorrected) stringByAppendingString:@" --end-to-end 1000"] ] within:120];
 }
-- (void)test034_time_1080_4 {
-  [self bench:@[ @"720 --lines 0 --block 4 --end-to-end 300" ] within:120];
+- (void)test034_time_1080_5 {
+  [self bench:@[ @"720 --level full-5 --end-to-end 300" ] within:120];
 }
 - (void)test035_two_new_frames {
   [self bench:@[ @"720 --seconds 5" ] within:120];
@@ -219,7 +219,7 @@ NSString* level(NSString* name, NSString* clip) {  // "720/4" -> "720-uncorrecte
 - (void)test040_sums_in_fp16 {
   write_fp16_kernels();
   NSMutableArray* const runs = [NSMutableArray new];
-  for (NSString* name in @[ @"720/4", @"360/3" ]) {
+  for (NSString* name in @[ @"720-5", @"360-4" ]) {
     NSString* const l = level(name, kCorrected);
     [runs addObject:[l stringByAppendingString:@" --seconds 0 --source fp16.metal"]];
     for (NSString* source in @[ @"", @" --source fp16.metal", @" --source fp16.metal", @"" ])
@@ -229,8 +229,8 @@ NSString* level(NSString* name, NSString* clip) {  // "720/4" -> "720-uncorrecte
 }
 - (void)cut:(NSString*)way {
   [self bench:@[
-    [NSString stringWithFormat:@"720 --block 4 --seconds 0 --cut %@", way], [NSString stringWithFormat:@"720 --block 4 --end-to-end 200 --cut %@", way],
-    [NSString stringWithFormat:@"360 --block 3 --end-to-end 200 --cut %@", way]
+    [NSString stringWithFormat:@"720 --level 720-5 --seconds 0 --cut %@", way], [NSString stringWithFormat:@"720 --level 720-5 --end-to-end 200 --cut %@", way],
+    [NSString stringWithFormat:@"360 --level 360-4 --end-to-end 200 --cut %@", way]
   ]
        within:120];
 }
@@ -253,10 +253,10 @@ NSString* level(NSString* name, NSString* clip) {  // "720/4" -> "720-uncorrecte
   [self cut:@"2,2,2"];
 }
 - (void)test050_layers {
-  [self bench:@[ @"720 --block 4 --seconds 0 --kernels", @"360 --block 3 --seconds 0 --kernels" ] within:180];
+  [self bench:@[ @"720 --level 720-5 --seconds 0 --kernels", @"360 --level 360-4 --seconds 0 --kernels" ] within:180];
 }
 - (void)test051_tune {
-  [self bench:@[ @"720 --block 4 --seconds 0 --tune" ] within:300];
+  [self bench:@[ @"720 --level 720-5 --seconds 0 --tune" ] within:300];
 }
 
 // Only where RIFE_FAULTS is set: that a crash and a case without an end cost nothing but themselves
@@ -280,11 +280,11 @@ NSString* level(NSString* name, NSString* clip) {  // "720/4" -> "720-uncorrecte
 // The long ones, which heat the phone: playback of 24 frames per second at 60 for a quarter of what is left, then frame after frame until the end
 - (void)test070_playback {
   const int seconds = left() / 4;
-  [self bench:@[ [NSString stringWithFormat:@"720 --block 4 --play 24 --seconds %d", seconds] ] within:seconds + 60];
+  [self bench:@[ [NSString stringWithFormat:@"720 --level 720-5 --play 24 --seconds %d", seconds] ] within:seconds + 60];
 }
 - (void)test080_steady {
   const int seconds = left() - 75;
-  [self bench:@[ [NSString stringWithFormat:@"720 --block 4 --seconds 0 --sustained %d", seconds] ] within:seconds + 60];
+  [self bench:@[ [NSString stringWithFormat:@"720 --level 720-5 --seconds 0 --sustained %d", seconds] ] within:seconds + 60];
 }
 - (void)test090_end {  // hands on what the last case has written, if that crashed
   [self attach:news() as:@"before"];

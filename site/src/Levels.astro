@@ -12,7 +12,7 @@ const files = import.meta.glob<{ default: ImageMetadata }>('./assets/moment/exit
 const blocks = [32, 16, 8, 4, 1].map((scale, k) => ({ scale, motion: files[`./assets/moment/exit${k}.webp`]!.default }));
 const cuts = presets.toReversed();
 const FIRST = 1;
-const { lines, block, ms } = cuts[FIRST]!;
+const { lines, runs, ms } = cuts[FIRST]!;
 ---
 
 <section class="slides levels">
@@ -21,13 +21,13 @@ const { lines, block, ms } = cuts[FIRST]!;
   <Steps
     as="rife-levels"
     label={t.levels}
-    names={cuts.map(({ lines, block }) => t.cut(lines, block + 1))}
+    names={cuts.map(({ lines, runs }) => t.cut(lines, runs))}
     seconds={[2.5, 2.5, 2.5]}
     first={FIRST}
     data-cuts={JSON.stringify(cuts)}
     data-lines={t.lines('*')}
   >
-    <div class:list={['network', block < 4 && 'cut']} style={`--part: ${lines / 1080}`}>
+    <div class:list={['network', runs < 5 && 'cut']} style={`--part: ${lines / 1080}`}>
       <div class="in">
         <div class="sees">
           <Image src={picture} alt="" widths={[400]} quality={80} loading="lazy" />
@@ -61,17 +61,17 @@ const { lines, block, ms } = cuts[FIRST]!;
   import { calm, Steps } from './steps';
 
   class Levels extends Steps {
-    cuts = JSON.parse(this.dataset['cuts']!) as { lines: number; block: number; ms: number }[];
+    cuts = JSON.parse(this.dataset['cuts']!) as { lines: number; runs: number; ms: number }[];
     network = this.querySelector<HTMLElement>('.network')!;
     lines = this.querySelector('.lines')!;
     time = this.querySelector('.number span')!;
     count = 0;
 
     changed(was: number) {
-      const { lines, block, ms } = this.cuts[this.at]!;
+      const { lines, runs, ms } = this.cuts[this.at]!;
       const moves = !calm && this.at > was; // the way back to the whole network is not a step of its own
       this.network.classList.toggle('at-once', !moves);
-      this.network.classList.toggle('cut', block < 4);
+      this.network.classList.toggle('cut', runs < 5);
       this.network.style.setProperty('--part', `${lines / 1080}`);
       this.lines.textContent = this.dataset['lines']!.replace('*', `${lines}`);
       cancelAnimationFrame(this.count);

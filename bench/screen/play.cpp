@@ -37,7 +37,7 @@ namespace {
 
 const char* const kUsage = R"(show.sh <video.mp4> <seconds> <frames per second> [options]     without a model: the video as it is, frame by frame
   --model <file>     new frames so that there are 60 per second
-  --level <level>    speed of the model for playback, by number, 0 is the fastest, or by name, 720/4; default: the best one
+  --level <level>    speed of the model for playback, by number, 0 is the fastest, or by name, 720-5; default: the best one
   --network <lines>  rife_options.network_height
   --height <lines>   the frames are scaled down to this many; a phone's screen has fewer than a 4K video
   --mhz <n>          rife_options.gpu_megahertz
@@ -313,7 +313,7 @@ int play(ASurfaceControl* layer, int screen_w, int screen_h, const Options& o) {
     ro.model = o.model.c_str(), ro.network_height = o.network, ro.gpu_megahertz = o.mhz, ro.realtime = 1, ro.cache = ".";
     r = rife_open(&ro, &v);
     if (!r) std::printf("error: %s\n", rife_error()), _exit(1);
-    const bool named = o.level.find('/') != std::string::npos;
+    const bool named = o.level.find_first_not_of("0123456789") != std::string::npos;
     level = o.level.empty() ? rife_levels(r) - 1 : named ? rife_find_level(r, o.level.c_str()).level : std::stoi(o.level);
   };
   if (!o.model.empty()) {

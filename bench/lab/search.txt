@@ -8,33 +8,33 @@ picture_buffers | 200 |  0 |      | bench model.gguf hd720.bin --plain --gpu-onl
 picture_images | 200 |  0 |       | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --as registers
 
 # While it is cool
-time_720_4     | 100 | 10 | picture | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --lines 720 --block 4
-time_720_4_images | 100 | 10 | picture_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --lines 720 --block 4 --as registers
-time_720_3     | 100 | 10 | picture | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --lines 720 --block 3
-time_720_3_images | 100 | 10 | picture_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --lines 720 --block 3 --as registers
-time_360_3     | 100 | 10 | picture | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 12 --lines 360 --block 3
-time_360_3_images | 100 | 10 | picture_images | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 12 --lines 360 --block 3 --as registers
-layers         | 200 | 10 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --kernels --block 4
-time_360_3_buffers | 100 | 10 | picture_buffers | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 8 --lines 360 --block 3 --as buffers
-time_720_3_buffers | 100 | 10 | picture_buffers | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 8 --lines 720 --block 3 --as buffers
-time_720_4_buffers | 100 | 10 | picture_buffers | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 8 --lines 720 --block 4 --as buffers
+time_720_5     | 100 | 10 | picture | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --level 720-5
+time_720_5_images | 100 | 10 | picture_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --level 720-5 --as registers
+time_720_4     | 100 | 10 | picture | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --level 720-4
+time_720_4_images | 100 | 10 | picture_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 12 --level 720-4 --as registers
+time_360_4     | 100 | 10 | picture | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 12 --level 360-4
+time_360_4_images | 100 | 10 | picture_images | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 12 --level 360-4 --as registers
+layers         | 200 | 10 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --kernels --level 720-5
+time_360_4_buffers | 100 | 10 | picture_buffers | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 8 --level 360-4 --as buffers
+time_720_4_buffers | 100 | 10 | picture_buffers | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 8 --level 720-4 --as buffers
+time_720_5_buffers | 100 | 10 | picture_buffers | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 8 --level 720-5 --as buffers
 probe          | 150 | 10 |       | probe
 
 # A search that a driver ends or that waits too long for it goes on in the next case, behind the way that did it, for the rest of the same time
 search_720     | 640 | 20 |        | bench model.gguf hd720.bin --plain --search 580 --found {out}/f720
 search_720_2   | 640 |  0 | !search_720 | bench model.gguf hd720.bin --plain --search 580 --found {out}/f720
-search_720_3   | 640 |  0 | !search_720_2 | bench model.gguf hd720.bin --plain --search 580 --found {out}/f720
-search_720_4   | 640 |  0 | !search_720_3 | bench model.gguf hd720.bin --plain --search 580 --found {out}/f720
+search_720_4   | 640 |  0 | !search_720_2 | bench model.gguf hd720.bin --plain --search 580 --found {out}/f720
 search_720_5   | 640 |  0 | !search_720_4 | bench model.gguf hd720.bin --plain --search 580 --found {out}/f720
+search_720_5   | 640 |  0 | !search_720_5 | bench model.gguf hd720.bin --plain --search 580 --found {out}/f720
 found_picture  | 200 |  0 |       | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --found {out}/f720
-found_720_4    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 4 --found {out}/f720
-again_720_4    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 4
-steady_720_4   | 450 | 10 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --block 4 --sustained 400
+found_720_5    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-5 --found {out}/f720
+again_720_5    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-5
+steady_720_5   | 450 | 10 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --level 720-5 --sustained 400
 search_360     | 660 | 20 |        | bench model.gguf hd360.bin --plain --search 600 --found {out}/f360
 search_360_2   | 660 |  0 | !search_360 | bench model.gguf hd360.bin --plain --search 600 --found {out}/f360
-search_360_3   | 660 |  0 | !search_360_2 | bench model.gguf hd360.bin --plain --search 600 --found {out}/f360
-search_360_4   | 660 |  0 | !search_360_3 | bench model.gguf hd360.bin --plain --search 600 --found {out}/f360
+search_360_4   | 660 |  0 | !search_360_2 | bench model.gguf hd360.bin --plain --search 600 --found {out}/f360
 search_360_5   | 660 |  0 | !search_360_4 | bench model.gguf hd360.bin --plain --search 600 --found {out}/f360
+search_360_5   | 660 |  0 | !search_360_5 | bench model.gguf hd360.bin --plain --search 600 --found {out}/f360
 found_picture_360 | 120 |  0 |    | bench model.gguf hd360.bin --plain --gpu-only --seconds 0 --found {out}/f360
-found_360_3    | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --lines 360 --block 3 --found {out}/f360
-again_360_3    | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --lines 360 --block 3
+found_360_4    | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --level 360-4 --found {out}/f360
+again_360_4    | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --level 360-4

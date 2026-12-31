@@ -289,7 +289,7 @@ void must_be_closed(const fs::path& folder, const FoundPlayer& player) {
   if (const fs::path p = runs_in(folder, player); !p.empty()) throw Error("player_running", p.filename().u8string() + " runs; close it first");
 }
 
-// What each preset is on this computer, for films shown with 60 frames per second: "1080:720/3,2160:480/3"
+// What each preset is on this computer, for films shown with 60 frames per second: "1080:720-4,2160:480-4"
 std::vector<std::pair<std::string, std::string>> measured(const Arguments& a) {
   std::vector<std::pair<std::string, std::string>> all;
   if (!a.has("known")) return all;
@@ -406,6 +406,7 @@ Json set_up_player(const Arguments& a, const Run& run) {
   const fs::path folder = fs::u8path(a.text("player"));
   const FoundPlayer p = player_at(a.text("player"));
   if (p.state == "impossible" || p.state == "needs") throw Error("player_unsuitable", p.name + ": " + p.reason, kNotRun);
+  if (const std::string level = a.text("level"); Levels(std::vector<Level>(1)).find(level).level < 0) throw Error("bad_argument", no_level(level), kNotRun);
   const SetupOptions options{a.text("model"), a.text("level"), a.text("start") == "always", measured(a)};
   const Parts parts = parts_for(options.model);
   std::error_code none;

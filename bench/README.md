@@ -26,7 +26,7 @@ On the phone's screen, with its decoder, nothing installed (docs/android.md):
 
 ```
 bench/screen/build.sh build-phone out && cp build-phone/librife_dsp_v81.so model.gguf film.mp4 out/ && adb push out/. /data/local/tmp/screen/
-adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 720/4 --mhz 700      --again: as many pictures, but no network
+adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 720-5 --mhz 700      --again: as many pictures, but no network
 ```
 
 `./clock model.gguf` on the phone: does the GPU stay at the clock that it was asked for when another program uses it (docs/android.md, "The clock").
@@ -41,10 +41,10 @@ As an ordinary app, to see what a phone allows one (docs/android.md): `bench/app
 
 On an iPhone (`bench/iphone`): `.github/workflows/iphone.yml` makes an `.ipa` without a signature, which the owner of the phone signs with an own Apple ID. One screen, no network, no sound:
 
-- "Speed test": 720/4, 720/3, 480/3 and 360/3 at 1080p, 300 frames each after the times have settled, the picture against PyTorch, and how long the kernels take the first time and again.
+- "Speed test": 720-5, 720-4, 480-4 and 360-4 at 1080p, 300 frames each after the times have settled, the picture against PyTorch, and how long the kernels take the first time and again.
 - "Variants": sums in fp16 against fp32, layer by layer, six ways to cut the convolutions, then `--tune`.
 - "Open kernels", "Paste kernels", or the share sheet of another app: a text in Metal's language, whose kernels take the places of those of the same name. To begin with there is `kernels.metal` in the app (`conv.metal` and
-  `encoder.metal` with their headers). Lines `// bench 720 --source text.metal --block 4 --end-to-end 200 --cut 4,2,4` in it say what to run: the clip (720, 480 or 360) and options of `bench`; without such lines all four levels are timed with it and without.
+  `encoder.metal` with their headers). Lines `// bench 720 --source text.metal --level 720-5 --end-to-end 200 --cut 4,2,4` in it say what to run: the clip (720, 480 or 360) and options of `bench`; without such lines all four levels are timed with it and without.
 - "Share" and "Copy" give a summary and the lines of `bench`.
 
 In a device farm, on iPhones of somebody else: `bench/iphone/tests.sh` packs the same app with tests that Xcode runs in it (`tests.mm`), as a `.zip` for Firebase Test Lab. The workflow makes it too, artifact `tests`, and tries it in
@@ -68,7 +68,7 @@ measurement, and `f.jsonl` all that was tried: started again, a search that the 
 ```
 cmake -S . -B build-phone ... -DRIFE_BENCH=ON -DRIFE_CLI=ON -DANDROID_PLATFORM=android-29      as above, for Android 10 and later
 python bench/lab/scene.py scene                                                                   two made-up frames
-python bench/clip.py model.gguf 'scene/%d.ppm' --lines 720 --out data/hd720.bin                   hd360: --lines 360 --blocks 3; hd720_off, hd360_off: also --off 4
+python bench/clip.py model.gguf 'scene/%d.ppm' --lines 720 --out data/hd720.bin                   hd360: --lines 360 --blocks 4; hd720_off, hd360_off: also --off 4
 bench/lab/build.sh build-phone data lab.apk                                                       data: these four and model.gguf
                                                                                                   with web/dist in data/web (web/README.md) also the engine for browsers, in a WebView
 adb install lab.apk && adb shell am start -n rifecpp.lab/.Lab --ei scenario 1                     2: prove.txt, 3: search.txt; --es only 'facts|time_.*': these cases only

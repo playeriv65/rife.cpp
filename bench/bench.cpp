@@ -12,6 +12,7 @@
 #include <thread>
 #include <tuple>
 
+#include "../src/core/levels.h"
 #include "../src/core/parts.h"
 #include "../src/core/times.h"
 #include "../src/engine/vulkan/measure.h"
@@ -38,8 +39,8 @@ namespace {
 
 const char* const kUsage = R"(bench <model.gguf> <clip.bin> [options]     (clip.bin: bench/clip.py)
 Every measurement is a line of JSON. Times are those of the GPU for one new frame (its luma picture and features) and one output frame.
-  --block <k>           only the output after this block, of those in the clip
-  --lines <n>           of the network's picture, 0: those of the frames. Instead of what the clip was made for: with --block <k>, and nothing is compared
+  --level <level>       only this one, such as 720-5: lines of the network's picture ("full": those of the frames) and how many blocks run. Pictures are
+                        compared where the clip holds those of this level
   --gpu <text>          the first GPU with this in its name or UUID
   --seconds <s>         of measuring per exit, 2
   --kernels             the time of every layer
@@ -61,7 +62,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --end-to-end <n>      only this: n new frames one by one, each from the submission to the end of the wait for the GPU, and beside it the time of the GPU
-                        for the same frames; the levels of README.md, or with --block the one of the clip or of --lines
+                        for the same frames; the levels of README.md, or the one of --level
   --at-most <s>         ends --end-to-end earlier at a level that takes longer
   --submissions <n>     of --end-to-end: a frame in so many pieces, each waited for before the next one
   --search <s>          only this: for so many seconds the fastest ways to compute the layers of the first level of the clip (lab/search.h); with --found
@@ -125,20 +126,21 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, found, cache = ".";
+  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, found, level, cache = ".";
   int off = 0;
-  double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, block = -1, lines = -1, gpu_mhz = 0, on_chip = 0,
-         at_most = 1e9, submissions = 1, search = 0;
+  double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, gpu_mhz = 0, on_chip = 0, at_most = 1e9, submissions = 1,
+         search = 0;
   bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {
         {"--gpu", &gpu},       {"--code", &code}, {"--cache", &cache},   {"--off", &without}, {"--filter", &filter},     {"--arithmetic", &arithmetic},
-        {"--beside", &beside}, {"--cut", &cut},   {"--source", &source}, {"--as", &as},       {"--pictures", &pictures}, {"--found", &found}};
+        {"--beside", &beside}, {"--cut", &cut},   {"--source", &source}, {"--as", &as},       {"--pictures", &pictures}, {"--found", &found},
+        {"--level", &level}};
     std::map<std::string, double*> numbers = {
-        {"--seconds", &seconds},       {"--sustained", &sustained}, {"--period", &period},           {"--levels", &levels},   {"--play", &play},
-        {"--corner", &corner},         {"--block", &block},         {"--gpu-mhz", &gpu_mhz},         {"--on-chip", &on_chip}, {"--lines", &lines},
-        {"--end-to-end", &end_to_end}, {"--at-most", &at_most},     {"--submissions", &submissions}, {"--search", &search}};
+        {"--seconds", &seconds},         {"--sustained", &sustained}, {"--period", &period},   {"--levels", &levels},         {"--play", &play},
+        {"--corner", &corner},           {"--gpu-mhz", &gpu_mhz},     {"--on-chip", &on_chip}, {"--end-to-end", &end_to_end}, {"--at-most", &at_most},
+        {"--submissions", &submissions}, {"--search", &search}};
     std::map<std::string, bool*> switches = {{"--kernels", &kernels},      {"--tune", &tune},         {"--statistics", &statistics},
                                              {"--plain", &plain},          {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp},
                                              {"--one-by-one", &one_by_one}};
@@ -160,7 +162,6 @@ struct Options {
         throw std::runtime_error("what is " + o + "?\n" + kUsage);
     }
     if (clip.empty()) throw std::runtime_error(kUsage);
-    if (lines >= 0 && block < 0) throw std::runtime_error("--lines needs --block");
     off = parts_of(without);
   }
 };
@@ -270,9 +271,8 @@ void time_levels(Vulkan& vk, const Model& model, const Clip& clip, double second
         ms.push_back(f.ms);
         if (f.mhz > 0) mhz.push_back(f.mhz);
       }
-    std::printf("{\"case\": \"%s\", \"lines\": \"%s\", \"exit\": \"B%d\", \"runs\": %d, \"correction\": %d, \"local\": %d, \"bspline\": %d, ",
-                interval ? "24to60" : "30to60", lines ? std::to_string(lines).c_str() : "full", last, runs, correction,
-                correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
+    std::printf("{\"case\": \"%s\", \"level\": \"%s\", \"runs\": %d, \"correction\": %d, \"local\": %d, \"bspline\": %d, ", interval ? "24to60" : "30to60",
+                name_of({0, lines, last}).c_str(), runs, correction, correction && !(off & RIFE_LOCAL_CORRECTION), bspline);
     std::printf("\"frames\": %zu, \"mean_ms\": %.4f, \"p90\": %.4f, \"p95\": %.4f, \"p99\": %.4f, \"max\": %.4f, \"mhz\": %.0f}\n", ms.size(), mean(ms),
                 at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), mean(mhz));
     std::fflush(stdout);
@@ -344,8 +344,8 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
     }
     for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
       if (s.mhz > 0) mhz.push_back(s.mhz);
-    std::printf("{\"lines\": %d, \"block\": %d, \"end_to_end\": {%s}, \"gpu\": {%s}, \"mhz\": %.0f, %s}\n", lines, last, mean_and_tail(whole).c_str(),
-                mean_and_tail(gpu).c_str(), mean(mhz), temperatures().c_str());
+    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, \"mhz\": %.0f, %s}\n", name_of({0, lines, last}).c_str(),
+                mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), mean(mhz), temperatures().c_str());
     std::fflush(stdout);
   }
 }
@@ -419,8 +419,8 @@ class Bench {
       std::vector<char> made(frames.words * 4);
       vk.download(frames.output, made.data(), made.size());
       const char* expected = clip.expected[e].data();
-      if (!pictures.empty()) write(pictures + "/" + std::to_string(clip.lines) + "_" + std::to_string(clip.blocks[e]) + ".yuv", made);
-      std::printf("{\"check\": \"output frame\", \"block\": %d", clip.blocks[e]);
+      if (!pictures.empty()) write(pictures + "/" + name_of({0, clip.lines, clip.blocks[e]}) + ".yuv", made);
+      std::printf("{\"check\": \"output frame\", \"blocks\": %d", clip.blocks[e] + 1);
       for (int p = 0; p < 3; ++p) {
         const Frames::Plane& plane = frames.plane[p];
         double sum = 0;
@@ -470,7 +470,7 @@ class Bench {
       std::vector<double> wall;
       for (const double end = now_ms() + seconds * 1e3; now_ms() < end;) wall.push_back(call());
       if (wall.empty()) return;
-      std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"block\": %d, %s}\n", last, mean_and_tail(wall).c_str());
+      std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"blocks\": %d, %s}\n", last + 1, mean_and_tail(wall).c_str());
       std::fflush(stdout);
     }
   }
@@ -509,7 +509,7 @@ class Bench {
       }
       if (work.empty()) break;
       const double n_work = static_cast<double>(work.size());
-      std::printf("{\"play\": \"%d to 60\", \"block\": %d, \"s\": %.0f, %s, ", fps, last, static_cast<double>(n) / fps, mean_and_tail(work).c_str());
+      std::printf("{\"play\": \"%d to 60\", \"blocks\": %d, \"s\": %.0f, %s, ", fps, last + 1, static_cast<double>(n) / fps, mean_and_tail(work).c_str());
       std::printf("\"late\": %d, \"gpu_busy_percent\": %.1f, \"cpu_ms_per_s\": %.1f, \"uptime\": [%.1f, %.1f], %s}\n", late, all > 0 ? 100 * busy / all : 0,
                   (cpu_ms() - cpu) * fps / n_work, from, uptime(), temperatures().c_str());
       std::fflush(stdout);
@@ -524,7 +524,7 @@ class Bench {
     for (const auto& [layer, cuts] : found.cuts.layers)
       for (const auto& [places, c] : cuts) std::printf("{\"layer\": \"%s\", \"places\": %d, \"cut\": [%d, %d, %d]}\n", layer.c_str(), places, c[0], c[1], c[2]);
     for (const rife_gain& g : found.gains)
-      std::printf("{\"lines\": %d, \"block\": %d, \"before_ms\": %.4f, \"after_ms\": %.4f}\n", g.lines, g.block, g.before_ms, g.after_ms);
+      std::printf("{\"level\": \"%s\", \"before_ms\": %.4f, \"after_ms\": %.4f}\n", name_of({0, g.lines, g.blocks - 1}).c_str(), g.before_ms, g.after_ms);
     std::printf("{\"tune_s\": %.1f}\n", (now_ms() - start) / 1e3);
     std::fflush(stdout);
   }
@@ -575,11 +575,11 @@ class Bench {
       }
       const auto [least, most] = std::minmax_element(ms.begin(), ms.end());
       const auto [slowest, fastest] = std::minmax_element(mhz.begin(), mhz.end());
-      std::printf("{\"frame\": \"%s\", \"block\": %d, \"gpu_ms\": %.3f, \"min_ms\": %.3f, \"max_ms\": %.3f, \"wall_ms_one\": %.3f, ", x.what.c_str(), x.last,
-                  median(ms), *least, *most, median(x.wall));
+      std::printf("{\"frame\": \"%s\", \"blocks\": %d, \"gpu_ms\": %.3f, \"min_ms\": %.3f, \"max_ms\": %.3f, \"wall_ms_one\": %.3f, ", x.what.c_str(),
+                  x.last + 1, median(ms), *least, *most, median(x.wall));
       std::printf("\"record_us\": %.1f, \"frames\": %zu, \"launches\": %zu, \"mhz\": %.0f, \"min_mhz\": %.0f, \"max_mhz\": %.0f}\n", x.record, ms.size(),
                   x.launches, median(mhz), *slowest, *fastest);
-      std::printf("{\"samples\": \"%s: ms, MHz\", \"block\": %d, \"frames\": [%s]}\n", x.what.c_str(), x.last, all.c_str());
+      std::printf("{\"samples\": \"%s: ms, MHz\", \"blocks\": %d, \"frames\": [%s]}\n", x.what.c_str(), x.last + 1, all.c_str());
     }
     std::fflush(stdout);
   }
@@ -636,10 +636,10 @@ class Bench {
       std::sort(v.begin(), v.end());
       std::vector<double> all, low, high;
       for (size_t i = 0; i < v.size(); ++i) all.push_back(v[i].second), (i * 2 < v.size() ? low : high).push_back(v[i].second);
-      std::printf("{\"role\": \"%s\", \"block\": %d, \"launches\": %d, \"groups\": %s, \"us\": %.2f, \"us_at_mhz\": [[%.1f, %.0f], [%.1f, %.0f]]}\n", k.c_str(),
-                  last, launches[k], cut[k].c_str(), mean(all), median(low), v[v.size() / 4].first, median(high), v[v.size() * 3 / 4].first);
+      std::printf("{\"role\": \"%s\", \"blocks\": %d, \"launches\": %d, \"groups\": %s, \"us\": %.2f, \"us_at_mhz\": [[%.1f, %.0f], [%.1f, %.0f]]}\n",
+                  k.c_str(), last, launches[k], cut[k].c_str(), mean(all), median(low), v[v.size() / 4].first, median(high), v[v.size() * 3 / 4].first);
     }
-    std::printf("{\"kernels_sum_ms\": %.3f, \"block\": %d}\n", median(whole), last);
+    std::printf("{\"kernels_sum_ms\": %.3f, \"blocks\": %d}\n", median(whole), last + 1);
     std::fflush(stdout);
   }
 
@@ -778,10 +778,12 @@ class Bench {
 
 int run(const Options& o) {
   Clip clip(o.clip);
-  if (o.lines >= 0)
-    clip.lines = static_cast<int>(o.lines), clip.blocks = {static_cast<int>(o.block)};
-  else if (o.block >= 0)
-    clip.keep(static_cast<int>(o.block));
+  bool compared = true;  // whether the clip holds pictures of the level
+  if (!o.level.empty()) {
+    const auto [lines, blocks] = numbers_of(o.level, '-', "full");
+    if (lines < 1 || blocks < 1) throw std::runtime_error(no_level(o.level));
+    compared = clip.choose(lines == INT_MAX ? 0 : lines, blocks - 1);
+  }
   Model model(o.model);
   if (!o.filter.empty()) model.filter = Model::filter_named(o.filter);
   if (!o.arithmetic.empty()) model.choose_arithmetic(o.arithmetic);
@@ -830,7 +832,7 @@ int run(const Options& o) {
   }
   if (o.end_to_end > 0) {
     std::vector<std::pair<int, int>> levels = {{360, 3}, {480, 3}, {720, 3}, {720, 4}, {0, 4}};
-    if (o.lines >= 0 || o.block >= 0) levels = {{clip.lines, clip.blocks[0]}};
+    if (!o.level.empty()) levels = {{clip.lines, clip.blocks[0]}};
     time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut, o.at_most, static_cast<int>(o.submissions));
     return 0;
   }
@@ -849,7 +851,7 @@ int run(const Options& o) {
 #ifdef RIFE_OPPONENTS
   if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), 0;
 #endif
-  const bool as_clip = o.off == clip.off && o.filter.empty() && o.lines < 0;  // else the clip has other pictures
+  const bool as_clip = o.off == clip.off && o.filter.empty() && compared;  // else the clip has other pictures
   if (as_clip) bench.check(o.pictures);
   if (o.play > 0) {
     for (const int last : clip.blocks) bench.play(last, static_cast<int>(o.play), o.seconds);

@@ -55,7 +55,7 @@ export interface PlayOptions {
   canvas: HTMLCanvasElement;
   /** a file rife-*.gguf, see `load` */
   model: ArrayBuffer;
-  /** `smooth`, `balanced` or `quality`, or a level by its name: `max-720/4` is the best one that is used, `720/4` is always used. If not said, the best one that the GPU can do in time */
+  /** `smooth`, `balanced` or `quality`, or a level by its name: `max-720-5` is the best one that is used, `720-5` is always used. If not said, the best one that the GPU can do in time */
   level?: string;
   /** kernels that are compiled, until the first new frame can be made */
   progress?: (done: number, needed: number) => void;

@@ -9,7 +9,7 @@ import rife
 
 
 def program(first: npt.NDArray[np.uint8], second: npt.NDArray[np.uint8], model: Path, tensor: Any) -> None:
-    between = rife.Interpolator(model, level='720/4', device=-1, off=('correction',))
+    between = rife.Interpolator(model, level='720-5', device=-1, off=('correction',))
     assert_type(between(first, second, time=0.25, out=first), npt.NDArray[np.uint8])
     now = between.picture(first, bgr=True)
     assert_type(now, rife.Picture[npt.NDArray[np.uint8]])

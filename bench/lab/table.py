@@ -27,14 +27,14 @@ def summary(case):
     for x in case:
         if 'check' in x:
             out.append(
-                f'B{x["block"]} {min(x[f"{p}_db"] for p in "yuv"):.1f} dB, off by {max(x[f"{p}_largest"] for p in "yuv")}'
+                f'{x["blocks"]} blocks {min(x[f"{p}_db"] for p in "yuv"):.1f} dB, off by {max(x[f"{p}_largest"] for p in "yuv")}'
             )
         elif 'end_to_end' in x:
             for name in ('end_to_end', 'gpu'):
                 out.append(f'{name} n={x[name]["count"]} ' + ' '.join(f'{x[name][k]:.1f}' for k in TIMES))
         elif 'samples' in x:
             out.append(
-                f'B{x["block"]} {x["samples"].split(":")[0]} '
+                f'{x["blocks"]} blocks {x["samples"].split(":")[0]} '
                 + ' '.join(f'{t:.1f}' for t in tail([f[0] for f in x['frames']]))
             )
         elif 'play' in x or ('sustained' in x and x['s'] % 60 < 10):
@@ -42,7 +42,7 @@ def summary(case):
         elif 'largest_difference' in x:
             out.append(json.dumps(x))
         elif 'after_ms' in x:
-            out.append(f'{x["lines"]}/{x["block"]}: {x["before_ms"]:.1f} -> {x["after_ms"]:.1f}')
+            out.append(f'{x["level"]}: {x["before_ms"]:.1f} -> {x["after_ms"]:.1f}')
     return out
 
 

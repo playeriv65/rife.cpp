@@ -447,7 +447,7 @@ EXPORT(rife_web_level_name) const char* rife_web_level_name(int level) {
 EXPORT(rife_web_find_level) int rife_web_find_level(const char* name, int* stays) {  // -1 and `failure`: there is none
   const Levels::Wish wish = player->levels.find(name);
   *stays = wish.stays;
-  if (wish.level < 0) failure = std::string("\"") + name + "\" is no level: " + kLevelHelp;
+  if (wish.level < 0) failure = no_level(name);
   return wish.level;
 }
 EXPORT(rife_web_automatic) int rife_web_automatic(int level) {

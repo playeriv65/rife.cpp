@@ -85,13 +85,13 @@ NSString* heat_named(NSString* state) {
   return names[state] ? names[state] : state;
 }
 
-// "720 --block 4 --end-to-end 200 --source fp16.metal" -> "720/4 --source fp16.metal"
+// "720 --level 720-5 --end-to-end 200 --source fp16.metal" -> "720-5 --source fp16.metal"
 NSString* title(NSString* options) {
   NSString* const s = [options stringByReplacingOccurrencesOfString:@" --(seconds|end-to-end) [0-9]+"
                                                          withString:@""
                                                             options:NSRegularExpressionSearch
                                                               range:NSMakeRange(0, options.length)];
-  return [s stringByReplacingOccurrencesOfString:@" --block " withString:@"/"];
+  return [s stringByReplacingOccurrencesOfString:@"^[0-9]+ --level " withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, s.length)];
 }
 
 // The lines of the log that a person wants to read
@@ -114,7 +114,7 @@ NSString* summary(NSString* log) {
     else if (o[@"end_to_end"])
       [s appendFormat:@"%@%@", times(@"GPU", o[@"gpu"]), times(text(@"总计", @"all"), o[@"end_to_end"])];
     else if (o[@"after_ms"])
-      [s appendFormat:@"  %@/%@  %@ -> %@ ms\n", o[@"lines"], o[@"block"], o[@"before_ms"], o[@"after_ms"]];
+      [s appendFormat:@"  %@  %@ -> %@ ms\n", o[@"level"], o[@"before_ms"], o[@"after_ms"]];
     else if (o[@"end"])
       [s appendFormat:text(@"  发热状态：%@ -> %@\n", @"  Thermal state: %@ -> %@\n"), before, heat_named(o[@"heat"])];
   }
@@ -259,27 +259,27 @@ NSString* summary(NSString* log) {
 
 - (void)speed {
   [self start:@[  // the last one: how long the kernels take when the system has them
-    @"720 --block 4 --seconds 0", @"720 --block 4 --end-to-end 300", @"720 --block 3 --seconds 0", @"720 --block 3 --end-to-end 300", @"480 --block 3 --seconds 0", @"480 --block 3 --end-to-end 300",
-    @"360 --block 3 --seconds 0", @"360 --block 3 --end-to-end 300", @"720 --block 4 --seconds 0"
+    @"720 --level 720-5 --seconds 0", @"720 --level 720-5 --end-to-end 300", @"720 --level 720-4 --seconds 0", @"720 --level 720-4 --end-to-end 300", @"480 --level 480-4 --seconds 0", @"480 --level 480-4 --end-to-end 300",
+    @"360 --level 360-4 --seconds 0", @"360 --level 360-4 --end-to-end 300", @"720 --level 720-5 --seconds 0"
   ]];
 }
 
 - (void)variants {
   write_fp16_kernels();
   NSMutableArray<NSString*>* const runs = [NSMutableArray new];
-  for (NSString* level in @[ @"720 --block 4", @"360 --block 3" ])
+  for (NSString* level in @[ @"720 --level 720-5", @"360 --level 360-4" ])
     for (NSString* kernels in @[
            @"--seconds 0 --kernels", @"--seconds 0 --kernels --source fp16.metal", @"--end-to-end 200", @"--end-to-end 200 --source fp16.metal",
            @"--end-to-end 200 --source fp16.metal", @"--end-to-end 200"
          ])  // there and back, as the clock drifts
       [runs addObject:[NSString stringWithFormat:@"%@ %@", level, kernels]];
   for (NSString* way in @[ @"4,1,4", @"4,4,4", @"2,1,4", @"2,4,4", @"4,1,2", @"2,2,2" ])  // also where the times are not steady enough for --tune
-    [runs addObject:[NSString stringWithFormat:@"720 --block 4 --end-to-end 100 --cut %@", way]];
-  [runs addObject:@"720 --block 4 --seconds 0 --tune"];
+    [runs addObject:[NSString stringWithFormat:@"720 --level 720-5 --end-to-end 100 --cut %@", way]];
+  [runs addObject:@"720 --level 720-5 --seconds 0 --tune"];
   [self start:runs];
 }
 
-// A text with kernels. Its lines "// bench 720 --source text.metal --block 4 --end-to-end 200" say what to run; without any, it is compared with the kernels
+// A text with kernels. Its lines "// bench 720 --source text.metal --level 720-5 --end-to-end 200" say what to run; without any, it is compared with the kernels
 // inside
 - (void)take:(NSString*)kernels {
   if (![kernels writeToFile:@"text.metal" atomically:YES encoding:NSUTF8StringEncoding error:nil]) return;
@@ -288,7 +288,7 @@ NSString* summary(NSString* log) {
     if ([line hasPrefix:@"// bench "]) [runs addObject:[line substringFromIndex:9]];
   if (!runs.count) {
     [runs addObject:@"720 --seconds 0 --source text.metal"];  // the pictures
-    for (NSString* level in @[ @"720 --block 4", @"720 --block 3", @"480 --block 3", @"360 --block 3" ])
+    for (NSString* level in @[ @"720 --level 720-5", @"720 --level 720-4", @"480 --level 480-4", @"360 --level 360-4" ])
       for (NSString* source in @[ @"", @"--source text.metal", @"--source text.metal", @"" ])
         [runs addObject:[NSString stringWithFormat:@"%@ --end-to-end 200 %@", level, source]];
   }
