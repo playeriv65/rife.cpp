@@ -2,11 +2,11 @@
 
 [English](README.md)
 
-RIFE 的高性能 C++ 实现。开源，无依赖。集成 GPU 即可实时补帧 4K 视频。
+RIFE 的高性能 C++ 实现。开源，无依赖。核显即可实时补帧 4K 视频。
 
 在你的 GPU 上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
 
-rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD GPU，包括集成 GPU。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
+rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD GPU，核显也可以。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
 有命令行程序、C 语言库、Python 包、mpv 滤镜和 ComfyUI 节点。带窗口、播放器和视频工具的应用是 [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)。
 
 ## 下载
@@ -55,7 +55,7 @@ GPU 驱动更新到较新的版本即可。没有可用的 GPU 时由处理器�
 
 1080p 算一张新画面的端到端平均用时：从提交给 GPU 到等它算完，单位毫秒。和放视频时一样，前一帧算过的部分直接沿用。画面算前算后都在显存里；读写视频、内存和显存之间的拷贝另算。
 
-| `level` | Radeon 780M（笔记本集成 GPU，2.7 GHz） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
+| `level` | Radeon 780M（笔记本核显，2.7 GHz） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
 |---|---:|---:|---:|---:|
 | `all/4` | 11.1 | 2.00 | 3.01 | 0.98 |
 | `720/4`，默认 | 6.2 | 1.32 | 1.92 | 0.65 |
