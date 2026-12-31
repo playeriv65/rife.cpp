@@ -52,7 +52,7 @@ Measured on the OnePlus 15 on 2026-12-29, level `QUALITY`, the phone not cooled:
 | memory of the process, of which 26 MB graphics | 170 to 200 MB |
 | Media3, 10 s of 1080p from 30 to 60: export without the effect; with it | 2.1 s; 5.1 s |
 
-- With RGB networks and shared memory, which came after that table, `librife_jni.so` takes 616 KB compressed.
+- With RGB networks and shared memory, which came after that table, `librife_jni.so` takes 666 KB compressed (0.2.3).
 - **Slow motion** through Media3: at a quarter of the speed every one of 1139 frames came 16.7 ms after the one before.
 - **HDR** through Media3 (PQ, and HLG from an AV1 file): in flat patches a new frame is at most 1.1 of 1023 away from its neighbours, 0.1 on average, a ramp has no larger steps than in the given frames, and the
   file keeps its curve, BT.2020 and the data of the mastering display. An HDR frame is computed as RGB of 16 bits.

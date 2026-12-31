@@ -10,22 +10,23 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 
 1 MB is 1,000,000 bytes. `gh workflow run release.yml` builds the files and prints the packages; it publishes nothing unless `draft` is set. Sizes of RIFE Kit: [its docs](https://github.com/playeriv65/rife-kit/blob/main/docs/numbers.md).
 
-| engine, 0.2.2, 2026-12-30 | Windows x64 | Linux x64 | Linux ARM64 |
+| engine, 0.2.3, 2026-12-30 | Windows x64 | Linux x64 | Linux ARM64 |
 |---|---:|---:|---:|
-| engine: `rife.dll`, `librife.so` | 1.9 | 2.0 | 1.9 |
-| engine for CUDA, a file of its own that others can leave out | 2.4 | 2.6 | - |
-| program `rife` with the engine in it | 3.4 | 3.6 | 3.3 |
-| plugin for VapourSynth with the engine in it | 2.1 | 2.2 | 2.1 |
-| download: program, with model | 14.0 | 14.1 | 12.4 |
-| download: library, with model | 13.2 | 13.2 | 11.6 |
-| download: Python package, with model | 13.2 | 13.2 | 11.6 |
-| download: plugin, with model | 11.8 | 11.8 | 11.8 |
+| engine: `rife.dll`, `librife.so` | 2.0 | 2.1 | 2.0 |
+| engine for CUDA, a file of its own that others can leave out | 2.6 | 2.7 | - |
+| program `rife` with the engine in it | 3.5 | 3.7 | 3.4 |
+| plugin for VapourSynth with the engine in it | 2.1 | 2.3 | 2.2 |
+| download: program, with model | 14.2 | 14.3 | 12.5 |
+| download: library, with model | 13.4 | 13.4 | 11.7 |
+| download: Python package, with model | 13.4 | 13.4 | 11.7 |
+| download: plugin, with model | 11.9 | 11.9 | 11.8 |
 
 | other files | size | commit | date |
 |---|---:|---|---|
 | model RIFE 4.25 lite enhanced | 11.2 | | 2026-12-23 |
 | model RIFE 4.25 lite, original weights | 11.3 | | 2026-12-30 |
-| Android: what the library for apps adds to an APK, arm64, without a model | 0.6 | fa85107 | 2026-12-30 |
+| Android arm64, download: program and C library, with the program for the NPU, without a model | 3.4 | 0.2.3 | 2026-12-30 |
+| Android: what the library for apps adds to an APK, arm64, without a model | 0.7 | 0.2.3 | 2026-12-30 |
 | macOS: `librife.dylib` with Metal | 1.4 | c8f13a7 | 2026-12-30 |
 | macOS: program `rife` with Metal | 2.9 | c8f13a7 | 2026-12-30 |
 | macOS: `librife-vulkan.dylib`, a file of its own that others can leave out | 1.7 | c8f13a7 | 2026-12-30 |

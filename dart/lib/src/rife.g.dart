@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface f146999227973df2
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface afe20e44f1da99b1
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -391,7 +391,7 @@ const int RIFE_VERSION_MAJOR = 0;
 
 const int RIFE_VERSION_MINOR = 2;
 
-const int RIFE_VERSION_PATCH = 2;
+const int RIFE_VERSION_PATCH = 3;
 
 enum RifeFormat {
   /// no texture: rows of samples as `bits` and `order` of the video say; it must have an order

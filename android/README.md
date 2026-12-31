@@ -1,6 +1,6 @@
 # rife-android
 
-More frames per second for films, animations and bursts of pictures, on the GPU of the phone: [rife.cpp](../README.md) as a library for apps, for Kotlin and Java. It adds 0.6 MB to an APK for arm64 and runs from Android 12 on; it can be
+More frames per second for films, animations and bursts of pictures, on the GPU of the phone: [rife.cpp](../README.md) as a library for apps, for Kotlin and Java. It adds 0.7 MB to an APK for arm64 and runs from Android 12 on; it can be
 part of apps that go back to Android 7, and `Rife.isSupported` says whether a phone can use it.
 
 ```kotlin

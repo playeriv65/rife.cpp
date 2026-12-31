@@ -46,12 +46,6 @@ hooks:
       android_arm64: native/librife.so # or linux_x64, linux_arm64, windows_x64
 ```
 
-The one for Android is built from the source code of rife.cpp, with the NDK:
-
-```sh
-cmake -S . -B build-android -DCMAKE_BUILD_TYPE=Release -DRIFE_CLI=OFF -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 \
-  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake
-cmake --build build-android
-```
+The one for Android is `lib/librife.so` in `rife.cpp-<version>-program-android-arm64.tar.gz` of the [release](https://github.com/playeriv65/rife.cpp/releases/latest).
 
 Apache-2.0; the model is MIT, from [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) with copyright by hzwer.
