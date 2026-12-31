@@ -8,7 +8,7 @@ Less time per frame on NVIDIA, and Android programs that use the NPU of a Snapdr
 | Filter for mpv with VapourSynth | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-windows-x64.zip) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-linux-x64.tar.gz) | [tar.gz](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-mpv-linux-arm64.tar.gz) |
 | Node for ComfyUI, needs the wheel | [zip](https://github.com/playeriv65/rife.cpp/releases/download/v{version}/rife.cpp-{version}-comfyui.zip) | the same | the same |
 
-Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-program-android-arm64.tar.gz` for Android ([for Kotlin and Java](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)) and `rife.cpp-{version}-npm.tgz` for [browsers](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md).
+Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-program-android-arm64.tar.gz` for Android ([for Kotlin and Java](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)) and `rife.cpp-{version}-npm.tgz` for [browsers](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md). The two `update` files are for RIFE Kit alone.
 
 **New**
 
@@ -21,6 +21,7 @@ Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-p
 
 - From 24 to 60 frames per second some new frames differed a little from run to run. `rife`, and the mpv filter without `realtime`, now always give the same ones.
 - Android: a film after one from another decoder failed, two films in one `Rife` could mix up their pictures, and some films had wrong colours.
+- Windows: `rife.exe` loads no DLL from the folder that it is started in.
 
 **When you update**
 
@@ -33,7 +34,7 @@ Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-p
 
 ## 中文
 
-NVIDIA 上每帧用时更短，Android 程序可以使用骁龙的 NPU。用法见 [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.zh.md)。下载见上面的表；Python 包用 `python -m pip install -U rife-cpp` 更新。附件里还有 Android 的 `rife.cpp-{version}-program-android-arm64.tar.gz`（[Kotlin 和 Java 的库](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)）和[浏览器](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md)的 `rife.cpp-{version}-npm.tgz`。
+NVIDIA 上每帧用时更短，Android 程序可以使用骁龙的 NPU。用法见 [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.zh.md)。下载见上面的表；Python 包用 `python -m pip install -U rife-cpp` 更新。附件里还有 Android 的 `rife.cpp-{version}-program-android-arm64.tar.gz`（[Kotlin 和 Java 的库](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)）和[浏览器](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md)的 `rife.cpp-{version}-npm.tgz`；名字里带 `update` 的两个文件只供 RIFE Kit 使用。
 
 **新增**
 
@@ -46,6 +47,7 @@ NVIDIA 上每帧用时更短，Android 程序可以使用骁龙的 NPU。用法�
 
 - 24 帧补到 60 帧时，部分新帧每次运行的结果略有不同。现在 `rife` 和不带 `realtime` 的 mpv 滤镜每次结果都相同。
 - Android：换到由另一个解码器解码的影片时会出错；同一个 `Rife` 处理两部影片时画面可能混淆；部分影片颜色不对。
+- Windows：`rife.exe` 不再从启动时所在的文件夹加载 DLL。
 
 **更新时注意**
 
