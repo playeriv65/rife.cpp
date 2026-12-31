@@ -1,5 +1,4 @@
-// Input of block NLEV (0-3): one lane per pixel of the block's grid. It reads the 2 x 2 taps in the centre of its s x s cell (their mean is the
-// network's bilinear resize by 1 / s of the warped planes); every read is a filtered sample. No warped or enlarged map is ever stored.
+// Input of block NLEV (0-3): one lane per pixel of the block's grid, which reads what taps.slang says.
 //
 // AREA: luma and features come as means over the cells (average.slang), and are warped on the block's grid: one sample of each. The flow is enlarged from grid to grid,
 // and what this block has read of it is stored for the next one. NLEV: 0, 1 or, for all later blocks, 2 maps that make up the flow.
@@ -48,6 +47,22 @@ BIND(9) Map flow1;
 #if NLEV > 2
 BIND(10) Map flow2;
 #endif
+#ifndef AREA
+float4 cell_flow(float2 u) {
+  float4 f = 0;
+#if NLEV > 0
+  f += bilinear(flow0, u / a.sj[0]) * a.sj[0];
+#endif
+#if NLEV > 1
+  f += bilinear(flow1, u / a.sj[1]) * a.sj[1];
+#endif
+#if NLEV > 2
+  f += bilinear(flow2, u / a.sj[2]) * a.sj[2];
+#endif
+  return f;
+}
+#include "taps.slang"
+#endif
 
 [shader("compute")]
 [numthreads(16, 8, 1)]
@@ -69,44 +84,10 @@ void main(uint3 id : SV_DispatchThreadID) {
   const float4 f0 = bilinear(F0, u + fc.xy), f1 = bilinear(F1, u + fc.zw);
   const float2 lum = float2(bilinear(I0, u + fc.xy).x, bilinear(I1, u + fc.zw).x);
 #else
-  float4 at[4], fc = 0;  // the taps' positions in both frames
-  UNROLL for (int k = 0; k < 4; ++k) {
-    const float2 u = corner + float2(k & 1, k >> 1) - 0.5;
-    float4 f = 0;
-#if NLEV > 0
-    f += bilinear(flow0, u / a.sj[0]) * a.sj[0];
-#endif
-#if NLEV > 1
-    f += bilinear(flow1, u / a.sj[1]) * a.sj[1];
-#endif
-#if NLEV > 2
-    f += bilinear(flow2, u / a.sj[2]) * a.sj[2];
-#endif
-    fc += f;
-    at[k] = u.xyxy + f;
-  }
-  // The taps of one image follow each other: they share texels, which are gone from the cache when the other images come in between
-  float4 f0 = feature(F0, at[0].xy), f1 = feature(F1, at[0].zw);
-#ifdef INPUT_RGB
-  float3 p0 = bilinear(I0, at[0].xy).xyz, p1 = bilinear(I1, at[0].zw).xyz;
-#else
-  float2 lum = float2(bilinear(I0, at[0].xy).x, bilinear(I1, at[0].zw).x);
-#endif
-  UNROLL for (int k = 1; k < 4; ++k) f0 += feature(F0, at[k].xy);
-  UNROLL for (int k = 1; k < 4; ++k) f1 += feature(F1, at[k].zw);
-#ifdef INPUT_RGB
-  UNROLL for (int k = 1; k < 4; ++k) p0 += bilinear(I0, at[k].xy).xyz;
-  UNROLL for (int k = 1; k < 4; ++k) p1 += bilinear(I1, at[k].zw).xyz;
-  float2 lum = float2(p0.x, p1.x);
-  const half4 colours = half4(float4(p0.yz, p1.yz) * 0.25);
-#else
-  UNROLL for (int k = 1; k < 4; ++k) lum.x += bilinear(I0, at[k].xy).x;
-  UNROLL for (int k = 1; k < 4; ++k) lum.y += bilinear(I1, at[k].zw).x;
-#endif
-  f0 *= 0.25;
-  f1 *= 0.25;
-  lum *= 0.25;
-  fc *= 0.25 / float(a.s);
+  float4 f0, f1, fc;
+  float2 lum;
+  half4 colours;
+  cell_taps(corner, a.s, f0, f1, lum, colours, fc);
 #endif
   // channels: luma of both frames 0-1, their features 2-5 and 6-9, timestep 10, mask 11, features of the previous block 12-19, flow 20-23
   const int out = ((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.pitch + (c.x >> 1), out0 = out * (a.ps / 8);

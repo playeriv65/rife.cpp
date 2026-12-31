@@ -149,28 +149,61 @@ FN uint32_t pair(float a, float b) {
   const __half2 v = __floats2half2_rn(a, b);
   return *reinterpret_cast<const uint32_t*>(&v);
 }
+// The 28 channels of a block's input with INPUT_RGB and zeros, in the order of ../shaders/conv_shared.slang
+FN void eights(uint4* to, float4 c, float4 e, float4 p, float4 q, float t, float m, float4 g, float4 h, float4 d) {
+  to[0] = make_uint4(pair(c.x, e.x), pair(p.x, p.y), pair(p.z, p.w), pair(q.x, q.y));
+  to[1] = make_uint4(pair(q.z, q.w), pair(t, m), pair(g.x, g.y), pair(g.z, g.w));
+  to[2] = make_uint4(pair(h.x, h.y), pair(h.z, h.w), pair(d.x, d.y), pair(d.z, d.w));
+  to[3] = make_uint4(pair(c.y, c.z), pair(e.y, e.z), 0, 0);
+}
+FN bool outside(uint4* to, int y, int z) {
+  if (y >= 0 && z >= 0) return false;
+  EACH for (int i = 0; i < 4; ++i) to[i] = make_uint4(0, 0, 0, 0);
+  return true;
+}
+FN float4 operator+(float4 a, float4 b) { return make_float4(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w); }
+FN float4 operator*(float4 a, float s) { return make_float4(a.x * s, a.y * s, a.z * s, a.w * s); }
+FN float4 flow_at(const CudaHeadArgs& a, int j, float u, float v) {
+  const float s = a.scales[j];
+  return tex2D<float4>(a.flow[j], u / s, v / s) * s;
+}
+
 FN void head(const CudaHeadArgs& a) {
   convolve_shared<LRELU, 4, 4, 1, 1, 2>(a.conv, [&](uint4* to, int y, int z, int) {
-    if (y < 0 || z < 0) {
-      EACH for (int i = 0; i < 4; ++i) to[i] = make_uint4(0, 0, 0, 0);
-      return;
-    }
+    if (outside(to, y, z)) return;
     const float u = z + 0.5f, v = y + 0.5f, half = a.stride == 2 ? 0.5f : 1.f, m = u / a.scales[3], n = v / a.scales[3];
     float4 d = make_float4(0, 0, 0, 0);
-    const auto add = [&](int j) {
-      const float s = a.scales[j];
-      const float4 f = tex2D<float4>(a.flow[j], u / s, v / s);
-      d = make_float4(d.x + f.x * s, d.y + f.y * s, d.z + f.z * s, d.w + f.w * s);
+    d = d + flow_at(a, 0, u, v), d = d + flow_at(a, 1, u, v);
+    if (a.flows > 2) d = d + flow_at(a, 2, u, v), d = d + flow_at(a, 3, u, v);
+    eights(to, tex2D<float4>(a.luma[0], u + d.x, v + d.y), tex2D<float4>(a.luma[1], u + d.z, v + d.w), tex2D<float4>(a.features[0], (u + d.x) * half, (v + d.y) * half),
+           tex2D<float4>(a.features[1], (u + d.z) * half, (v + d.w) * half), a.tstep, tex2D<float4>(a.mask, m, n).x, tex2D<float4>(a.previous[0], m, n),
+           tex2D<float4>(a.previous[1], m, n), d);
+  });
+}
+
+// Above full resolution, as ../shaders/taps.slang: the mean of the four taps in the centre of the pixel's s x s cell
+template <int NT>
+FN void cells(const CudaHeadArgs& a) {
+  convolve_shared<LRELU, 4, 4, 1, NT, 2>(a.conv, [&](uint4* to, int y, int z, int) {
+    if (outside(to, y, z)) return;
+    const float x0 = a.s * z + a.s / 2, y0 = a.s * y + a.s / 2, half = a.stride == 2 ? 0.5f : 1.f;
+    float4 at[4], fc = make_float4(0, 0, 0, 0);
+    EACH for (int k = 0; k < 4; ++k) {
+      const float u = x0 + (k & 1) - 0.5f, v = y0 + (k >> 1) - 0.5f;
+      float4 f = flow_at(a, 0, u, v);
+      if (a.flows > 1) f = f + flow_at(a, 1, u, v);
+      if (a.flows > 2) f = f + flow_at(a, 2, u, v);
+      fc = fc + f;
+      at[k] = make_float4(u + f.x, v + f.y, u + f.z, v + f.w);
+    }
+    const auto mean = [&](CUtexObject image, int of, float scale) {
+      float4 sum = tex2D<float4>(image, (of ? at[0].z : at[0].x) * scale, (of ? at[0].w : at[0].y) * scale);
+      EACH for (int k = 1; k < 4; ++k) sum = sum + tex2D<float4>(image, (of ? at[k].z : at[k].x) * scale, (of ? at[k].w : at[k].y) * scale);
+      return sum * 0.25f;
     };
-    add(0), add(1);
-    if (a.flows > 2) add(2), add(3);
-    const float4 p = tex2D<float4>(a.features[0], (u + d.x) * half, (v + d.y) * half), q = tex2D<float4>(a.features[1], (u + d.z) * half, (v + d.w) * half);
-    const float4 c = tex2D<float4>(a.luma[0], u + d.x, v + d.y), e = tex2D<float4>(a.luma[1], u + d.z, v + d.w);
-    const float4 g = tex2D<float4>(a.previous[0], m, n), h = tex2D<float4>(a.previous[1], m, n);
-    to[0] = make_uint4(pair(c.x, e.x), pair(p.x, p.y), pair(p.z, p.w), pair(q.x, q.y));
-    to[1] = make_uint4(pair(q.z, q.w), pair(a.tstep, tex2D<float4>(a.mask, m, n).x), pair(g.x, g.y), pair(g.z, g.w));
-    to[2] = make_uint4(pair(h.x, h.y), pair(h.z, h.w), pair(d.x, d.y), pair(d.z, d.w));
-    to[3] = make_uint4(pair(c.y, c.z), pair(e.y, e.z), 0, 0);
+    const float4 p = mean(a.features[0], 0, half), q = mean(a.features[1], 1, half), c = mean(a.luma[0], 0, 1.f), e = mean(a.luma[1], 1, 1.f);
+    const float m = x0 / a.scales[3], n = y0 / a.scales[3];
+    eights(to, c, e, p, q, a.tstep, tex2D<float4>(a.mask, m, n).x, tex2D<float4>(a.previous[0], m, n), tex2D<float4>(a.previous[1], m, n), fc * (0.25f / a.s));
   });
 }
 
@@ -191,6 +224,9 @@ ONE(last, LAST) TWO(last, LAST) FOUR(last, LAST)
 ONE(flow, FLOW) TWO(flow, FLOW) FOUR(flow, FLOW)
 ONE(cell, CELL)
 extern "C" __global__ void rgb_b4_head(const __grid_constant__ CudaHeadArgs a) { conv::head(a); }
+extern "C" __global__ void rgb_cells_2(const __grid_constant__ CudaHeadArgs a) { conv::cells<2>(a); }
+extern "C" __global__ void rgb_cells_3(const __grid_constant__ CudaHeadArgs a) { conv::cells<3>(a); }
+extern "C" __global__ void rgb_cells_4(const __grid_constant__ CudaHeadArgs a) { conv::cells<4>(a); }
 // conv_shared_<mode>_<EIGHTS>_<HIGH>_<MT>_<NT>_<WIDE>
 #define SHARED(name, MODE, EIGHTS, HIGH, MT, NT, WIDE)                                                                                      \
   extern "C" __global__ void conv_shared_##name##_##EIGHTS##_##HIGH##_##MT##_##NT##_##WIDE(const __grid_constant__ CudaConvArgs a) {        \

@@ -209,6 +209,7 @@ struct HeadArgs {
   int plane, base;         // a conv map per parity instead of a plane map: pixels per parity, before the first one
   int next;                // the same: from the first 8 values of a pixel to the others
   int y0;                  // first row of this launch, a multiple of 15
+  int s, ocs;              // conv_shared.slang above full resolution: the block's scale; from a chunk of 16 output channels to the next
 };
 struct LastArgs {
   int h, w;                // cells
