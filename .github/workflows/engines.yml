@@ -1,0 +1,75 @@
+# Changes updates/engines.json, the signed list by which every installed RIFE Kit finds a newer engine (docs/release.md, "Updates of RIFE Kit"). Only a person starts it, on main.
+# The key is a secret of the environment `engines`, which only main may use and which waits for a person. The job that has it runs no action and builds nothing, and only its last step sees the
+# key. The job that writes into the repository does not have it.
+name: engines
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: Put a published release into the list, or take its engine out
+        type: choice
+        options: [add, remove]
+      version:
+        description: Its version, such as 0.2.3
+        required: true
+permissions: {}
+concurrency:
+  group: engines
+defaults:
+  run:
+    shell: bash # with pipefail
+env:
+  STEP: ${{ inputs.step }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  sign:
+    if: github.repository == 'playeriv65/rife.cpp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: engines
+    permissions:
+      contents: read
+    outputs:
+      list: ${{ steps.sign.outputs.list }}
+    steps:
+      - name: This commit of main
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - name: The packages, as the release lists them
+        if: inputs.step == 'add'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$(gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false ]
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -D files -p "rife.cpp-$VERSION-update-*" -p sha256sum.txt
+          cd files
+          grep "  rife.cpp-$VERSION-update-" sha256sum.txt > sums.txt
+          [ "$(wc -l < sums.txt)" = 2 ]
+          sha256sum --check --strict sums.txt
+      - id: sign
+        env:
+          ENGINES_KEY: ${{ secrets.ENGINES_KEY }}
+        run: |
+          if [ "$STEP" = add ]; then python3 tools/engines.py add files; else python3 tools/engines.py remove "$VERSION"; fi
+          echo "list=$(base64 -w0 updates/engines.json)" >> "$GITHUB_OUTPUT"
+
+  commit:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - env:
+          LIST: ${{ needs.sign.outputs.list }}
+        run: |
+          mkdir -p updates && base64 -d <<< "$LIST" > updates/engines.json
+          git add updates/engines.json
+          git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "Engines for RIFE Kit: $STEP $VERSION" && git push -q
+          echo "RIFE Kit finds it on GitHub now, and on the site after the workflow \`site\`" >> "$GITHUB_STEP_SUMMARY"

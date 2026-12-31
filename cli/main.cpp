@@ -194,6 +194,7 @@ int main(int argc, char** argv) {
   std::vector<std::string> given;
 #ifdef _WIN32
   (void)argc, (void)argv;
+  SetDllDirectoryW(L"");  // no DLL from the folder that it was started in, which is often that of a film
   _setmode(_fileno(stdout), _O_BINARY);
   int n = 0;
   wchar_t** wide = CommandLineToArgvW(GetCommandLineW(), &n);

@@ -33,17 +33,20 @@ The archives have the version in their name only: folders and files in them are 
 
 ## Updates of RIFE Kit
 
-An installed RIFE Kit looks once a day for a newer engine in the signed list `updates/engines.json`, first on the site, then on the main branch; the request has nothing about its user. It takes only an engine with the same first two numbers, because its own mpv is built
-against `include/rife.h`, checks signature and SHA-256, compares the engine with its present one on the computer, and keeps the old one if the new one is wrong or clearly slower. The packages `rife.cpp-<version>-update-<system>` are for that.
+An installed RIFE Kit looks once a day for a newer engine in the signed list `updates/engines.json`, on the site and on the main branch, and takes the later of the two; the request has nothing about its user. It takes only an engine with the same first two numbers, because its own mpv is built
+against `include/rife.h`, and because it calls the actions of [cli.md](cli.md): a release that changes either of them gets a new second number. It checks signature and SHA-256, takes no list that was signed before one it has seen, compares the engine with its present one on the computer, and keeps the old one if the new one is wrong or clearly slower. The packages `rife.cpp-<version>-update-<system>` are for that.
 
-There is no key yet, so there is no list, and RIFE Kit without a public key looks for nothing. Once there is one:
+There is no key yet, so there is no list, and RIFE Kit without a public key looks for nothing. **you**, once:
 
-1. **you**, once, on a computer of your own: `openssl genpkey -algorithm ed25519 -out engines.pem`. The file never goes to GitHub or to a server; keep a copy offline. Whoever has it can give programs to every RIFE Kit.
-   `openssl pkey -in engines.pem -pubout -outform DER | tail -c 32 | base64` prints the public key for RIFE Kit (its docs/release.md).
-2. **you**, after a release is published and tried: `gh release download v<version> --pattern '*-update-*' --pattern sha256sum.txt --dir files`, `(cd files && sha256sum --check --ignore-missing sha256sum.txt)`, `python tools/engines.py files engines.pem`; commit
-   `updates/engines.json`, push it to main, start the workflow `site`.
+1. On GitHub, Settings, Environments: a new one, `engines`. Required reviewers: yourself. Deployment branches: "Selected branches", only `main`. Without these two every branch can take the key.
+2. On a computer of your own: `openssl genpkey -algorithm ed25519 -out engines.pem`, then `gh secret set ENGINES_KEY --env engines -R playeriv65/rife.cpp < engines.pem`. GitHub never shows it again, so put a copy into your password manager, and delete the file. Whoever has it can give programs to every RIFE Kit.
+3. `openssl pkey -in engines.pem -pubout -outform DER | tail -c 32 | base64` prints the public key for RIFE Kit (its docs/release.md).
 
-An engine that should not have gone out: a release with a higher number, as RIFE Kit never goes back. Until then take its entry out: sign the list of before again.
+After a release is published and tried, **you** start the workflow `engines` with `add` and its version, and confirm it; it signs the list and commits it to main. Then the workflow `site`.
+
+An engine that should not have gone out: the workflow `engines` with `remove`, then `site`; nobody gets it from then on. RIFE Kit never goes back, so those who have it need a release with a higher number.
+
+A key that is lost: a new one, and a new RIFE Kit with it; those that are out get no engines any more. A key in wrong hands: the same, and until people have installed the new RIFE Kit theirs takes what the other one signs, if it gets into our site or this repository.
 
 ## What to look at before every release
 
