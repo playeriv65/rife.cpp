@@ -189,6 +189,7 @@ void Vulkan::check(VkResult r, const std::string& what) {
   if (r == VK_SUCCESS) return;
   const char* why = r == VK_ERROR_OUT_OF_DEVICE_MEMORY ? "out of graphics memory"
                     : r == VK_ERROR_OUT_OF_HOST_MEMORY ? "out of memory"
+                    : r == VK_TIMEOUT                  ? "the GPU did not finish before the timeout"
                     : r == VK_ERROR_DEVICE_LOST        ? "the driver has stopped"
                                                        : nullptr;
   throw Failure(RIFE_FAILED, what + ": " + (why ? why : "Vulkan error " + std::to_string(r)));
@@ -241,7 +242,7 @@ struct Identity {
   uint8_t uuid[VK_UUID_SIZE];
   std::string luid;  // of the system; empty where it has none
   uint32_t vendor, device;
-  size_t granularity;
+  VkPhysicalDeviceLimits limits;
   Identity(VkInstance instance_, VkPhysicalDevice p, const Driver& d) {
     INSTANCE(GetPhysicalDeviceProperties2);
     VkPhysicalDeviceIDProperties id = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
@@ -252,7 +253,7 @@ struct Identity {
     driver = *name.driverName ? std::string(name.driverName) + ' ' + name.driverInfo : "driver " + std::to_string(all.properties.driverVersion);
     std::copy_n(id.deviceUUID, VK_UUID_SIZE, uuid);
     if (id.deviceLUIDValid) luid.assign(reinterpret_cast<const char*>(id.deviceLUID), VK_LUID_SIZE);
-    vendor = all.properties.vendorID, device = all.properties.deviceID, granularity = static_cast<size_t>(all.properties.limits.bufferImageGranularity);
+    vendor = all.properties.vendorID, device = all.properties.deviceID, limits = all.properties.limits;
   }
 };
 
@@ -346,7 +347,7 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
 
 // With these kernels, of Engine::Gpu::kernels. None are named: the fastest that its driver has what is needed for. Matrix steps, if there is one that they are
 // written for, else plain arithmetic, which takes up to 1.3 times as long
-Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& kernels = {}) {
+Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& kernels = {}, uint32_t* subgroups = nullptr) {
   INSTANCE(GetPhysicalDeviceProperties2);
   const Driver driver(instance_, p);
   VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
@@ -365,16 +366,21 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   driver.chain(prop, arm, kNever, "VK_ARM_shader_core_builtins");
   const auto has = [&](const char* name) { return driver.has(name); };
   GetPhysicalDeviceProperties2(p, &prop);
+  const bool sized = waves.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT;
+  if (subgroups) *subgroups = sized ? waves.maxComputeWorkgroupSubgroups : 0;
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;
-  if (has("VK_KHR_cooperative_matrix") && driver.version >= VK_API_VERSION_1_3) {  // these kernels are SPIR-V 1.6
+  Features have(driver);
+  VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
+  driver.chain(have.f, matrix, ~0u, "VK_KHR_cooperative_matrix");
+  ask_for_features(instance_, p, have);
+  if (sized && matrix.cooperativeMatrix && driver.version >= VK_API_VERSION_1_3) {  // these kernels are SPIR-V 1.6
     INSTANCE(GetPhysicalDeviceCooperativeMatrixPropertiesKHR);
     uint32_t n = 0;
-    GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, nullptr);
+    Vulkan::check(GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, nullptr), "matrix steps");
     steps.resize(n, {VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR});
-    GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, steps.data());
+    Vulkan::check(GetPhysicalDeviceCooperativeMatrixPropertiesKHR(p, &n, steps.data()), "matrix steps");
+    steps.resize(n);
   }
-  Features have(driver);
-  ask_for_features(instance_, p, have);
   const bool fp16 = have.small.shaderFloat16 && kernels != kPlainFp32, plain = !fp16 || kernels == kPlain;
   const int least = static_cast<int>(waves.minSubgroupSize ? waves.minSubgroupSize : wave.subgroupSize),
             most = static_cast<int>(waves.maxSubgroupSize ? waves.maxSubgroupSize : wave.subgroupSize);
@@ -392,6 +398,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   d.lanes = d.M == 8 ? d.N : std::max(d.M, 32);  // a wave of 32 holds 16 x 16 on AMD and NVIDIA; Intel's has as many lanes as the step has columns
   if (!d.matrix || d.lanes < least || d.lanes > most) d.matrix = false, d.plain = true, d.M = d.N = 16, d.K = {16}, d.lanes = 32;
   d.made_by(prop.properties.vendorID, most, floats.shaderRoundingModeRTEFloat16);
+  if (d.pixel_lanes < least) d.pixel_lanes = 0;
 #endif
   if (!fp16) d.only_fp32();
   d.addresses = d.addresses && have.address.bufferDeviceAddress;
@@ -514,11 +521,11 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, const s
     for (VkMemoryType& t : mem_.memoryTypes)
       if (lacks("HOST_CACHED")) t.propertyFlags &= ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
 #endif
-    d = describe(instance_, phys_, kernels);
+    d = describe(instance_, phys_, kernels, &max_subgroups_);
 
     const Driver driver(instance_, phys_);
     const Identity id(instance_, phys_, driver);
-    d.driver = id.driver, d.uuid = uuid_text(id.uuid), d.luid = id.luid, d.planes_alike = id.vendor == AMD && !lacks("planes"), granularity_ = id.granularity;
+    d.driver = id.driver, d.uuid = uuid_text(id.uuid), d.luid = id.luid, d.planes_alike = id.vendor == AMD && !lacks("planes"), limits_ = id.limits;
     create_device();
 #ifdef __APPLE__
     try_images();
@@ -551,21 +558,25 @@ void Vulkan::create_device() {
   if (d.asks_to_round && driver.version < VK_API_VERSION_1_2) want("VK_KHR_shader_float_controls");
   if (d.matrix) use.push_back("VK_KHR_cooperative_matrix");
   if (d.cubic) use.push_back("VK_EXT_filter_cubic");
-  const bool tile = want("VK_QCOM_tile_memory_heap");
+  VkPhysicalDeviceTileMemoryHeapFeaturesQCOM ft = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TILE_MEMORY_HEAP_FEATURES_QCOM};
+  driver.chain(have.f, ft, ~0u, "VK_QCOM_tile_memory_heap");
   // share, shared.h
   for (const char* const e : {"VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_KHR_external_semaphore_fd", "VK_KHR_external_memory_win32",
                               "VK_KHR_external_semaphore_win32", "VK_KHR_portability_subset"})
     want(e);
 
   auto& f = wanted.f;
+  VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR fe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR};
   VkPhysicalDeviceShaderClockFeaturesKHR clocks = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR};
   if (instruments.wanted) {
-    instruments.statistics = want("VK_KHR_pipeline_executable_properties");
+    driver.chain(have.f, fe, ~0u, "VK_KHR_pipeline_executable_properties");
     driver.chain(have.f, clocks, ~0u, "VK_KHR_shader_clock");
   }
   ask_for_features(instance_, phys_, have);
   const std::vector<VkQueueFamilyProperties> families = families_of(instance_, phys_);
   if (const std::string why = missing(d, have, families); !why.empty()) refuse(why);
+  const bool tile = ft.tileMemoryHeap && want("VK_QCOM_tile_memory_heap");
+  instruments.statistics = fe.pipelineExecutableInfo && want("VK_KHR_pipeline_executable_properties");
   instruments.cycles = clocks.shaderSubgroupClock && clocks.shaderDeviceClock && want("VK_KHR_shader_clock");
 #define X(where, feature) wanted.where.feature = VK_TRUE;
   NEEDED(X)
@@ -573,9 +584,9 @@ void Vulkan::create_device() {
     NEEDED_FOR_MATRICES(X)
   }
 #undef X
-  d.sets_lanes = d.sets_lanes && have.waves.subgroupSizeControl && d.pixel_lanes >= d.least_lanes;
+  d.sets_lanes = d.sets_lanes && max_subgroups_ && have.waves.subgroupSizeControl && d.pixel_lanes >= d.least_lanes;
   if (d.sets_lanes) wanted.waves.subgroupSizeControl = VK_TRUE;
-  if (instruments.wanted && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
+  if (instruments.wanted && max_subgroups_ && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
   wanted.small.shaderFloat16 = d.fp16;
   wanted.timeline.timelineSemaphore = have.timeline.timelineSemaphore, d.timelines = have.timeline.timelineSemaphore;
   wanted.f.features.shaderStorageImageWriteWithoutFormat = have.f.features.shaderStorageImageWriteWithoutFormat;  // texture_out.slang
@@ -585,9 +596,6 @@ void Vulkan::create_device() {
   wanted.storage8.uniformAndStorageBuffer8BitAccess =
       d.bytes && have.storage8.uniformAndStorageBuffer8BitAccess;  // the capability that slangc declares for them
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR fm = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR, nullptr, VK_TRUE, VK_FALSE};
-  VkPhysicalDeviceTileMemoryHeapFeaturesQCOM ft = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TILE_MEMORY_HEAP_FEATURES_QCOM, nullptr, VK_TRUE};
-  VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR fe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR, nullptr,
-                                                                VK_TRUE};
   VkPhysicalDeviceShaderClockFeaturesKHR fc = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR, nullptr, VK_TRUE, VK_TRUE};
   const auto add = [&](bool have, auto& features) {
     if (have) features.pNext = f.pNext, f.pNext = &features;
@@ -609,9 +617,15 @@ void Vulkan::create_device() {
     if (!(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) computes_only = i;
   }
 #ifdef __ANDROID__
-  if (d.vendor == QUALCOMM) computes_only = -1;  // both families are the same to the kernel driver, and ask_for_clock has to draw
+  if (d.vendor == QUALCOMM)  // ask_for_clock needs a queue that can also draw
+    for (int i = 0; i < static_cast<int>(families.size()); ++i)
+      if (computes_timed(families[i]) && (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) {
+        computes_only = -1, computes = i;
+        break;
+      }
 #endif
   family_ = static_cast<uint32_t>(computes_only >= 0 ? computes_only : computes);
+  timestamp_bits_ = families[family_].timestampValidBits;
 
   constexpr VkQueueFlags kWork = VK_QUEUE_COMPUTE_BIT | VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT;
   for (uint32_t i = 0; d.vendor == NVIDIA && i < families.size() && !d.copies_beside; ++i)
@@ -627,12 +641,14 @@ void Vulkan::create_device() {
   const VkDeviceCreateInfo ci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f,         0,      static_cast<uint32_t>(queues.size()), queues.data(), 0, nullptr,
                                  static_cast<uint32_t>(use.size()),    use.data(), nullptr};
 #ifdef __ANDROID__
-  const std::set<DriverContext> others = driver_contexts();
+  const bool draws = families[family_].queueFlags & VK_QUEUE_GRAPHICS_BIT;
+  const std::set<DriverContext> others = draws ? driver_contexts() : std::set<DriverContext>{};
 #endif
   check(CreateDevice(phys_, &ci, nullptr, &dev), "opening " + d.name);
 #ifdef __ANDROID__
-  for (const DriverContext& c : driver_contexts())
-    if (!others.count(c)) contexts_.insert(c);
+  if (draws)
+    for (const DriverContext& c : driver_contexts())
+      if (!others.count(c)) contexts_.insert(c);
 #endif
 #define X(name)                                                              \
   name = reinterpret_cast<PFN_vk##name>(GetDeviceProcAddr(dev, "vk" #name)); \
@@ -782,7 +798,8 @@ Vulkan::Place Vulkan::on_gpu(const VkMemoryRequirements& r) {
   const auto type = static_cast<uint32_t>(memory_type(r.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, seen ? kSeen : 0, seen ? 0 : kSeen));
   if (r.size > kPiece / 4) return {allocate(r.size, type), 0};
   auto& [free, left] = pieces_[type];
-  const size_t alignment = std::max(static_cast<size_t>(r.alignment), granularity_), skip = (alignment - free.at % alignment) % alignment;
+  const size_t alignment = std::max(static_cast<size_t>(r.alignment), static_cast<size_t>(limits_.bufferImageGranularity)),
+               skip = (alignment - free.at % alignment) % alignment;
   if (left < skip + r.size) {
     free = {allocate(kPiece, type), 0}, left = kPiece;
   } else {
@@ -842,8 +859,9 @@ VkDeviceMemory Vulkan::tile_block() {  // the whole on-chip memory, allocated on
 }
 
 size_t Vulkan::place(const VkTileMemoryRequirementsQCOM& t, size_t& at) const {
+  if (at > tile_heap() || !t.alignment) throw Failure(RIFE_FAILED, "invalid on-chip memory offset or alignment");
   const size_t from = aligned(at, t.alignment);
-  if (from + t.size > tile_heap()) throw Failure(RIFE_FAILED, "the on-chip memory is full");
+  if (from > tile_heap() || t.size > tile_heap() - from) throw Failure(RIFE_FAILED, "the on-chip memory is full");
   at = from + t.size;
   return from;
 }
@@ -861,6 +879,7 @@ Buf Vulkan::tile_buffer(size_t size, size_t& at) {
 }
 
 VkImage Vulkan::make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared) {
+  if (w > static_cast<int>(limits_.maxImageDimension2D) || h > static_cast<int>(limits_.maxImageDimension2D)) refuse("an image exceeds maxImageDimension2D");
   const VkExternalMemoryImageCreateInfo dma_buf = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr,
                                                    VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
   const VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -929,7 +948,7 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   whole->size = aligned(end, 256);
   Place place{};
   if (sharing) {
-    *whole = shared_buffer(whole->size), place = {shared_.m, whole->at};
+    *whole = shared_space(whole->size, alignment, types, nullptr), place = {shared_.m, whole->at};
   } else {
     whole->b = make_buffer(whole->size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
     VkMemoryRequirements r;
@@ -984,33 +1003,32 @@ void Vulkan::share(int dma_buf, size_t size) {
   VkMemoryFdPropertiesKHR p = {VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
   check(properties(dev, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dma_buf, &p), "shared memory");
   // the driver closes the descriptor that it gets; an allocation for one buffer or image alone is refused
+  shared_.type = static_cast<uint32_t>(memory_type(p.memoryTypeBits, 0));
   const VkImportMemoryFdInfoKHR from = {VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, nullptr, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dup(dma_buf)};
-  const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &from, size, static_cast<uint32_t>(memory_type(p.memoryTypeBits, 0))};
+  const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &from, size, shared_.type};
   check(AllocateMemory(dev, &ai, nullptr, &shared_.m), "shared memory");
   memory_.push_back(shared_.m);
   shared_.size = size, shared_.used = 0;
 #endif
 }
 
-size_t Vulkan::take_shared(size_t size, size_t alignment) {
-  const size_t at = aligned(shared_.used, alignment);
-  if (at + size > shared_.size) throw Failure(RIFE_FAILED, "the shared memory is too small");
-  shared_.used = at + size;
-  return at;
-}
-
-Buf Vulkan::shared_view(size_t at, size_t size) {
+Buf Vulkan::shared_space(size_t size, size_t alignment, uint32_t types, const size_t* offset) {
   Buf b;
-  b.size = size, b.at = at;
+  b.size = size;
   b.b = make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-  check(BindBufferMemory(dev, b.b, shared_.m, at), "shared buffer");
+  VkMemoryRequirements r;
+  GetBufferMemoryRequirements(dev, b.b, &r);
+  if (!((r.memoryTypeBits & types) >> shared_.type & 1)) refuse("the shared memory has the wrong type for a buffer or image");
+  b.at = offset ? *offset : aligned(shared_.used, std::max(alignment, static_cast<size_t>(r.alignment)));
+  if (b.at % r.alignment) refuse("the offset of a shared word does not meet the driver's buffer alignment");
+  if (b.at > shared_.size || r.size > shared_.size - b.at) throw Failure(RIFE_FAILED, "the shared memory is too small");
+  if (!offset) shared_.used = b.at + r.size;
+  check(BindBufferMemory(dev, b.b, shared_.m, b.at), "shared buffer");
   return b;
 }
-Buf Vulkan::shared_buffer(size_t size) {
-  constexpr size_t kPage = 4096;  // more than any alignment that images in rows of texels ask for
-  size = aligned(size, 256);
-  return shared_view(take_shared(size, kPage), size);
-}
+
+Buf Vulkan::shared_view(size_t at, size_t size) { return shared_space(size, 1, ~0u, &at); }
+Buf Vulkan::shared_buffer(size_t size) { return shared_space(aligned(size, 256), 256, ~0u, nullptr); }
 
 VkImageView Vulkan::view(VkImage i, VkFormat format) {
   const VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i, VK_IMAGE_VIEW_TYPE_2D, format, {}, kWhole};
@@ -1135,6 +1153,8 @@ Launch Vulkan::launch(const Kernel& given, const std::string& role, const std::v
   Kernel kernel = given;
   std::array<uint32_t, 3> groups = {gx, gy, gz};
   if (instruments.change) instruments.change(kernel, groups, binds, args);
+  for (int i = 0; i < 3; ++i)
+    if (groups[i] > limits_.maxComputeWorkGroupCount[i]) refuse(kernel.name + " exceeds maxComputeWorkGroupCount");
   const std::string key = kernel.key();
   auto it = pipes_.find(key);
   if (it == pipes_.end()) {
@@ -1167,8 +1187,16 @@ Launch Vulkan::launch(const Kernel& given, const std::string& role, const std::v
 
 void Vulkan::bind(const Launch& l, const std::vector<Bind>& binds) const {
   std::vector<VkWriteDescriptorSet> w;
-  for (const Bind& b : binds)
+  for (const Bind& b : binds) {
+    if (b.buffer.buffer) {
+      const bool uniform = b.type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+      if (b.buffer.offset % (uniform ? limits_.minUniformBufferOffsetAlignment : limits_.minStorageBufferOffsetAlignment))
+        refuse(l.kernel.name + " has a misaligned buffer offset");
+      if (!b.buffer.range || b.buffer.range > (uniform ? limits_.maxUniformBufferRange : limits_.maxStorageBufferRange))
+        refuse(l.kernel.name + " has a buffer outside the driver's range");
+    }
     w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, l.set, static_cast<uint32_t>(w.size()), 0, 1, b.type, &b.image, &b.buffer, nullptr});
+  }
   UpdateDescriptorSets(dev, static_cast<uint32_t>(w.size()), w.data(), 0, nullptr);
 }
 
@@ -1178,14 +1206,16 @@ namespace {
 // values take that place. It declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16: no kernel has 16-bit values in a uniform buffer, so
 // StorageBuffer16BitAccess is what they need, and all that some drivers have (Adreno). And Float16 for the type alone, also where nothing is computed with it
 // (without `fp16`). It has no word for values that become fp16 by rounding to the nearest one (`round`)
-std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& constants, bool fp16, bool round) {
+std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& constants, bool fp16, bool round, uint32_t* group, uint64_t& shared) {
   constexpr uint32_t kHeader = 5, kExtension = 10, kEntryPoint = 15, kExecutionMode = 16, kCapability = 17, kConstant = 43, kSpecConstant = 50, kDecorate = 71,
                      kExecutionModeId = 331, kSpecId = 1, kLocalSize = 17, kLocalSizeId = 38, kRoundingModeRTE = 4467, kMode = 4462, kSpirv14 = 0x10400,
                      kShader = 1, kFloat16 = 9, kStorage16 = 4433, kUniformAndStorage16 = 4434;
+  constexpr uint32_t kInt = 21, kFloat = 22, kVector = 23, kArray = 28, kPointer = 32, kVariable = 59, kWorkgroup = 4;
   const uint32_t* const from = kernel.all().data() + kernel.at;
   std::vector<uint32_t> code(from, from + kernel.words);
   size_t capabilities = kHeader, entry = 0, size = 0;  // behind the capabilities; the entry point; the size of a group
-  std::map<uint32_t, uint32_t> number, value;          // of a constant
+  std::map<uint32_t, uint32_t> number;                 // of a specialization constant
+  std::vector<uint64_t> value(code[3]);                // indexed by SPIR-V id: value of a constant or bytes of a type
   for (size_t i = kHeader; i < code.size() && code[i] >> 16; i += code[i] >> 16) {
     const uint32_t* const at = &code[i];
     const uint32_t kind = *at & 0xffff;
@@ -1195,17 +1225,28 @@ std::vector<uint32_t> adapted(const Spirv& kernel, const std::vector<int>& const
       if (at[1] == kFloat16 && !fp16) code[i + 1] = kShader;  // which it has already
     }
     if (kind == kEntryPoint) entry = i;
-    if (kind == kExecutionModeId && at[2] == kLocalSizeId) size = i;
+    if ((kind == kExecutionModeId && at[2] == kLocalSizeId) || (kind == kExecutionMode && at[2] == kLocalSize)) size = i;
     if (kind == kDecorate && at[2] == kSpecId) number[at[1]] = at[3];
-    if (kind == kConstant || kind == kSpecConstant) value[at[2]] = at[3];
-  }
-  if (size) {
-    code[size] = 6 << 16 | kExecutionMode, code[size + 2] = kLocalSize;
-    for (size_t i = size + 3; i < size + 6; ++i) {
-      const auto n = number.find(code[i]);
-      code[i] = n != number.end() && n->second < constants.size() ? static_cast<uint32_t>(constants[n->second]) : value.at(code[i]);
+    if (kind == kConstant || kind == kSpecConstant) {
+      const auto n = number.find(at[2]);
+      value[at[2]] = n != number.end() && n->second < constants.size() ? static_cast<uint32_t>(constants[n->second]) : at[3];
+    }
+    // Group memory in these kernels consists of scalars, vectors and arrays of them, sometimes sized by a specialization constant.
+    if (kind == kInt || kind == kFloat) value[at[1]] = at[2] / 8;
+    if (kind == kVector) value[at[1]] = value[at[2]] * at[3];
+    if (kind == kArray) value[at[1]] = value[at[2]] * value[at[3]];
+    if (kind == kPointer && at[2] == kWorkgroup) value[at[1]] = value[at[3]];
+    if (kind == kVariable && at[3] == kWorkgroup) {
+      if (!value[at[1]]) throw Failure(RIFE_FAILED, "unknown type in group memory");
+      shared += value[at[1]];
     }
   }
+  if (!size) throw Failure(RIFE_FAILED, "no work-group size in the kernel");
+  if (code[size + 2] == kLocalSizeId) {
+    code[size] = 6 << 16 | kExecutionMode, code[size + 2] = kLocalSize;
+    for (size_t i = size + 3; i < size + 6; ++i) code[i] = static_cast<uint32_t>(value[code[i]]);
+  }
+  std::copy_n(&code[size + 3], 3, group);
   if (!round) return code;
   const auto put = [&](size_t before, std::initializer_list<uint32_t> words) { code.insert(code.begin() + static_cast<ptrdiff_t>(before), words); };
   put(entry + (code[entry] >> 16), {4 << 16 | kExecutionMode, code[entry + 2], kMode, 16});
@@ -1227,6 +1268,16 @@ const Spirv& Vulkan::code_of(const std::string& kernel) const {
 
 void Vulkan::lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& binds, size_t args) {
   code_of(kernel.name);  // or an error
+  if (args > limits_.maxPushConstantsSize) refuse(kernel.name + " exceeds maxPushConstantsSize");
+  const auto count = [&](VkDescriptorType t) { return std::count_if(binds.begin(), binds.end(), [t](const Bind& x) { return x.type == t; }); };
+  const auto sampled = count(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
+  if (binds.size() > limits_.maxPerStageResources ||
+      sampled > std::min({limits_.maxPerStageDescriptorSamplers, limits_.maxDescriptorSetSamplers, limits_.maxPerStageDescriptorSampledImages,
+                          limits_.maxDescriptorSetSampledImages}) ||
+      count(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) > std::min(limits_.maxPerStageDescriptorStorageImages, limits_.maxDescriptorSetStorageImages) ||
+      count(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) > std::min(limits_.maxPerStageDescriptorStorageBuffers, limits_.maxDescriptorSetStorageBuffers) ||
+      count(VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) > std::min(limits_.maxPerStageDescriptorUniformBuffers, limits_.maxDescriptorSetUniformBuffers))
+    refuse(kernel.name + " needs more descriptors than the driver allows");
   std::vector<VkDescriptorSetLayoutBinding> b;
   for (const Bind& x : binds) b.push_back({static_cast<uint32_t>(b.size()), x.type, 1, VK_SHADER_STAGE_COMPUTE_BIT, x.is_fixed ? &x.image.sampler : nullptr});
   const VkDescriptorSetLayoutCreateInfo si = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, static_cast<uint32_t>(b.size()), b.data()};
@@ -1241,7 +1292,20 @@ void Vulkan::lay_out(Pipe& p, const Kernel& kernel, const std::vector<Bind>& bin
 
 // On a thread of the compiler, several at once: Vulkan lets them share the cache
 void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watched) const {
-  const std::vector<uint32_t> code = adapted(code_of(kernel.name), kernel.constants, d.fp16, d.asks_to_round);
+  uint32_t group[3];
+  uint64_t shared = 0;
+  const std::vector<uint32_t> code = adapted(code_of(kernel.name), kernel.constants, d.fp16, d.asks_to_round, group, shared);
+  if (shared > limits_.maxComputeSharedMemorySize) refuse(kernel.name + " exceeds maxComputeSharedMemorySize");
+  uint64_t count = 1;
+  for (int i = 0; i < 3; ++i) {
+    if (!group[i] || group[i] > limits_.maxComputeWorkGroupSize[i]) refuse(kernel.name + " exceeds maxComputeWorkGroupSize");
+    count *= group[i];
+  }
+  if (count > limits_.maxComputeWorkGroupInvocations) refuse(kernel.name + " exceeds maxComputeWorkGroupInvocations");
+  const int lanes = kernel.lanes ? kernel.lanes : instruments.lanes ? instruments.lanes : d.pixel_lanes;
+  const bool sized = lanes && (d.matrix || d.sets_lanes || instruments.lanes || (instruments.sized && kernel.lanes));
+  if (sized && (lanes < d.least_lanes || lanes > d.most_lanes || (lanes & (lanes - 1)) || count > static_cast<uint64_t>(lanes) * max_subgroups_))
+    refuse(kernel.name + " needs an unsupported subgroup size or count");
   const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code.size() * 4, code.data()};
   const std::string what = "compiling the kernel " + kernel.key();
   VkShaderModule m = VK_NULL_HANDLE;
@@ -1249,18 +1313,16 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
   std::vector<VkSpecializationMapEntry> entries;
   for (uint32_t i = 0; i < kernel.constants.size(); ++i) entries.push_back({i, i * 4, 4});
   const VkSpecializationInfo constants = {static_cast<uint32_t>(entries.size()), entries.data(), entries.size() * 4, kernel.constants.data()};
-  const int lanes = kernel.lanes ? kernel.lanes : instruments.lanes ? instruments.lanes : d.pixel_lanes;
   const VkPipelineShaderStageRequiredSubgroupSizeCreateInfo wave = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO, nullptr,
                                                                     static_cast<uint32_t>(lanes)};
   const VkPipelineShaderStageCreateFlags full = d.matrix && kernel.lanes ? VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT : 0;
-  const VkPipelineShaderStageCreateInfo stage = {
-      VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-      lanes && (d.matrix || d.sets_lanes || instruments.lanes || (instruments.sized && kernel.lanes)) ? &wave : nullptr,
-      full,
-      VK_SHADER_STAGE_COMPUTE_BIT,
-      m,
-      "main",
-      entries.empty() ? nullptr : &constants};
+  const VkPipelineShaderStageCreateInfo stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                                                 sized ? &wave : nullptr,
+                                                 full,
+                                                 VK_SHADER_STAGE_COMPUTE_BIT,
+                                                 m,
+                                                 "main",
+                                                 entries.empty() ? nullptr : &constants};
   const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, watched, stage, p.layout, VK_NULL_HANDLE, 0};
   if (instruments.watch) instruments.watch(kernel.key(), -1);
   const auto start = std::chrono::steady_clock::now();
@@ -1349,7 +1411,12 @@ void Vulkan::forget(VkCommandBuffer c, VkQueryPool pool, uint32_t n) const { Cmd
 void Vulkan::stamp(VkCommandBuffer c, VkQueryPool pool, uint32_t i) const { CmdWriteTimestamp(c, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, pool, i); }
 std::vector<uint64_t> Vulkan::ticks(VkQueryPool pool, uint32_t n) const {
   std::vector<uint64_t> t(n);
-  check(GetQueryPoolResults(dev, pool, 0, n, t.size() * 8, t.data(), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT), "timestamps");
+  check(GetQueryPoolResults(dev, pool, 0, n, t.size() * 8, t.data(), 8, VK_QUERY_RESULT_64_BIT), "timestamps after the GPU fence");
+  // The stamps are in submission order. Extend a wrapping counter before anyone subtracts two of them.
+  if (timestamp_bits_ < 64) {
+    const uint64_t mask = (uint64_t{1} << timestamp_bits_) - 1;
+    for (size_t i = 1; i < t.size(); ++i) t[i] = t[i - 1] + ((t[i] - t[i - 1]) & mask);
+  }
   return t;
 }
 

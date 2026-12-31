@@ -51,7 +51,7 @@ struct Bind {  // one binding of a kernel, in the order of the binding numbers
   VkDescriptorBufferInfo buffer = {};
   VkDescriptorImageInfo image = {};
   bool is_fixed = false;
-  Bind(const Buf& b) : type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER), buffer{b.b, 0, VK_WHOLE_SIZE} {}
+  Bind(const Buf& b) : type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER), buffer{b.b, 0, b.size} {}
   Bind(const Img& i, VkSampler s) : type(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER), image{s, i.v, VK_IMAGE_LAYOUT_GENERAL} {}
   static Bind fixed(const Img& i, VkSampler s) {  // a sampler that belongs to the kernel, as those that convert between layouts must
     Bind f(i, s);
@@ -61,7 +61,7 @@ struct Bind {  // one binding of a kernel, in the order of the binding numbers
   Bind(const Img& i) : type(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE), image{VK_NULL_HANDLE, i.v, VK_IMAGE_LAYOUT_GENERAL} {}
   static Bind part(const Buf& b, size_t from) {
     Bind p(b);
-    p.buffer.offset = from;
+    p.buffer.offset = from, p.buffer.range -= from;
     return p;
   }
   static Bind uniform(const Buf& b) {
@@ -294,7 +294,7 @@ class Vulkan {
 #endif
   VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage, bool shared = false);
   VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared = false);
-  size_t take_shared(size_t size, size_t alignment);
+  Buf shared_space(size_t size, size_t alignment, uint32_t types, const size_t* offset);
   VkImageView view(VkImage i, VkFormat format);
   void ready(VkImage i, bool clear);
   VkDeviceMemory tile_block();
@@ -314,6 +314,7 @@ class Vulkan {
   struct {
     VkDeviceMemory m = VK_NULL_HANDLE;
     size_t size = 0, used = 0;
+    uint32_t type = 0;
   } shared_;
   PFN_vkCmdBindTileMemoryQCOM CmdBindTileMemoryQCOM = nullptr;
 
@@ -325,7 +326,8 @@ class Vulkan {
   std::filesystem::file_time_type cache_seen_;
   std::future<const std::vector<uint32_t>&> unpacking_;  // the kernels, on a thread of its own while the driver starts
   std::shared_ptr<Compiler> compiler_;
-  size_t granularity_ = 1;                               // of memory between a buffer and an image
+  VkPhysicalDeviceLimits limits_{};
+  uint32_t timestamp_bits_ = 0, max_subgroups_ = 0;
   std::map<uint32_t, std::pair<Place, size_t>> pieces_;  // per type of memory: free from here, bytes left
   Buf stage_;                                            // for upload and download
   size_t staged_ = 0;                                    // bytes of it that `setup_` reads
