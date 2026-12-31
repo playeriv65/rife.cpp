@@ -26,6 +26,7 @@
 #include "../src/engine/vulkan/android.h"
 #endif
 #ifdef RIFE_HEXAGON
+#include "../src/engine/vulkan/hexagon/filters.h"
 #include "../src/engine/vulkan/hexagon/network.h"
 #endif
 #ifdef RIFE_METAL
@@ -56,7 +57,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --on-chip <MB>        of the DSP's memory, as if it had no more
   --gpu-only            without it
   --gpu-mhz <n>         Android with an Adreno: at about this clock
-  --untested-dsp        also on a generation of the DSP that nobody has tried yet (docs/hexagon.md)
+  --wall                time one submission at a time, including host waits, as with the DSP
   --statistics          what the driver's compiler says about every kernel
   --code <directory>    also its machine code, one file per kernel
   --plain               the kernels for GPUs without a matrix step
@@ -165,9 +166,11 @@ std::string temperatures() {
 
 // Of times in ms, as members of a JSON object
 std::string mean_and_tail(const std::vector<double>& ms) {
-  char s[200];
-  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.3f, \"p90_ms\": %.3f, \"p95_ms\": %.3f, \"p99_ms\": %.3f, \"max_ms\": %.3f", ms.size(), mean(ms),
-                at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1));
+  const double slow = 1.8 * median(ms);
+  const auto count = std::count_if(ms.begin(), ms.end(), [slow](double t) { return t >= slow; });
+  char s[240];
+  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.3f, \"p90_ms\": %.3f, \"p95_ms\": %.3f, \"p99_ms\": %.3f, \"max_ms\": %.3f, \"slow\": %zu",
+                ms.size(), mean(ms), at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), static_cast<size_t>(count));
   return s;
 }
 double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
@@ -178,7 +181,7 @@ struct Options {
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, gpu_mhz = 0, on_chip = 0, at_most = 1e9, submissions = 1,
          search = 0;
-  bool gpu_only = false, untested_dsp = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
+  bool gpu_only = false, wall = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {
@@ -189,9 +192,8 @@ struct Options {
         {"--seconds", &seconds},         {"--sustained", &sustained}, {"--period", &period},   {"--levels", &levels},         {"--play", &play},
         {"--corner", &corner},           {"--gpu-mhz", &gpu_mhz},     {"--on-chip", &on_chip}, {"--end-to-end", &end_to_end}, {"--at-most", &at_most},
         {"--submissions", &submissions}, {"--search", &search}};
-    std::map<std::string, bool*> switches = {{"--kernels", &kernels},      {"--tune", &tune},         {"--statistics", &statistics},
-                                             {"--plain", &plain},          {"--gpu-only", &gpu_only}, {"--untested-dsp", &untested_dsp},
-                                             {"--one-by-one", &one_by_one}};
+    std::map<std::string, bool*> switches = {{"--kernels", &kernels},   {"--tune", &tune}, {"--statistics", &statistics}, {"--plain", &plain},
+                                             {"--gpu-only", &gpu_only}, {"--wall", &wall}, {"--one-by-one", &one_by_one}};
     const std::vector<std::string> words(argv + 1, argv + argc);
     for (size_t i = 0; i < words.size(); ++i) {
       const std::string& o = words[i];
@@ -433,13 +435,13 @@ void one_by_one(Vulkan& vk, const Model& model, const Clip& clip, int off) {
 
 class Bench {
  public:
-  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, bool untested, int corner, double on_chip)
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, int corner, double on_chip)
       : vk(vulkan), clip(c), off(off), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
     const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
     const Hexagon::Unit u = Hexagon::unit();
     bool room = true;
-    if (use_dsp && Hexagon::usable(untested)) {
+    if (use_dsp && !u.program_id().empty()) {
       dsp = std::make_unique<Hexagon>(corner < 0 ? Hexagon::kEconomical : corner, static_cast<uint32_t>(on_chip * (1 << 20)));
       room = HexagonNetwork::fits(*dsp, model, picture);
       if (!room) dsp.reset();  // the GPU alone, as in the engine
@@ -447,13 +449,12 @@ class Bench {
     std::printf("{\"dsp\": \"v%d\", \"on_chip_mb\": %.1f, \"open\": %s, \"room\": %s, \"used\": %s}\n", u.generation, u.on_chip / 1048576.,
                 u.open ? "true" : "false", room ? "true" : "false", dsp ? "true" : "false");
     if (dsp) {
-      dsp->allocate(HexagonNetwork::memory(model, picture));
-      vk.share(dsp->dma_buf, dsp->size);
+      HexagonNetwork::share(vk, *dsp, HexagonNetwork::memory(model, picture), hexagon_filters(model));
       vk.sharing = true;
       net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
     }
 #else
-    (void)use_dsp, (void)untested, (void)corner, (void)on_chip;
+    (void)use_dsp, (void)corner, (void)on_chip;
 #endif
     if (!net) net = std::make_unique<Network>(vk, weights, frames, picture, off);
     upload(vk, c, frames);
@@ -510,6 +511,7 @@ class Bench {
   }
   // From the start of a submission to its end: the timestamps of the GPU do not say what it waited for
   void time_calls(double seconds) {
+    if (seconds <= 0) return;
     for (const int last : clip.blocks) {
       const auto call = [&] {
         const Program q = new_frame_and_output(last);
@@ -522,7 +524,7 @@ class Bench {
       for (const double end = now_ms() + seconds * 1e3; now_ms() < end;) wall.push_back(call());
       if (wall.empty()) return;
       const auto reading = clock.reading();
-      std::printf("{\"frame\": \"new frame + output, GPU and DSP\", \"blocks\": %d, %s, %s}\n", last + 1, reading.c_str(), mean_and_tail(wall).c_str());
+      std::printf("{\"frame\": \"new frame + output, wall\", \"blocks\": %d, %s, %s}\n", last + 1, reading.c_str(), mean_and_tail(wall).c_str());
       std::fflush(stdout);
     }
   }
@@ -908,7 +910,7 @@ int run(const Options& o) {
 #endif
   if (o.one_by_one) return one_by_one(vk, model, clip, o.off), 0;
   const double start = now_ms();
-  Bench bench(vk, model, clip, o.off, !o.gpu_only, o.untested_dsp, static_cast<int>(o.corner), o.on_chip);
+  Bench bench(vk, model, clip, o.off, !o.gpu_only, static_cast<int>(o.corner), o.on_chip);
   bench.compile(start);
   if (!o.cut.empty()) bench.cut(o.cut);
 #ifdef RIFE_OPPONENTS
@@ -921,7 +923,7 @@ int run(const Options& o) {
     if (as_clip) bench.check("");  // still right after all the pauses
     return 0;
   }
-  if (bench.with_dsp()) return bench.time_calls(o.seconds), 0;
+  if (o.wall || bench.with_dsp()) return bench.time_calls(o.seconds), 0;
   if (o.tune) bench.tune();
   if (o.seconds > 0) bench.time_frames(o.seconds);
   for (const int last : clip.blocks) {

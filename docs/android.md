@@ -109,7 +109,10 @@ frame, of 41.7, 15.9 at 700 MHz, the same pictures as from the shell. SELinux re
 `vendor.qti.hardware.dsp.IDspService`. On a phone without that service, or whose `/vendor/etc/public.libraries.txt` lacks `libcdsprpc.so`, the GPU works alone. The app needs
 
 - `<uses-native-library android:name="libcdsprpc.so" android:required="false" />` in its manifest,
-- its libraries unpacked (`extractNativeLibs`), because the DSP's program is read from a file, with `librife_dsp_v81.so` among them.
+- its libraries unpacked (`extractNativeLibs`), because the DSP's program is read from a file, with all the `librife_dsp_v*.so` files beside the library.
+
+The Android program package ships v73, v75, v79 and v81. The engine tries the matching program automatically and checks its matrix products, memory and test picture.
+If the DSP fails during interpolation, the GPU retries that picture and completes the film. See [Hexagon](hexagon.md) for diagnostics.
 
 A program that the app starts from the folder of its libraries, as RIFE Kit does with `rife`, gets the DSP too. The linker does not count it to the app: a file below `/data` follows the rules of the system's programs
 (`/linkerconfig/ld.config.txt`), where `dlopen("libcdsprpc.so")` finds nothing. The library then asks `android_load_sphal_library` of the system's `libvndksupport.so`. Without that the speed test timed the GPU alone.

@@ -27,6 +27,9 @@ class Engine {
   static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp,
                                       const Cuts& cuts = {});
   virtual ~Engine() = default;
+#ifdef RIFE_HEXAGON
+  virtual void prepare_check(int, float) {}  // this engine will only compute the model's test picture
+#endif
   struct Beside;  // rife_interpolate_beside: method and area
   // See rife_interpolate_one_of; returns the GPU time in milliseconds, copies included
   virtual double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) = 0;

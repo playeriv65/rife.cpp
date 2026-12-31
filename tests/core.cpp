@@ -1,5 +1,6 @@
 // For the tests of what needs no GPU: test_timeline.py, which goes through two hours of frames, test_choice.py, test_intervals.py, test_compiler.py, ...
 #include <cstring>
+#include <future>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -16,6 +17,7 @@
 #include "../src/core/warm_up.h"
 #include "../src/engine/copies.h"
 #include "../src/engine/vulkan/compiler.h"
+#include "../src/engine/vulkan/hexagon/relay.h"
 #include "../src/engine/vulkan/steps.h"
 #include "../src/engine/vulkan/unpack.h"
 
@@ -233,4 +235,55 @@ EXPORT int unpack_xz(const uint8_t* packed, size_t size, uint8_t* out, size_t by
   return 1;
 } catch (const std::exception&) {
   return 0;
+}
+
+// A FastRPC stub that needs an event before it can return. Frame 1 fails before producing anything.
+EXPORT int dsp_frames() {
+  DspRelay relay;
+  const auto caller = std::this_thread::get_id();
+  std::thread::id worker;
+  int seen = 0;
+  for (int frame = 0; frame < 4; ++frame) {
+    std::promise<bool> ready;
+    std::promise<void> event;
+    bool on_caller = false, same = false;
+    relay.run(
+        [&] {
+          if (!frame) worker = std::this_thread::get_id();
+          same = worker != caller && worker == std::this_thread::get_id();
+          ready.set_value(frame != 1);
+          if (frame != 1) event.get_future().get();
+        },
+        [&] {
+          on_caller = std::this_thread::get_id() == caller;
+          if (ready.get_future().get()) seen |= 1 << frame;
+          event.set_value();
+        });
+    if (!on_caller || !same) return -1;
+  }
+  return seen;
+}
+
+// The driver can stop after the DSP has sent every output word. Only ending the DSP process releases the call.
+EXPORT int dsp_stalled_return() {
+  DspRelay relay;
+  DspReturn returned;
+  std::promise<void> output, killed;
+  bool cancelled = false;
+  relay.run(
+      [&] {
+        output.set_value();
+        killed.get_future().get();
+        returned.finish();
+      },
+      [&] {
+        output.get_future().get();
+        returned.wait(std::chrono::milliseconds(0), [&] {
+          cancelled = true;
+          killed.set_value();
+        });
+        if (!cancelled) killed.set_value();  // release the stub even on a failed test
+      });
+  returned.wait(std::chrono::milliseconds(0), [&] { cancelled = false; });
+  return cancelled;
 }

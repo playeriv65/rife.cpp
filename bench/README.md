@@ -14,10 +14,12 @@ build/bench model.gguf clip.bin --beside memc                        built with 
 python bench/budget.py log --probe probe.log --cache 6                how busy each kernel keeps memory, cache, matrix units and sampler (6: MB of the last cache)
 ```
 
+Use `--wall` for the same submission-to-completion timing on the GPU alone as with the DSP. `slow` counts frames taking at least 1.8 times the case median.
+
 Playback on an Android phone, GPU alone or with the DSP (build with `-DRIFE_HEXAGON=ON`, docs/hexagon.md):
 
 ```
-./bench model.gguf clip.bin --play 24 --seconds 60            with librife_dsp_v81.so beside it; --gpu-only, --corner <0-6>
+./bench model.gguf clip.bin --play 24 --seconds 60            with librife_dsp_v*.so beside it; --gpu-only, --corner <0-6>
 SCREEN=<package/activity of a black screen> setsid nohup sh ./energy.sh cases.txt 28 > energy.log &         waits until the charger is unplugged, 13 cases of 28 s take 15 minutes
 python bench/energy.py energy.log
 ```
@@ -25,7 +27,7 @@ python bench/energy.py energy.log
 On the phone's screen, with its decoder, nothing installed (docs/android.md):
 
 ```
-bench/screen/build.sh build-phone out && cp build-phone/librife_dsp_v81.so model.gguf film.mp4 out/ && adb push out/. /data/local/tmp/screen/
+bench/screen/build.sh build-phone out && cp build-phone/librife_dsp_v*.so model.gguf film.mp4 out/ && adb push out/. /data/local/tmp/screen/
 adb shell sh /data/local/tmp/screen/show.sh film.mp4 40 24 --model model.gguf --level 720-5 --mhz 700      --again: as many pictures, but no network
 ```
 

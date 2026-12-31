@@ -290,6 +290,10 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
     note.result = kStopped;
     return;
   }
+  const Showing showing(*engine, best);
+#ifdef RIFE_HEXAGON
+  if (engine->with_dsp()) engine->prepare_check(best, Check::kTime);
+#endif
   std::vector<uint8_t> pictures[3] = {Check::frame(0), Check::frame(1)};
   pictures[2].resize(pictures[0].size());
   rife_frame frames[2] = {};
@@ -301,7 +305,6 @@ void compute(const Model& model, const rife_options& given, CheckNote& note) {
     out.plane[p] = &pictures[2][at], out.stride[p] = Check::kWidth / s;
     at += static_cast<size_t>(Check::kWidth / s) * (Check::kHeight / s);
   }
-  const Showing showing(*engine, best);
   engine->interpolate(frames[0], frames[1], Check::kTime, best, 0, out, nullptr);
   note.db = Check::psnr(pictures[2], model.check);
   note.result = note.db < Check::kRight ? kWrong : kRight;

@@ -98,8 +98,8 @@ The same on a Radeon 780M under Windows, beside 15.5 ms with rife.cpp:
 | VapourSynth, 1080p with conversion of colours and transfers, `quality` | Quadro RTX 6000 | 1.8 | 0.2.1 | 2026-12-30 |
 | the same, original weights | Quadro RTX 6000 | 3.0 | 0.2.1 | 2026-12-30 |
 | the same, original weights, TensorRT (vs-mlrt 15.13) | Quadro RTX 6000 | 14.0 | v15.13 | 2026-12-30 |
-| Android, GPU and NPU, 1080p, `quality`, one after the other, `bench --seconds 5` | OnePlus 15 | 4.97 / 5.18 | e25fe57 | 2026-12-30 |
-| the same, the GPU alone | OnePlus 15 | 7.64 / 10.9 | e25fe57 | 2026-12-30 |
+| Android, GPU and NPU, 1080p, `quality`, one after the other, faster of two 15 s runs with the persistent thread | OnePlus 15 | 4.58 / 4.84 | 8804d55-dirty | 2026-12-31 |
+| Android, GPU alone, 1080p, `quality`, one after the other, `bench --seconds 5` | OnePlus 15 | 7.64 / 10.9 | e25fe57 | 2026-12-30 |
 | Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.7 / 15.1 | 0.2.1 | 2026-12-28 |
 | the same | Lenovo Tab P12 | 89.7 / 91.6 | 0.2.1 | 2026-12-29 |
 | Android library on the processor, one new picture between two bitmaps of 1024 x 576, `smooth` (`360/3`) | OnePlus 15 | 22.0 / 23.9 | after 0.2.3 | 2026-12-31 |

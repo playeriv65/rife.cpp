@@ -43,6 +43,9 @@
 #define RIFE_SHARED_FRAMES
 #endif
 #ifdef RIFE_HEXAGON
+#include <future>
+
+#include "hexagon/filters.h"
 #include "hexagon/network.h"
 #endif
 
@@ -97,6 +100,9 @@ class VulkanEngine : public Engine {
   double milliseconds(int level) const override;
   int pick(double most, int best) override;
   bool with_dsp() const override;
+#ifdef RIFE_HEXAGON
+  void prepare_check(int level, float time) override;
+#endif
   bool stop() override;
   void set_gap(float gap) override;
   std::vector<float> stages(int level, uint64_t a) override;
@@ -230,7 +236,7 @@ struct VulkanEngine::State {
     Speed(Sized* s, int b) : sized(s), block(b) {}
   };
   std::deque<Speed> speeds;  // of the levels
-  void make(Speed& speed, bool behind);
+  void make(Speed& speed, bool behind, float check_time = 0);
   bool compiled(const Speed& speed) const;
   using Run = std::tuple<const Sized*, int, uint64_t, uint64_t, float>;  // of a network: its last block, both frames, the time
   Run run;                                                               // whose flow and mask are still there
@@ -303,6 +309,7 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
 #ifdef RIFE_HEXAGON
   if (with_dsp) {
     try {
+      auto filters = std::async(std::launch::async, [&model] { return hexagon_filters(model); });
       dsp = std::make_unique<Hexagon>();
       size_t bytes = 0;
       for (const int l : levels.automatic) {  // it has not much memory
@@ -311,7 +318,7 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
           on_dsp.push_back(size), bytes += HexagonNetwork::memory(model, size);
       }
       if (bytes)
-        dsp->allocate(bytes), vk.share(dsp->dma_buf, dsp->size);
+        HexagonNetwork::share(vk, *dsp, bytes, filters.get());
       else
         dsp.reset();
     } catch (const std::exception& e) {
@@ -354,7 +361,7 @@ VulkanEngine::State::~State() {
 }
 
 // The launches of a level, and with them the order to compile its kernels. With `order`
-void VulkanEngine::State::make(Speed& speed, bool behind) {
+void VulkanEngine::State::make(Speed& speed, bool behind, [[maybe_unused]] float check_time) {
   struct Behind {
     Vulkan& vk;
     ~Behind() { vk.behind = false; }
@@ -371,7 +378,17 @@ void VulkanEngine::State::make(Speed& speed, bool behind) {
   if (frames.samples) add(frames.unpack(0, frames.host_bytes, frames.packed)), add(frames.pack(frames.host_bytes, frames.packed_output));
   if (frames.scaled()) add(frames.scale(0, 0));
   if (realtime) add(frames.shrink(0, 0));
-  add(speed.sized->network->every_kernel(speed.block));
+#ifdef RIFE_HEXAGON
+  if (check_time > 0) {
+    // Queue just the checked output variant. Avoid signaling a DSP job before the real submission.
+    Network& n = *speed.sized->network;
+    const float at = off & RIFE_SHARED_RUN ? check_time : Network::kMiddle;
+    add(n.Network::encode(0, false, 0));
+    add(n.Network::flow_at(0, 1, at, speed.block));
+    add(n.output(0, 1, check_time, at, speed.block, 0));
+  } else
+#endif
+    add(speed.sized->network->every_kernel(speed.block));
   std::set<const Pipe*> kernels;
   for (const Launch& l : all)
     if (l.pipe) kernels.insert(l.pipe);
@@ -446,6 +463,10 @@ std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& opt
                                      const Cuts& cuts) {
   return std::make_unique<VulkanEngine>(model, options, video, kernels, dsp, cuts);
 }
+
+#ifdef RIFE_HEXAGON
+void VulkanEngine::prepare_check(int level, float time) { state_->make(state_->speeds[level], false, time); }
+#endif
 
 bool VulkanEngine::with_dsp() const {
 #ifdef RIFE_HEXAGON
@@ -1199,9 +1220,12 @@ std::vector<Engine::Gpu> Engine::gpus() {
   std::vector<Gpu> all = Vulkan::gpus();
 #ifdef RIFE_HEXAGON
   const Hexagon::Unit unit = Hexagon::unit();
-  const std::string generation = "v" + std::to_string(unit.generation), program = Hexagon::usable() ? Hexagon::program_id() : "";
+  const std::string generation = "v" + std::to_string(unit.generation), program = unit.program_id();
   std::string what = unit.generation ? generation + ", " + std::to_string(unit.on_chip >> 20) + " MB" : "";
-  if (Hexagon::usable() && program.empty()) what += ", without " + Hexagon::program();
+  if (unit.generation && !unit.open)
+    what += ", unsigned programs not allowed";
+  else if (unit.generation && program.empty())
+    what += ", without " + unit.program();
   for (Gpu& g : all) {
     if (!program.empty()) g.dsp = "Hexagon " + generation + " " + program;
     g.features.push_back({"dsp", "NPU", "Hexagon", what, unit.generation > 0, program.empty() ? RIFE_NOT_USED : RIFE_USED});

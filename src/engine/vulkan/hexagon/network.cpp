@@ -8,10 +8,8 @@
 #include <chrono>
 #include <cstring>
 #include <exception>
-#include <thread>
 
 #include "../../../core/failure.h"
-#include "filters.h"
 
 extern "C" {
 #include "dsp/net.h"
@@ -22,10 +20,15 @@ namespace {
 constexpr int kWordSeen = WORD_FEATURES + SLOTS * WORD_STEP;  // from the GPU to the host: it is behind its last wait
 
 // WFE must also wake if the DSP stops without writing the word. Only use it with the kernel's periodic event stream.
+bool use_wfe() {
+  static const bool enabled = getauxval(AT_HWCAP) & HWCAP_EVTSTRM;
+  return enabled;
+}
+
 void wait_for(const uint32_t* word, uint32_t value, const std::atomic<bool>& over) {
   constexpr auto kLimit = std::chrono::seconds(1);  // the work of a frame is over in 0.05
   const auto start = std::chrono::steady_clock::now();
-  static const bool events = getauxval(AT_HWCAP) & HWCAP_EVTSTRM;
+  const bool events = use_wfe();
   for (;;) {
     uint32_t now = 0;  // NOLINT(misc-const-correctness): the instructions below write it
     if (events)
@@ -93,9 +96,18 @@ struct HexagonNetwork::Events {
   VkEvent features[SLOTS] = {}, blocks[MAX_BLOCKS] = {};
 };
 
+void HexagonNetwork::share(Vulkan& vk, Hexagon& dsp, size_t bytes, const std::vector<uint16_t>& filters) {
+  const size_t length = filters.size() * sizeof(uint16_t);
+  dsp.allocate(bytes + length);
+  vk.share(dsp.dma_buf, dsp.size);
+  const Buf to = vk.shared_buffer(length);
+  std::memcpy(dsp.memory + to.at, filters.data(), length);
+  dsp.weights = static_cast<uint32_t>(to.at), dsp.weight_bytes = static_cast<uint32_t>(length);
+}
+
 size_t HexagonNetwork::memory(const Model& model, Size picture) {
   const size_t pixels = static_cast<size_t>(picture.h) * picture.w;
-  size_t bytes = pixels * 2 * SLOTS + pixels / 4 * 8 * SLOTS + hexagon_filters(model).size() * 2;
+  size_t bytes = pixels * 2 * SLOTS + pixels / 4 * 8 * SLOTS;
   for (const Block& b : model.blocks) {
     const size_t grid = pixels / b.scale / b.scale;
     bytes += b.scale == 1 ? pixels / 16 * (8 + 2) + pixels / 4 * 32 : grid * (3 * 8 + 2 + 64);
@@ -105,7 +117,10 @@ size_t HexagonNetwork::memory(const Model& model, Size picture) {
 }
 
 HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, const Frames& f, Size picture, int off)
-    : Network(vulkan, w, f, picture, off), dsp(unit), events(new Events(vulkan)) {
+    : Network(vulkan, w, f, picture, off), dsp(unit), index(dsp.load(description(picture))), events(new Events(vulkan)) {}
+HexagonNetwork::~HexagonNetwork() = default;
+
+size_t HexagonNetwork::description(Size picture) {
   static_assert(SLOTS == Frames::kSlots && MAX_BLOCKS == kMaxBlocks, "dsp/net.h does not fit the engine");
   static_assert(sizeof(NetDesc) <= WORDS && kWordSeen + 4 <= SHARED_START, "the description runs into the words");
   if (!vk.d.constant_registers) vk.refuse("the DSP works beside the kernels for pixels only");
@@ -133,13 +148,9 @@ HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, 
     m.buf = vk.shared_buffer(static_cast<size_t>(4) * m.plane * 64);
     d->cat[k] = {static_cast<uint32_t>(m.buf.at), static_cast<uint32_t>(m.w * 64)}, d->cat_plane[k] = static_cast<uint32_t>(m.plane * 64);
   }
-  const std::vector<uint16_t> filters = hexagon_filters(model);
-  const Buf to = vk.shared_buffer(filters.size() * 2);
-  std::memcpy(dsp.memory + to.at, filters.data(), filters.size() * 2);
-  d->weights = static_cast<uint32_t>(to.at), d->weight_bytes = static_cast<uint32_t>(filters.size() * 2);
-  index = dsp.load(page.at);
+  d->weights = dsp.weights, d->weight_bytes = dsp.weight_bytes;
+  return page.at;
 }
-HexagonNetwork::~HexagonNetwork() = default;
 
 uint32_t* HexagonNetwork::word(int at) const { return reinterpret_cast<uint32_t*>(reinterpret_cast<char*>(d) + at); }
 
@@ -196,27 +207,33 @@ void HexagonNetwork::meanwhile() {
   if (slots_now.empty() && last < 0) return;
   std::string failed, stuck;
   std::atomic<bool> over{false};
-  std::thread work([&] {
+  DspReturn returned;
+  const auto call = [&] {
     try {
-      for (size_t i = 0; i < slots_now.size(); ++i) {
-        const bool all = i + 1 == slots_now.size();
-        dsp.run(index, 0, all ? last + 1 : 0, slots_now[i]);
-      }
+      for (size_t i = 0; i < slots_now.size(); ++i) dsp.run(index, 0, i + 1 == slots_now.size() ? last + 1 : 0, slots_now[i]);
       if (slots_now.empty() && last >= 0) dsp.run(index, 1, last + 1, 0);
     } catch (const std::exception& e) {
       failed = e.what(), over = true;
     }
-  });
-  try {
-    for (const int slot : slots_now) wait_for(word(WORD_FEATURES + slot * WORD_STEP), 1, over), events->set(vk.dev, events->features[slot]);
-    for (int k = 0; k <= last; ++k) wait_for(word(WORD_OUTPUT), k + 1, over), events->set(vk.dev, events->blocks[k]);
-    if (last >= 0) wait_for(word(kWordSeen), 1, over);
-  } catch (const std::exception& e) {
-    stuck = e.what();
-    events->each([&](VkEvent& event) { events->set(vk.dev, event); });  // so that the GPU comes to an end
-    if (!over) dsp.lose(stuck);
-  }
-  work.join();
+    returned.finish();
+  };
+  const auto signal = [&] {
+    try {
+      const auto await = [&](int at, uint32_t value, VkEvent event) {
+        wait_for(word(at), value, over);
+        if (event) events->set(vk.dev, event);
+      };
+      for (const int slot : slots_now) await(WORD_FEATURES + slot * WORD_STEP, 1, events->features[slot]);
+      for (int k = 0; k <= last; ++k) await(WORD_OUTPUT, k + 1, events->blocks[k]);
+      if (last >= 0) await(kWordSeen, 1, VK_NULL_HANDLE);
+      returned.wait(std::chrono::seconds(1), [&] { dsp.lose("the DSP call did not return after the last output"); });
+    } catch (const std::exception& e) {
+      stuck = e.what();
+      events->each([&](VkEvent& event) { events->set(vk.dev, event); });  // so that the GPU comes to an end
+      if (!over) dsp.lose(stuck);
+    }
+  };
+  relay.run(call, signal);
   if (!failed.empty() || !stuck.empty()) dsp.lose(failed.empty() ? stuck : failed);
   dsp.require();
 }
