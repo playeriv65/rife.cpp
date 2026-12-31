@@ -89,19 +89,12 @@ class Timed {
   Stamped all_;
 };
 
-// The clock of the cores. Two ways. A wave on a queue of its own runs beside the work, counts cycles and notes the timer of the timestamps (clock.slang):
-// the clock at every moment. The driver of the phone has no cycle counter; there a kernel that runs near the peak rate is launched between the frames:
-// 7.07 TFLOPS at 1200 MHz (which the kernel driver's own counter showed on 2026-11-28 for an OpenCL program with the same rate then and on 2026-12-22)
+// A wave on a queue of its own counts cycles and notes the timer of the timestamps (clock.slang).
 class Clock {
  public:
   explicit Clock(Vulkan& vulkan) : vk(vulkan) {
     vk.add(measuring_kernels());
-    if (!follows()) {
-      a_ = vk.buffer(1 << 16), k_ = vk.buffer(512);
-      const std::vector<float> half(128, 0.5f);
-      vk.upload(k_, half.data(), 512);
-      return;
-    }
+    if (!follows()) return;
     notes_ = vk.buffer(kMarks * 8, true), done_ = vk.fence();
     const VkCommandPoolCreateInfo ci = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, 0, vk.instruments.family};
     Vulkan::check(vk.CreateCommandPool(vk.dev, &ci, nullptr, &pool_), "command pool");
@@ -113,7 +106,6 @@ class Clock {
   Clock& operator=(const Clock&) = delete;
 
   bool follows() const { return vk.instruments.cycles && vk.instruments.queue && !vk.d.chip_memory; }  // on the phone this way read 0 MHz
-  bool launched() const { return !follows() && vk.d.chip_memory && vk.d.fp16; }
 
   void start(double ms) {                                                // follows the work for at least `ms`, unless that takes more than kMarks marks
     const int marks = std::min(kMarks, 64 + static_cast<int>(ms * 40));  // 25 us each at the highest clock and alone on its unit; less often under load
@@ -138,7 +130,8 @@ class Clock {
     trace_.clear();
     for (int m = 1; m < kMarks && o[2 * m]; ++m) {
       const uint32_t cycles = (o[2 * m + 1] - o[2 * m - 1]) & 0xfffff;  // the counter has 20 bits on AMD
-      trace_.emplace_back(o[2 * m], cycles / ((o[2 * m] - o[2 * m - 2]) * vk.d.tick_ns) * 1e3);
+      const uint32_t ticks = o[2 * m] - o[2 * m - 2];
+      if (ticks) trace_.emplace_back(o[2 * m], cycles / (ticks * vk.d.tick_ns) * 1e3);
     }
   }
   double mhz(uint64_t from, uint64_t to) const {  // mean between two timestamps; 0 when the trace does not cover them
@@ -154,20 +147,11 @@ class Clock {
     return n && before(static_cast<uint32_t>(to), trace_.back().first) ? sum / n : 0;
   }
 
-  Launch rate() {
-    struct {
-      int n, m, w, h;
-      float dx, dy;
-    } const args = {64, 0, 0, 0, 0, 0};
-    return vk.launch("probe_mad16_256", "clock", {a_, a_, Bind::uniform(k_)}, args, kGroups);
-  }
-  static double mhz_of_rate(double ms) { return kGroups * 256.0 * 64 * 128 * 2 / ms / 1e9 * 1200 / 7.07; }
-
   Vulkan& vk;
 
  private:
-  static constexpr int kMarks = 1 << 14, kGroups = 384 * 4;
-  Buf notes_, a_, k_;
+  static constexpr int kMarks = 1 << 14;
+  Buf notes_;
   VkCommandPool pool_ = VK_NULL_HANDLE;
   VkFence done_ = VK_NULL_HANDLE;
   std::map<int, VkCommandBuffer> traces_;
@@ -188,19 +172,15 @@ class Sampled {
     const std::vector<double> d = all_.run();
     if (clock_.follows()) clock_.stop();
     last_ = static_cast<double>(all_.ticks.back() - all_.ticks.front()) * clock_.vk.d.tick_ns / 1e6;
-    const bool rate = clock_.launched();
-    const size_t step = launches_ + rate;
     const auto stamp = [&](size_t l) { return all_.ticks[all_.query[l]]; };
     std::vector<Sample> samples;
     launch.assign(launches_, {0, 0});
     for (int i = 0; i < times_; ++i) {
-      const size_t first = i * step + rate;
+      const size_t first = i * launches_;
       double sum = 0;
       for (size_t l = 0; l < launches_; ++l) sum += d[first + l];
       const uint64_t from = first ? stamp(first - 1) : all_.ticks[0];
-      const double mhz = rate               ? (Clock::mhz_of_rate(d[first - 1]) + Clock::mhz_of_rate(d[first + launches_])) / 2
-                         : clock_.follows() ? clock_.mhz(from, stamp(first + launches_ - 1))
-                                            : 0;
+      const double mhz = clock_.follows() ? clock_.mhz(from, stamp(first + launches_ - 1)) : 0;
       samples.push_back({sum, mhz});
       uint64_t before = from;
       for (size_t l = 0; l < launches_; ++l) {
@@ -215,9 +195,8 @@ class Sampled {
  private:
   Program with_clock(const Program& p) {
     Program all;
-    for (int i = 0; i <= times_; ++i) {
-      if (clock_.launched()) all.push_back(clock_.rate()), mark_.push_back(1);
-      for (size_t l = 0; i < times_ && l < p.size(); ++l) all.push_back(p[l]), mark_.push_back(l + 1 == p.size() || (each_ && !p[l].parallel));
+    for (int i = 0; i < times_; ++i) {
+      for (size_t l = 0; l < p.size(); ++l) all.push_back(p[l]), mark_.push_back(l + 1 == p.size() || (each_ && !p[l].parallel));
     }
     return all;
   }

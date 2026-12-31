@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "../../core/failure.h"
+
 namespace {
 
 std::vector<uint16_t> noise(size_t n) {
@@ -36,6 +38,7 @@ Rates::Rate Rates::best(const Program& p, int reps) {
   double total = 0;
   for (int i = 0; i < 2 || (i < 6 && total < 400) || total < least_ms; ++i) {
     const Sampled::Sample v = t.run()[0];
+    if (v.ms <= 0) throw Failure(RIFE_FAILED, "the GPU timestamp did not advance during the measurement");
     if (i && v.ms < r.value) r = {v.ms, v.mhz > 0 ? v.mhz : r.mhz};  // a short run can lie between two marks of the clock
     total += v.ms;
   }
@@ -45,7 +48,7 @@ Rates::Rate Rates::best(const Program& p, int reps) {
 
 Rates::Rate Rates::fast(const Launch& l, int reps) {
   const double ms = Timed(vk, {l}, 1).ms();
-  return best({l}, std::clamp(static_cast<int>(10 / ms), 1, reps));
+  return best({l}, ms > 0 ? static_cast<int>(std::clamp(10 / ms, 1., static_cast<double>(reps))) : reps);
 }
 
 template <class F>
