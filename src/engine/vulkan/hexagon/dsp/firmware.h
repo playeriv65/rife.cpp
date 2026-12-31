@@ -28,7 +28,10 @@ int qurt_futex_wake(void* word, int threads);
 #define QURT_HVX_MODE_128B 1
 int qurt_hvx_lock(int mode);
 int qurt_hvx_unlock(void);
-int qurt_hvx_get_units(void);  // bits 8 to 15: units of 128 bytes
+int qurt_sysenv_get_max_hw_threads(unsigned* threads) __attribute__((weak));
+uint64_t HAP_perf_qtimer_count_to_us(uint64_t ticks) __attribute__((weak));
+void qurt_sleep(uint64_t us);
+int qurt_hvx_get_units(void) __attribute__((weak));  // bits 8 to 15: units of 128 bytes
 
 // ------------------------------------------------------------------------------------------------------------------ on-chip memory and the matrix unit
 // lightforge-hvx, dsp/lfhvx_skel.c (MIT); the matrix unit: freesched, src/freehexagon_v81_hmx_skel.c (Apache-2.0)
@@ -77,5 +80,5 @@ void sysmon_set_dcvs_v3_protected_bus_corners(PowerRequest* request, int yes) __
 enum { HAP_PROT_READ = 1, HAP_PROT_WRITE = 2 };
 void* HAP_mmap(void* addr, int size, int prot, int flags, int fd, long offset);
 int HAP_munmap(void* addr, int size);
-void* HAP_mmap2(void* addr, size_t size, int prot, int flags, int fd, long offset);
-int HAP_munmap2(void* addr, size_t size);
+void* HAP_mmap2(void* addr, size_t size, int prot, int flags, int fd, long offset) __attribute__((weak));
+int HAP_munmap2(void* addr, size_t size) __attribute__((weak));

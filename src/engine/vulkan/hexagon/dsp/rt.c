@@ -1,5 +1,7 @@
 #include "rt.h"
 
+#include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "firmware.h"
@@ -12,6 +14,7 @@ static struct {
   void* arg;
   int n;
   atomic_uint seq, left;
+  int created;
   bool stop;
   qurt_thread_t thread[THREADS];
   uint8_t stack[THREADS][128 << 10] ALIGNED(128);
@@ -20,12 +23,15 @@ static struct {
 static void worker(void* p) {
   const int me = (int)p;
   unsigned seen = 0;
-  if (me < rt.threads) qurt_hvx_lock(QURT_HVX_MODE_128B);
+  if (me < rt.threads && qurt_hvx_lock(QURT_HVX_MODE_128B)) {
+    FARF(ERROR, "worker %d could not lock HVX", me);
+    abort();
+  }
   uint64_t last = ticks();
   for (;;) {
     const unsigned s = atomic_load_explicit(&pool.seq, memory_order_acquire);
     if (s == seen) {
-      if (ticks() - last > 1920)
+      if (ticks() - last > rt.ticks_ms / 10)
         qurt_futex_wait(&pool.seq, seen);
       else
         relax();
@@ -46,8 +52,22 @@ void rt_start_job(Job job, void* arg, int n) {
   atomic_fetch_add_explicit(&pool.seq, 1, memory_order_release);
   qurt_futex_wake(&pool.seq, THREADS);
 }
+// A pause keeps the hardware thread. After a millisecond let even a lower priority producer run.
+bool waiting(uint64_t since) {
+  const uint64_t elapsed = ticks() - since;
+  if (elapsed < rt.ticks_ms)
+    relax();
+  else
+    qurt_sleep(1);
+  return elapsed < 3000ull * rt.ticks_ms;
+}
 void rt_wait(void) {
-  while (atomic_load_explicit(&pool.left, memory_order_acquire)) relax();
+  const uint64_t start = ticks();
+  while (atomic_load_explicit(&pool.left, memory_order_acquire))
+    if (!waiting(start)) {
+      FARF(ERROR, "DSP workers did not finish the job");
+      abort();
+    }
 }
 
 // Clocks and power of the units. corner: voltage level of the bus; the core is two levels above it, because the matrix unit follows the core (Qualcomm's
@@ -59,9 +79,7 @@ static int power(int corner) {
   PowerRequest client = {.type = POWER_APPTYPE, .client = POWER_COMPUTE_CLIENT}, hvx = {.type = POWER_HVX, .power_up = 1},
                hmx = {.type = POWER_HMX, .power_up = 1};
   PowerRequest clocks = {.type = POWER_DCVS_V3, .set_dcvs = 1, .dcvs = 0, .core = core, .bus = bus, .set_sleep_disable = 1, .sleep_disable = 1};
-#if __HVX_ARCH__ >= 79
   if (sysmon_set_dcvs_v3_protected_bus_corners) sysmon_set_dcvs_v3_protected_bus_corners(&clocks, 1);
-#endif
   const int err = HAP_power_set(&rt, &client) | HAP_power_set(&rt, &clocks) | HAP_power_set(&rt, &hvx);
   return err | HAP_power_set(&rt, &hmx);
 }
@@ -72,9 +90,25 @@ int rt_start(int corner, unsigned most) {
     FARF(ERROR, "power votes: %x", err);
     return AEE_EFAILED;
   }
-  const int units = (qurt_hvx_get_units() >> 8) & 255;
-  unsigned size = 8 << 20;
-  compute_resource_query_VTCM(0, &size, 0, 0, 0);
+  unsigned hw = 0, size = 0;
+  const int raw = qurt_hvx_get_units ? qurt_hvx_get_units() : 0;
+  const int units = (raw >> 8) & 255;
+  if (!qurt_sysenv_get_max_hw_threads || qurt_sysenv_get_max_hw_threads(&hw) || !hw || raw <= 0 || !units) {
+    FARF(ERROR, "cannot query hardware threads or HVX units (%u, %x)", hw, raw);
+    return AEE_EUNSUPPORTED;
+  }
+  if (hw < HELPERS + 2) {
+    FARF(ERROR, "%u hardware threads, need at least %d", hw, HELPERS + 2);
+    return AEE_EBADITEM;
+  }
+  const unsigned available = hw - HELPERS - 1;  // DMA helpers and the HMX caller
+  const unsigned workers = units < MAX_HVX ? units : MAX_HVX;
+  rt.threads = workers < available ? workers : available;
+  FARF(ALWAYS, "%u hardware threads, %d HVX units, %d HVX workers", hw, units, rt.threads);
+  const uint64_t us = HAP_perf_qtimer_count_to_us ? HAP_perf_qtimer_count_to_us(100000000) : 0;
+  if (!us || us > 100000000) return AEE_EBADMETRIC;
+  rt.ticks_ms = (100000000000ull + us / 2) / us;
+  if (compute_resource_query_VTCM(0, &size, 0, 0, 0) || !size) return AEE_ENOMEMORY;
   if (most && size > most) size = most;
   compute_res_attr_t a;
   compute_resource_attr_init(&a);
@@ -84,26 +118,29 @@ int rt_start(int corner, unsigned most) {
   rt.ctx = compute_resource_acquire(&a, 1000000);
   if (!rt.ctx) return AEE_ENOMEMORY;
   void* p;
-  if (compute_resource_attr_get_vtcm_ptr_v2(&a, &p, &size)) return AEE_ENOMEMORY;
+  if (compute_resource_attr_get_vtcm_ptr_v2(&a, &p, &size) || !p || size < 4 * TILE) return AEE_ENOMEMORY;
   rt.vtcm = p, rt.vtcm_size = size;
-  rt.threads = units > MAX_HVX ? MAX_HVX : units;
   pool.stop = false;
   atomic_store(&pool.seq, 0);
   const int prio = qurt_thread_get_priority(qurt_thread_get_id()) - 10;
   for (int i = 0; i < rt.threads + HELPERS; ++i) {
     qurt_thread_attr_t t = {QURT_THREAD_ATTR_DEFAULTS, .priority = prio < 1 ? 1 : prio, .stack_size = sizeof(pool.stack[i]), .stack_addr = pool.stack[i]};
     if (qurt_thread_create(&pool.thread[i], &t, worker, (void*)i)) return AEE_EFAILED;
+    ++pool.created;
   }
   return 0;
 }
 // ------------------------------------------------------------------------------------------------------------------------ shared buffers
-#if __HVX_ARCH__ >= 75
-static void* map(int fd, uint32_t size) { return HAP_mmap2(0, size, HAP_PROT_READ | HAP_PROT_WRITE, 0, fd, 0); }
-static void unmap(void* p, uint32_t size) { HAP_munmap2(p, size); }
-#else
-static void* map(int fd, uint32_t size) { return HAP_mmap(0, (int)size, HAP_PROT_READ | HAP_PROT_WRITE, 0, fd, 0); }
-static void unmap(void* p, uint32_t size) { HAP_munmap(p, (int)size); }
-#endif
+static void* map(int fd, uint32_t size) {
+  if (HAP_mmap2 && HAP_munmap2) return HAP_mmap2(0, size, HAP_PROT_READ | HAP_PROT_WRITE, 0, fd, 0);
+  return size <= INT_MAX ? HAP_mmap(0, (int)size, HAP_PROT_READ | HAP_PROT_WRITE, 0, fd, 0) : NULL;
+}
+static void unmap(void* p, uint32_t size) {
+  if (HAP_mmap2 && HAP_munmap2)
+    HAP_munmap2(p, size);
+  else
+    HAP_munmap(p, (int)size);
+}
 #define MAPS 64
 static struct Map {
   int fd;
@@ -143,7 +180,8 @@ void rt_stop(void) {
   atomic_fetch_add_explicit(&pool.seq, 1, memory_order_release);
   qurt_futex_wake(&pool.seq, THREADS);
   int s;
-  for (int i = 0; i < rt.threads + HELPERS; ++i) qurt_thread_join(pool.thread[i], &s);
+  for (int i = 0; i < pool.created; ++i) qurt_thread_join(pool.thread[i], &s);
+  pool.created = 0;
   compute_resource_release(rt.ctx);
   rt.ctx = 0;
 }
