@@ -1,6 +1,8 @@
 #include "processor.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <set>
@@ -81,6 +83,21 @@ std::string brand() {
 }
 #endif
 
+uint64_t memory() {
+#ifdef _WIN32
+  MEMORYSTATUSEX s = {};
+  s.dwLength = sizeof(s);
+  return GlobalMemoryStatusEx(&s) ? s.ullTotalPhys : 0;
+#elif defined(__linux__)
+  const long pages = sysconf(_SC_PHYS_PAGES), bytes = sysconf(_SC_PAGE_SIZE);
+  return pages > 0 && bytes > 0 ? static_cast<uint64_t>(pages) * static_cast<uint64_t>(bytes) : 0;
+#else
+  return 0;
+#endif
+}
+
+}  // namespace
+
 int cores() {
 #ifdef _WIN32
   DWORD_PTR mine = 0, all = 0;
@@ -92,34 +109,25 @@ int cores() {
     if (n) return static_cast<int>(n);
   }
 #elif defined(__linux__)
-  cpu_set_t mine;
-  if (!sched_getaffinity(0, sizeof(mine), &mine)) {
+  // The mask spans the kernel's possible CPUs, including offline ones.
+  std::vector<cpu_set_t> mine(1);
+  for (; mine.size() <= static_cast<size_t>(INT32_MAX / CPU_SETSIZE); mine.resize(2 * mine.size())) {
+    if (sched_getaffinity(0, mine.size() * sizeof(cpu_set_t), mine.data())) {
+      if (errno == EINVAL) continue;
+      break;
+    }
     std::set<std::string> found;
-    for (int i = 0; i < CPU_SETSIZE; ++i) {
-      if (!CPU_ISSET(i, &mine)) continue;
+    for (int i = 0; i < static_cast<int>(mine.size()) * CPU_SETSIZE; ++i) {
+      if (!CPU_ISSET(i % CPU_SETSIZE, &mine[i / CPU_SETSIZE])) continue;
       std::string threads;
       std::ifstream("/sys/devices/system/cpu/cpu" + std::to_string(i) + "/topology/thread_siblings_list") >> threads;
       found.insert(threads.empty() ? std::to_string(i) : threads);
     }
-    if (!found.empty()) return static_cast<int>(found.size());
+    return std::max(1, static_cast<int>(found.size()));
   }
 #endif
   return static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
 }
-
-uint64_t memory() {
-#ifdef _WIN32
-  MEMORYSTATUSEX s = {};
-  s.dwLength = sizeof(s);
-  return GlobalMemoryStatusEx(&s) ? s.ullTotalPhys : 0;
-#elif defined(__linux__)
-  return static_cast<uint64_t>(sysconf(_SC_PHYS_PAGES)) * static_cast<uint64_t>(sysconf(_SC_PAGE_SIZE));
-#else
-  return 0;
-#endif
-}
-
-}  // namespace
 
 const Processor& processor() {
   static const Processor one = [] {
@@ -136,7 +144,7 @@ const Processor& processor() {
 #endif
 #endif
     if (p.name.empty()) p.name = "Processor";
-    p.cores = cores(), p.memory = memory();
+    p.memory = memory();
     return p;
   }();
   return one;
@@ -180,6 +188,14 @@ void Pool::pause() { std::this_thread::yield(); }
 NoTiny::NoTiny() : before_(0) {}
 NoTiny::~NoTiny() = default;
 #endif
+
+// Yield for short delays. Sleep for longer ones so a lower-priority worker can finish too.
+void Pool::wait_for_rows() {
+  const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
+  while (inside_ && std::chrono::steady_clock::now() < until) std::this_thread::yield();
+  // Each worker finishes a finite range and still holds pointers to the caller's stack.
+  while (inside_) std::this_thread::sleep_for(std::chrono::microseconds(1));
+}
 
 void Pool::live() {
   const NoTiny none;

@@ -127,10 +127,10 @@ def test_one_core_is_left_to_others(small_model):
     code = f"""
 import os, sys
 sys.path.insert(0, {str(ROOT / 'python')!r})
-os.sched_setaffinity(0, map(int, sys.argv[1:]))
 from rife.library import Library, Video
 library = Library({str(built('rife'))!r})
-library.gpu_count()
+library.describe_gpu(-1)  # the caller can change affinity after listing devices
+os.sched_setaffinity(0, map(int, sys.argv[1:]))
 before = len(os.listdir('/proc/self/task'))
 network = library.open({str(small_model)!r}, Video(64, 64, 8, 1, 1, 0), gpu=-1)
 print(len(os.listdir('/proc/self/task')) - before)

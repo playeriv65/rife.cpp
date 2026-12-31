@@ -13,7 +13,7 @@ namespace cpu {
 
 class Pool {
  public:
-  explicit Pool(int threads) {
+  explicit Pool(int threads) : Pool() {  // run ~Pool on partial failure to start the threads
     for (int i = 1; i < threads; ++i) others_.emplace_back([this] { live(); });
   }
   ~Pool() {
@@ -46,11 +46,8 @@ class Pool {
     work();
     open_ = false;
     // Those that came are waited for, not those that the system has not let run yet
-    for (int i = 0; inside_; ++i)
-      if (i < kLooks)
-        pause();
-      else
-        std::this_thread::yield();
+    for (int i = 0; i < kLooks && inside_; ++i) pause();
+    if (inside_) wait_for_rows();
   }
   // The same for ranges of up to `step`: f(first, last)
   template <class F>
@@ -59,12 +56,14 @@ class Pool {
   }
 
  private:
+  Pool() = default;
   static constexpr int kLooks = 4000;
   static void pause();
   void work() {
     for (int i = next_++; i < count_; i = next_++) call_(what_, i);
   }
   void live();
+  void wait_for_rows();
 
   std::vector<std::thread> others_;
   std::mutex mutex_;
