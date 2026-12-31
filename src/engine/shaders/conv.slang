@@ -200,7 +200,11 @@ void main(uint3 group : SV_GroupID) {
 #define FILTER_HERE(t) WITH_REST(nt * TILE_VALUES + t * PARTS * N * K, (nt * a.taps + t) * PARTS * N * K)
 #define FILTER_THERE(j, s) WITH_REST((j) * TILE_VALUES + (s) * N * K, (j * a.taps * PARTS + s) * N * K)
 #define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * INPUT_CS)
+#ifdef ROWS
+  static const int steps = (MODE == RES || MODE == LRELU || MODE == CELL ? 9 : 4) * PARTS;
+#else
   const int steps = a.taps * PARTS;
+#endif
 #ifdef EMULATE
   [loop] for (int s = part; s < steps; s += SPLIT)
     [loop] for (int j = 0; j < NT; ++j) {
@@ -244,7 +248,13 @@ void main(uint3 group : SV_GroupID) {
 #endif
     }
   } else {
+#ifdef ROWS
+    // A trip count independent of the wave lets the driver issue loads across iterations. The last pair is clamped below.
+    UNROLL for (int offset = 0; offset < steps; offset += SPLIT * 2) {
+      const int s = part + offset;
+#else
     [loop] for (int s = part; s < steps; s += SPLIT * 2) {
+#endif
       FactorA A[2];
       FactorB B[2 * TILES];
       UNROLL for (int b = 0; b < 2; ++b) {
