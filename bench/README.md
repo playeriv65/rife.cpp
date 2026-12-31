@@ -66,7 +66,7 @@ again tells how much slower the GPU has become by its heat, and the search waits
 measurement, and `f.jsonl` all that was tried: started again, a search that the driver ended goes on behind the way at which it did. The search ends itself (status 3) when a driver takes more than 30 s for one way, and leaves that way out when it is started again. `in_images` is what a layer would take with its maps in images, which the engine has for the full-resolution block only.
 
 ```
-cmake -S . -B build-phone ... -DRIFE_BENCH=ON -DRIFE_CLI=ON -DANDROID_PLATFORM=android-29      as above, for Android 10 and later
+cmake -S . -B build-phone ... -DRIFE_BENCH=ON -DRIFE_CLI=ON -DANDROID_PLATFORM=android-28      as above, for Android 9 and later
 python bench/lab/scene.py scene                                                                   two made-up frames
 python bench/clip.py model.gguf 'scene/%d.ppm' --lines 720 --out data/hd720.bin                   hd360: --lines 360 --blocks 4; hd720_off, hd360_off: also --off 4
 bench/lab/build.sh build-phone data lab.apk                                                       data: these four and model.gguf

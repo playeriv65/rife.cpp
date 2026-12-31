@@ -415,7 +415,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
     if (h.flags & VK_MEMORY_HEAP_TILE_MEMORY_BIT_QCOM) {
       d.chip_memory = has("VK_QCOM_tile_memory_heap") ? static_cast<size_t>(h.size) : 0;
     } else if (h.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
-      d.memory = std::max(d.memory, static_cast<size_t>(h.size));
+      d.memory = std::max<uint64_t>(d.memory, h.size);
     }
   }
   d.steps = std::move(steps), d.least_lanes = least, d.most_lanes = most;

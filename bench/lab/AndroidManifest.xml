@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="rifecpp.lab" android:versionCode="1" android:versionName="1">
-  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <!-- The programs are files of their own, so they must be unpacked -->
   <application android:label="rife lab" android:debuggable="true" android:extractNativeLibs="true" android:hasCode="true">

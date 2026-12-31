@@ -21,7 +21,7 @@ import kotlin.math.roundToLong
  * Gives a film [fps] frames per second, with new frames by [rife] in between: one more effect in the list for Media3's Transformer. It goes by the times
  * that it gets, so where a clip is slowed down the slow parts get new frames too. A cut stays a cut.
  *
- * @param rife stays open as long as the effect is in use, and is closed by whoever has opened it
+ * @param rife stays open as long as the effect is in use, and is closed by whoever has opened it; a GPU computes it ([Rife.device])
  * @param hdrTransfer the curve in which the network sees an HDR film: that of the film, `C.COLOR_TRANSFER_ST2084` or `C.COLOR_TRANSFER_HLG`
  */
 @UnstableApi
@@ -31,6 +31,7 @@ public class RifeEffect @JvmOverloads constructor(
 ) : GlEffect {
     init {
         require(fps > 0) { "$fps frames per second" }
+        require(rife.device == Rife.Device.GPU) { "frames of a film need a GPU" }
     }
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =

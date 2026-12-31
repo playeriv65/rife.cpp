@@ -16,14 +16,16 @@ android {
     compileSdk = 36
     ndkVersion = "29.0.14206865"
     defaultConfig {
-        minSdk = 24 // for apps that go back so far; the engine itself runs from Android 12 on, see Native
+        minSdk = 24 // Android 7, on the processor; the GPU from Android 12 on, see Native
         aarMetadata { minCompileSdk = 26 } // the public functions name HardwareBuffer; else AGP asks apps for our compileSdk
         consumerProguardFiles("consumer-rules.pro")
         buildConfigField("String", "VERSION", "\"$version\"")
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DRIFE_ANDROID=ON", "-DRIFE_CLI=OFF", "-DANDROID_PLATFORM=android-31")
+                // Release also for the debug build, which the test on a device runs: it tests what is shipped, and the processor engine takes 100 times longer unoptimised
+                arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DRIFE_ANDROID=ON", "-DRIFE_CLI=OFF", "-DANDROID_PLATFORM=android-24", "-DANDROID_WEAK_API_DEFS=ON")
                 targets += "rife_jni"
             }
         }
@@ -44,6 +46,7 @@ dependencies {
     implementation("androidx.annotation:annotation:1.9.1")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }
 
 // The tests of the engine behind it: -PhostLibrary=<folder of librife_jni.so built for this computer> -Pmodel=<file>
@@ -52,6 +55,15 @@ tasks.withType<Test>().configureEach {
     providers.gradleProperty("model").orNull?.let { systemProperty("rife.model", it) }
     testLogging { events("passed", "skipped", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// The test on a device brings the model of -Pmodel along
+val modelForDevice = tasks.register<Copy>("modelForDevice") {
+    providers.gradleProperty("model").orNull?.let { from(it) }
+    into(layout.buildDirectory.dir("model"))
+    rename { "rife.gguf" }
+}
+android.sourceSets["androidTest"].assets.directories += layout.buildDirectory.dir("model").get().asFile.path
+tasks.matching { "AndroidTest" in it.name && ("Assets" in it.name || "Lint" in it.name || "lint" in it.name) }.configureEach { dependsOn(modelForDevice) }
 
 // This package, and media3/ beside it
 allprojects {

@@ -1,6 +1,7 @@
 // The network on the GPU, as the C interface needs it: what this library itself computes with (open), or another library (open_other). Reports errors as
 // exceptions.
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -60,7 +61,7 @@ class Engine {
     std::string name, id, driver;
     std::vector<std::string> kernels;  // that its driver has what is needed for, the fastest first; at least one
     std::string kind, vulkan;
-    size_t memory;
+    uint64_t memory;
     std::string missing;  // empty: it runs the engine
     std::vector<Feature> features;
     std::string dsp;     // a signal processor that computes beside it, with a number made of the program for it: "Hexagon v81 1f3a5c7e"; empty: none

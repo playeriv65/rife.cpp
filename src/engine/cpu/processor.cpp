@@ -17,8 +17,11 @@
 #else
 #include <cpuid.h>
 #endif
-#elif defined(__aarch64__) && (defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))  // Windows on ARM asks for NEON itself
+#elif (defined(__aarch64__) && (defined(_WIN32) || defined(__linux__))) || (defined(__arm__) && defined(__ANDROID__))  // Windows on ARM asks for NEON itself
 #define RIFE_NEON
+#ifdef __arm__
+#include <sys/auxv.h>
+#endif
 #endif
 #ifdef _WIN32
 #include <windows.h>
@@ -104,13 +107,13 @@ int cores() {
   return static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
 }
 
-size_t memory() {
+uint64_t memory() {
 #ifdef _WIN32
   MEMORYSTATUSEX s = {};
   s.dwLength = sizeof(s);
-  return GlobalMemoryStatusEx(&s) ? static_cast<size_t>(s.ullTotalPhys) : 0;
+  return GlobalMemoryStatusEx(&s) ? s.ullTotalPhys : 0;
 #elif defined(__linux__)
-  return static_cast<size_t>(sysconf(_SC_PHYS_PAGES)) * static_cast<size_t>(sysconf(_SC_PAGE_SIZE));
+  return static_cast<uint64_t>(sysconf(_SC_PHYS_PAGES)) * static_cast<uint64_t>(sysconf(_SC_PAGE_SIZE));
 #else
   return 0;
 #endif
@@ -125,7 +128,12 @@ const Processor& processor() {
     p.x86 = true, p.name = brand(), p.avx2 = has_avx2();
 #endif
 #ifdef RIFE_NEON
+#ifdef __arm__
+    constexpr unsigned long kNeeded = HWCAP_NEON | HWCAP_VFPv4;  // Cortex-A8 and A9 have no VFPv4
+    p.neon = (getauxval(AT_HWCAP) & kNeeded) == kNeeded, p.name = "ARM processor";
+#else
     p.neon = true, p.name = "ARM processor";  // the system knows a number and no name
+#endif
 #endif
     if (p.name.empty()) p.name = "Processor";
     p.cores = cores(), p.memory = memory();
@@ -139,7 +147,7 @@ const Kernels* kernels() {
   if (processor().avx2) return &avx2();
 #endif
 #ifdef RIFE_NEON
-  return &neon();
+  if (processor().neon) return &neon();
 #endif
   return nullptr;
 }
@@ -150,6 +158,14 @@ NoTiny::NoTiny() : before_(_mm_getcsr()) { _mm_setcsr(before_ | 0x8040); }
 NoTiny::~NoTiny() { _mm_setcsr(before_); }
 #elif defined(RIFE_NEON)
 void Pool::pause() { __asm__ volatile("isb"); }  // about as long as the pause of x86; `yield` does nothing on most
+#ifdef __arm__
+// NEON does it anyway with 32 bits; this is for what is computed number by number
+NoTiny::NoTiny() : before_(0) {
+  __asm__ volatile("vmrs %0, fpscr" : "=r"(before_));
+  __asm__ volatile("vmsr fpscr, %0" : : "r"(before_ | 1u << 24));
+}
+NoTiny::~NoTiny() { __asm__ volatile("vmsr fpscr, %0" : : "r"(before_)); }
+#else
 NoTiny::NoTiny() : before_(0) {
   uint64_t state = 0;  // NOLINT(misc-const-correctness): the instruction below writes it
   __asm__ volatile("mrs %0, fpcr" : "=r"(state));
@@ -158,6 +174,7 @@ NoTiny::NoTiny() : before_(0) {
   __asm__ volatile("msr fpcr, %0" : : "r"(state | kTinyIsZero));
 }
 NoTiny::~NoTiny() { __asm__ volatile("msr fpcr, %0" : : "r"(static_cast<uint64_t>(before_))); }
+#endif
 #else
 void Pool::pause() { std::this_thread::yield(); }
 NoTiny::NoTiny() : before_(0) {}

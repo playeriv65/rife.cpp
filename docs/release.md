@@ -54,6 +54,7 @@ commit that is released:
 - The same on one card of every NVIDIA generation, rented where there is none at hand: Volta (V100), Ampere (A40 or A100), Ada (L40S or RTX 40), Hopper (H100); Turing and Blackwell likewise. Look at the
   pictures and not only at the times: H100 and L40S were fast and wrong. On each card, with a new `--cache` folder, for clips of 1080p with 480 and 720 lines and of 4K: `bench model.gguf clip.bin --seconds 0`
   twice (kernels compiled, kernels from the cache), and both again with `--plain`. A job that stops at the first error is right when it is completed.
+- The library for apps on Android, on a phone with 64 bits and on one with 32: `gradle connectedDebugAndroidTest` (`android/README.md`). The workflow runs it on emulators with x86-64, of Android 7 and of one with pages of 16 KB, and checks that all libraries fit such pages.
 - After a change of the kernels for browsers or of Slang: the workflow `webkit` of RIFE Kit with this engine, because Safari refuses WGSL that Chrome takes.
 
 What no test shows:
@@ -65,7 +66,7 @@ What no test shows:
 
 ## The library for apps on Android
 
-The release holds `rife-android` and `rife-media3`, each as `.aar`, `.pom` and `-sources.jar`. They compute on the GPU; the program for the DSP of a Snapdragon is only in `rife.cpp-<version>-program-android-arm64.tar.gz`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag or a commit the first time; the script takes the release of the version in `include/rife.h`.
+The release holds `rife-android` and `rife-media3`, each as `.aar`, `.pom` and `-sources.jar`. They compute on the GPU or the processor, on arm64-v8a, armeabi-v7a and x86_64; the program for the DSP of a Snapdragon is only in `rife.cpp-<version>-program-android-arm64.tar.gz`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag or a commit the first time; the script takes the release of the version in `include/rife.h`.
 No account is needed:
 
 ```

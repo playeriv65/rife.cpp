@@ -6,11 +6,13 @@ For computers without a GPU that runs the engine: the same network with the same
 |---|---|
 | used | where nobody has chosen a device, and no GPU runs the engine or the one that would be taken computes the test picture of the model wrongly ([vulkan.md](vulkan.md#is-the-picture-right)). A line says so: on stderr of `rife`, in the log of VapourSynth, of the filter in our mpv and of the Python package; `processor` in the results of `device.benchmark` and `device.presets` and in the status of the plugin and of the filter is true. A software driver for Vulkan does not count as a GPU |
 | ask for it | program: `device=cpu`, short form `-g -1`; C: `rife_options.gpu = RIFE_PROCESSOR`; VapourSynth: `gpu_id=-1`; the filter in our mpv: `gpu=-1`; Python: `rife.Interpolator(device=-1)` |
-| needed | an x86-64 processor with AVX2, FMA and F16C: Intel from Haswell (2013) on, except most Pentium and Celeron, AMD from Zen on. On others the program runs as before and says what is missing. Or a processor of ARM with 64 bits under Linux or Windows |
+| needed | an x86-64 processor with AVX2, FMA and F16C: Intel from Haswell (2013) on, except most Pentium and Celeron, AMD from Zen on. On others the program runs as before and says what is missing. Or a processor of ARM with 64 bits under Linux, Windows or Android, or one with 32 bits, NEON and VFPv4 under Android (not Cortex-A8 and A9) |
 | threads | one per core that the process may use, at most 16; of four cores and more one is left to the player and the system. To leave more cores to others, start the program on fewer (`taskset`, `start /affinity`): `cores` of `rife device.describe device=cpu` says how many it sees |
 | file | no file of its own; it adds 0.3 MB to the program |
 
-A GPU that somebody has asked for is never replaced: opening it fails and says why, as before. Programs that use the C library decide it themselves: `rife_open` fails with `RIFE_WRONG_PICTURE`, and they may open `RIFE_PROCESSOR` then. Not there: the arithmetic `int8`, the picture in two halves by two methods, processors of ARM under macOS and Android.
+A GPU that somebody has asked for is never replaced: opening it fails and says why, as before. Programs that use the C library decide it themselves: `rife_open` fails with `RIFE_WRONG_PICTURE`, and they may open `RIFE_PROCESSOR` then. Not there: the arithmetic `int8`, the picture in two halves by two methods, frames in buffers, processors of ARM under macOS.
+
+The library for apps on Android has this engine and takes it for bitmaps where no GPU serves ([android.md](android.md#the-library-for-apps)).
 
 ## Pictures
 
@@ -59,7 +61,7 @@ Where the motion is so fast that every new frame needs a run of its own, a frame
 
 `src/engine/cpu`: `engine.cpp` keeps frames, runs and levels by the same rules as the Vulkan engine (`src/core`); `network.cpp` says which loops run in which order; `kernels.h` lists the loops, which are plain C functions
 over plain data; `loops.h` has them, written once with Intel's names for vectors of 8 numbers. `avx2.cpp` compiles them for AVX2, `neon.cpp` for ARM, where `neon.h` makes
-those vectors out of two of 4 numbers. `avx2.cpp` alone is compiled for newer processors, and nothing of the C++ library may be in it: the linker could take such a function for the whole program, which then would not start on an
+those vectors out of two of 4 numbers, and with 32 bits `neon32.h` makes what `neon.h` takes from the instructions of 64. `avx2.cpp` alone is compiled for newer processors, and nothing of the C++ library may be in it: the linker could take such a function for the whole program, which then would not start on an
 older processor (`tests/test_processor.py`). Another kind of processor needs a file like `neon.h` and a line in `processor.cpp`.
 
 Where the time goes, and what was done about it:

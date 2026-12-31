@@ -16,7 +16,7 @@ public class JavaTest {
     @Test
     public void computesWhileTheThreadWaits() throws InterruptedException {
         FakeLibrary library = new FakeLibrary();
-        try (Rife rife = new Rife(library, new File("model"), new File("cache"), Rife.Level.QUALITY)) {
+        try (Rife rife = new Rife(library, new File("model"), new File("cache"), Rife.Level.QUALITY, null)) {
             int count = 0;
             try (Rife.Frames frames = rife.frames(List.of(new Rife.Frame(first, 0), new Rife.Frame(second, 40_000)), 100)) {
                 while (frames.hasNext()) {

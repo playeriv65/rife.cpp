@@ -9,7 +9,7 @@ Rife.open(model, cache).use { rife ->                                  // open u
 ```
 
 It goes by the times that it gets. Where `EditedMediaItem.Builder.setSpeed` slows a clip down, the slow part gets new frames too. HDR10 and HLG stay what they are: the network sees the film coded with its curve (`hdrTransfer`), new frames
-have 16 bits on the way, and given frames pass untouched. For the effect, `Rife.isSupported` has to be true.
+have 16 bits on the way, and given frames pass untouched. The effect computes on the GPU: for it, `Rife.bestDevice` has to be `Rife.Device.GPU`.
 
 ## Another player
 

@@ -32,25 +32,41 @@ class EngineTest {
         everyPictureHasItsTime(Native::shownAt)
     }
 
+    @Test fun `the processor makes the pictures, and takes over from a GPU that computes on it`() {
+        val model = System.getProperty("rife.model").orEmpty()
+        assumeTrue(model.isNotEmpty())
+        val cache = Files.createTempDirectory("rife").toFile()
+        try {
+            assertEquals(Rife.Device.PROCESSOR, Rife.bestDevice) // the only Vulkan here is Mesa's, on the processor itself
+            Rife.open(File(model), cache).use { rife ->
+                for (hole in listOf(false, true)) movedByFour(rife.interpolateBlocking(picture(0, hole), picture(8, hole)), hole)
+                assertEquals(Rife.Device.PROCESSOR, rife.device)
+            }
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    private fun movedByFour(out: Bitmap, hole: Boolean) {
+        val wanted = picture(4, hole)
+        var difference = 0.0
+        for (y in 16 until 176) for (x in 16 until 304) for (c in 0..3) difference += abs(out.at(x, y, c) - wanted.at(x, y, c))
+        difference /= 160 * 288 * 4
+        println("hole $hole: mean difference $difference")
+        assertTrue("$difference", difference < if (hole) 2.5 else 1.0)
+        assertEquals(255, out.at(20, 20, 3))
+        assertEquals(if (hole) 0 else 255, out.at(150, 90, 3))
+        assertTrue((0..2).all { c -> out.at(150, 90, c) <= out.at(150, 90, 3) })
+    }
+
     @Test fun `pictures move, opaque and transparent, and the kernels compute rightly`() {
         val model = System.getProperty("rife.model").orEmpty()
         assumeTrue(model.isNotEmpty())
         val cache = Files.createTempDirectory("rife").toFile()
         try {
             assertTrue(Rife.isSupported)
-            Rife.open(File(model), cache).use { rife ->
-                for (hole in listOf(false, true)) {
-                    val out = rife.interpolateBlocking(picture(0, hole), picture(8, hole))
-                    val wanted = picture(4, hole)
-                    var difference = 0.0
-                    for (y in 16 until 176) for (x in 16 until 304) for (c in 0..3) difference += abs(out.at(x, y, c) - wanted.at(x, y, c))
-                    difference /= 160 * 288 * 4
-                    println("hole $hole: mean difference $difference")
-                    assertTrue("$difference", difference < if (hole) 2.5 else 1.0)
-                    assertEquals(255, out.at(20, 20, 3))
-                    assertEquals(if (hole) 0 else 255, out.at(150, 90, 3))
-                    assertTrue((0..2).all { c -> out.at(150, 90, c) <= out.at(150, 90, 3) })
-                }
+            Rife.open(File(model), cache, device = Rife.Device.GPU).use { rife ->
+                for (hole in listOf(false, true)) movedByFour(rife.interpolateBlocking(picture(0, hole), picture(8, hole)), hole)
                 val frames = listOf(0, 8, 8, 16).mapIndexed { i, moved -> Rife.Frame(picture(moved, true), i * 40_000L) } + Rife.Frame(noise(), 160_000)
                 val out = rife.frames(frames, 50.0).asSequence().toList()
                 assertEquals(9, out.size)
@@ -61,7 +77,7 @@ class EngineTest {
             val checks = cache.listFiles()!!.single { it.name.startsWith("checks-") }.readText()
             println(checks)
             assertTrue(checks, "\tright\t" in checks && listOf("wrong", "failed").none { "\t$it\t" in checks })
-            assertThrows(IllegalStateException::class.java) { Rife.open(File("build.gradle.kts"), cache).use { it.interpolateBlocking(picture(0, false), picture(8, false)) } }
+            assertThrows(IllegalStateException::class.java) { Rife.open(File("build.gradle.kts"), cache, device = Rife.Device.GPU).use { it.interpolateBlocking(picture(0, false), picture(8, false)) } }
         } finally {
             cache.deleteRecursively()
         }

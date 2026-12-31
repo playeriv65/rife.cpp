@@ -1,6 +1,6 @@
 // What the processor of this computer is and can do.
 #pragma once
-#include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "kernels.h"
@@ -12,8 +12,8 @@ struct Processor {
   bool x86 = false;
   bool avx2 = false;  // with FMA and F16C, and the system keeps their registers
   bool neon = false;
-  int cores = 1;      // that this process may use, without the second threads of a core
-  size_t memory = 0;  // bytes
+  int cores = 1;        // that this process may use, without the second threads of a core
+  uint64_t memory = 0;  // bytes
 };
 const Processor& processor();
 const Kernels* kernels();  // null: there are none for this processor

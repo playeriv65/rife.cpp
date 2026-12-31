@@ -35,6 +35,7 @@ RULES = [  # folder, what its files may include beside the standard library and 
                 'windows.h',
                 'sched.h',
                 'arm_neon.h',
+                'sys/auxv.h',
                 'cpuid.h',
             ),
             *(
