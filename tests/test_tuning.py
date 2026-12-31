@@ -104,6 +104,17 @@ def test_tuning_of_another_driver_or_other_kernels_is_not_used(rife, other):
         assert rife('device.describe', **other)[0]['tuned'] == {'current': False, 'items': []}
 
 
+def test_tuning_with_zero_based_blocks_is_discarded(rife, tmp_path):
+    """0.2.3 stored the last block index, so its 720-4 gain would appear under 720-3."""
+    folder = tmp_path / 'rife.cpp'
+    folder.mkdir()
+    (folder / 'tuned-0.txt').write_bytes(
+        b'none 1\t0.2.3\tnone\ncut\tres 24 24\t1000\t1\t8\t1\ngain\t1920\t1080\t2\t1.9\t720\t3\n'
+    )
+    assert rife('device.describe')[0]['tuned'] == {'current': False, 'items': []}
+    assert 'tuned' not in rife('device.benchmark', *FILM)[2]
+
+
 def test_a_busy_gpu_keeps_what_it_has(rife):
     before = rife('device.tune')[0]['items']
     assert rife('device.tune', RIFE_STUB_BUSY='1')[0]['error']['code'] == 'device_busy'

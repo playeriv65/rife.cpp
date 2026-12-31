@@ -158,7 +158,7 @@ def test_motion_between_every_second_pixel(engine, tmp_path):
 def cut_everywhere(cache, library, kernels, cut):
     """The file of `rife_tune` as if this cut were the fastest for every layer"""
     gpu = library.describe_gpu(library.gpu(GPU) if GPU else 0).contents
-    lines = ['\t'.join((gpu.driver.decode(), library.version(), kernels))]
+    lines = ['\t'.join(('blocks', gpu.driver.decode(), library.version(), kernels))]
     layers = itertools.product(
         ('lrelu', 'res', 'last', 'flow'),
         (16, 24, 48, 64, 96, 128, 192),
@@ -168,6 +168,32 @@ def cut_everywhere(cache, library, kernels, cut):
     for (mode, inputs, outputs, taps), step in itertools.product(set(layers), range(30)):
         lines.append('\t'.join(map(str, ('cut', f'{mode} {inputs} {outputs} {taps}', round(8 * 1.4**step), *cut))))
     (cache / f'tuned-{gpu.id.decode()}.txt').write_text('\n'.join(lines) + '\n')
+
+
+@pytest.mark.skipif(bool(GPU), reason='a GPU has its own kind')
+@pytest.mark.parametrize('engine', ['plain', '64'], indirect=True)
+def test_maps_of_encoder_and_last_block_are_chosen_separately(engine, opened, tmp_path):
+    """Two exits share the encoder. Changing the last block must leave the first exit alone."""
+    a, b = pictures(2, 128, 256, grain=0.2)
+    gpu = engine.describe_gpu(0).contents
+
+    with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+        kernels = network.kernels()
+
+    def made(encoder, last):
+        lines = ['\t'.join(('blocks', gpu.driver.decode(), engine.version(), kernels))]
+        for layer, kind in [('encoder maps', encoder), ('full maps', last)]:
+            lines.append(f'cut\t{layer}\t32768\t{kind}\t0\t0')
+        (tmp_path / f'tuned-{gpu.id.decode()}.txt').write_text('\n'.join(lines) + '\n')
+        with opened(Video(256, 128, 8, 0, 0, 1)) as network:
+            return [network.interpolate(rgb(a, 1), rgb(b, 2), level=i) for i in (0, 1)]
+
+    buffers, mixed, images = made(1, 1), made(1, 2), made(2, 2)
+    assert np.array_equal(buffers[0], mixed[0])
+    assert not np.array_equal(buffers[1], mixed[1])
+    assert not np.array_equal(mixed[0], images[0])
+    for i in (0, 1):
+        assert psnr(buffers[i], [torch.from_numpy(u) / 255 for u in images[i]], 255) > 55
 
 
 def test_every_cut_computes_the_same(engine, opened, tmp_path):

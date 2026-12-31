@@ -31,7 +31,7 @@ class PackedWeights {
   Layer layer(const std::string& name) const;
   // The same as an image, FILTER_TEXELS texels of 16 bytes per row
   const Img& texels(const std::string& name, const std::function<std::vector<uint16_t>()>& make);
-  Bind constants(const std::string& layer_name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make);
+  Bind constants(const std::string& layer_name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make, bool pairs = false);
   Bind fragment(const std::string& layer_name, const Rows& r, const std::vector<int>& steps = {});
   const Buf& shared_filter(const std::string& layer_name, const Rows& r, int eights);
   Bind bias(const std::string& layer_name, const Rows& r);
@@ -169,8 +169,8 @@ class Network {
   std::vector<std::vector<Map>> stages(int slot, int last) const;
   virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
 
-  void cut_again() { parts.clear(); }  // the launches made from now on are cut as Device::cuts says
-  const int off;                       // parts of the engine that are turned off, rife_part
+  void cut_again(bool layouts = false) { parts.clear(), timing_maps = layouts; }  // the launches made from now on are cut as Device::cuts says
+  const int off;                                                                  // parts of the engine that are turned off, rife_part
 
  protected:
   static constexpr int kMaxBlocks = 5;
@@ -206,16 +206,17 @@ class Network {
   using ConvArgs = kernel_arguments::ConvArgs;
   using FlowArgs = kernel_arguments::FlowArgs;
 
+  void with_maps(Program& p, const std::string& layer, bool large, const std::function<void()>& make);
   void ask_places();
   void ask_rows();
   bool coarse() const;
   bool corrects(float run) const;
-  const Img& shown_mask(int last);                                                                          // what the outputs read: with Device::ahead a copy
-  bool eight() const { return weights.model.int8; }                                                         // luma, features and maps with 8 bit
-  bool rgb() const { return weights.model.rgb; }                                                            // the picture has three colours
-  std::string of_input(const std::string& kernel) const { return (rgb() ? "rgb_" : "") + kernel; }          // the kernels that read the picture
-  kernel_arguments::float2 to_net() const;                                                                  // pixels of the picture per pixel of the frame
-  std::string arithmetic() const { return vk.d.constant_registers ? "" : vk.d.fp32 ? "_fp32" : "_pairs"; }  // common.slang
+  const Img& shown_mask(int last);                                                                  // what the outputs read: with Device::ahead a copy
+  bool eight() const { return weights.model.int8; }                                                 // luma, features and maps with 8 bit
+  bool rgb() const { return weights.model.rgb; }                                                    // the picture has three colours
+  std::string of_input(const std::string& kernel) const { return (rgb() ? "rgb_" : "") + kernel; }  // the kernels that read the picture
+  kernel_arguments::float2 to_net() const;                                                          // pixels of the picture per pixel of the frame
+  std::string arithmetic() const { return vk.d.fp32 ? "_fp32" : "_pairs"; }                         // common.slang
   const Program& part(const std::string& key, const std::function<void(Program&)>& make);
   const Program& pair_part(int i, int j, const std::string& key, const std::function<void(Program&)>& make);
   Bind tex(const Img& i, Vulkan::SamplerKind kind = Vulkan::LINEAR) { return Bind(i, vk.sampler(kind)); }
@@ -271,6 +272,8 @@ class Network {
   Img before[kMaxBlocks];        // args.h
   Buf before_memory[kMaxBlocks];
   Buf sums;
-  Buf shared;         // where that is no memory of the group: the sums that the lanes share, for every group of a launch of plain.slang
+  Buf shared;  // where that is no memory of the group: the sums that the lanes share, for every group of a launch of plain.slang
+  bool timing_maps = false;
+  Cuts::Cut layout{};
   Cuts::Cut given{};  // of the layer that is being prepared
 };

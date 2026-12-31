@@ -160,6 +160,7 @@ Device emulated(bool plain) {
   d.lanes = d.M == 64 ? 64 : d.M == 16 ? 32 : d.N;
   d.fp32_sums = step != "64";
   d.plain = step == "plain", d.addresses = !d.constant_registers && !d.texels, d.constant_registers |= d.lane_is_row();
+  d.pointers = d.addresses, d.map_images = true;
   d.integers = d.M == 16 && !d.plain && !rows;
   if (rows) d.N = 8, d.K = {16, 8};
   for (int i = 0; i < 128; ++i) d.filter_places[i] = (i / 16 + (i % 4 / 2) * 8) * 8 + i / 4 % 4 * 2 + i % 2;  // as Turing
@@ -347,7 +348,7 @@ std::string missing(const Device& d, const Features& have, const std::vector<VkQ
 
 // With these kernels, of Engine::Gpu::kernels. None are named: the fastest that its driver has what is needed for. Matrix steps, if there is one that they are
 // written for, else plain arithmetic, which takes up to 1.3 times as long
-Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& kernels = {}, uint32_t* subgroups = nullptr) {
+Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& kernels = {}) {
   INSTANCE(GetPhysicalDeviceProperties2);
   const Driver driver(instance_, p);
   VkPhysicalDeviceProperties2 prop = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
@@ -367,7 +368,6 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   const auto has = [&](const char* name) { return driver.has(name); };
   GetPhysicalDeviceProperties2(p, &prop);
   const bool sized = waves.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT;
-  if (subgroups) *subgroups = sized ? waves.maxComputeWorkgroupSubgroups : 0;
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;
   Features have(driver);
   VkPhysicalDeviceCooperativeMatrixFeaturesKHR matrix = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR};
@@ -387,6 +387,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   Device d;
 #ifdef RIFE_EMULATED
   d = emulated(plain);
+  d.addresses = d.addresses && have.address.bufferDeviceAddress;
 #else
   const std::vector<VkCooperativeMatrixPropertiesKHR> usable = plain ? decltype(steps)() : steps;
   for (const auto& s : usable)
@@ -397,11 +398,30 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   d.matrix = d.M > 0;
   d.lanes = d.M == 8 ? d.N : std::max(d.M, 32);  // a wave of 32 holds 16 x 16 on AMD and NVIDIA; Intel's has as many lanes as the step has columns
   if (!d.matrix || d.lanes < least || d.lanes > most) d.matrix = false, d.plain = true, d.M = d.N = 16, d.K = {16}, d.lanes = 32;
-  d.made_by(prop.properties.vendorID, most, floats.shaderRoundingModeRTEFloat16);
+  INSTANCE(GetPhysicalDeviceFormatProperties);
+  VkFormatProperties maps;
+  GetPhysicalDeviceFormatProperties(p, VK_FORMAT_R32G32B32A32_UINT, &maps);
+  constexpr VkFormatFeatureFlags needed =
+      VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+  d.map_images = (maps.linearTilingFeatures & needed) == needed;
+  const uint32_t vendor = prop.properties.vendorID;
+  // A 64-wide step pads 24 outputs to 64. PowerVR also wins with planes. On Adreno 740 only the encoder does.
+  d.full_planes = d.lane_is_row() || (plain && choose(on_fp16(steps)).M == 64) || vendor == IMAGINATION;
+  d.constant_registers = d.map_images && (d.full_planes || (d.plain && vendor == QUALCOMM));
+  d.texels = d.map_images && d.plain && (arm.shaderCoreCount || vendor == ARM);
+  if (d.texels) d.busy = 32;
+  d.addresses = have.address.bufferDeviceAddress;
+  d.pointers = d.rows() || vendor == NVIDIA;  // older drivers need not report an SM count
+  // NVIDIA truncates conversions to half and loses accuracy in the per-pixel sums.
+  d.fp32 = vendor == NVIDIA;
+  d.asks_to_round = d.fp32 && floats.shaderRoundingModeRTEFloat16;
+  d.sets_lanes = sized && have.waves.subgroupSizeControl;
+  d.pixel_lanes = d.matrix && d.M != 8 && vendor != INTEL ? std::min(64, most) : 0;
+  // Xclipse 940 defaults to 64 lanes, 2.4 times slower than 32 even without matrix steps.
+  if (vendor == SAMSUNG && d.sets_lanes && least <= 32 && most >= 32) d.pixel_lanes = 32;
   if (d.pixel_lanes < least) d.pixel_lanes = 0;
 #endif
   if (!fp16) d.only_fp32();
-  d.addresses = d.addresses && have.address.bufferDeviceAddress;
   if (const uint32_t n = amd.shaderEngineCount * amd.shaderArraysPerEngineCount * amd.computeUnitsPerShaderArray * amd.simdPerComputeUnit)
     d.busy = static_cast<int>(6 * n);
   if (nv.shaderSMCount) d.busy = static_cast<int>(5 * nv.shaderSMCount);
@@ -425,7 +445,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
       d.memory = std::max<uint64_t>(d.memory, h.size);
     }
   }
-  d.steps = std::move(steps), d.least_lanes = least, d.most_lanes = most;
+  d.steps = std::move(steps), d.least_lanes = least, d.most_lanes = most, d.most_waves = sized ? waves.maxComputeWorkgroupSubgroups : 0;
   d.kind = prop.properties.deviceType, d.version = driver.version, d.vendor = prop.properties.vendorID;
   return d;
 }
@@ -521,7 +541,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, const s
     for (VkMemoryType& t : mem_.memoryTypes)
       if (lacks("HOST_CACHED")) t.propertyFlags &= ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
 #endif
-    d = describe(instance_, phys_, kernels, &max_subgroups_);
+    d = describe(instance_, phys_, kernels);
 
     const Driver driver(instance_, phys_);
     const Identity id(instance_, phys_, driver);
@@ -584,9 +604,8 @@ void Vulkan::create_device() {
     NEEDED_FOR_MATRICES(X)
   }
 #undef X
-  d.sets_lanes = d.sets_lanes && max_subgroups_ && have.waves.subgroupSizeControl && d.pixel_lanes >= d.least_lanes;
   if (d.sets_lanes) wanted.waves.subgroupSizeControl = VK_TRUE;
-  if (instruments.wanted && max_subgroups_ && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
+  if (instruments.wanted && d.most_waves && have.waves.subgroupSizeControl) wanted.waves.subgroupSizeControl = VK_TRUE, instruments.sized = true;
   wanted.small.shaderFloat16 = d.fp16;
   wanted.timeline.timelineSemaphore = have.timeline.timelineSemaphore, d.timelines = have.timeline.timelineSemaphore;
   wanted.f.features.shaderStorageImageWriteWithoutFormat = have.f.features.shaderStorageImageWriteWithoutFormat;  // texture_out.slang
@@ -628,7 +647,7 @@ void Vulkan::create_device() {
   timestamp_bits_ = families[family_].timestampValidBits;
 
   constexpr VkQueueFlags kWork = VK_QUEUE_COMPUTE_BIT | VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT;
-  for (uint32_t i = 0; d.vendor == NVIDIA && i < families.size() && !d.copies_beside; ++i)
+  for (uint32_t i = 0; i < families.size() && !d.copies_beside; ++i)
     if ((families[i].queueFlags & kWork) == VK_QUEUE_TRANSFER_BIT && families[i].queueCount > 1) d.copies_beside = true, copies_ = i;
 
   const float priority = 1, both[] = {1, 1};
@@ -1304,7 +1323,7 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
   if (count > limits_.maxComputeWorkGroupInvocations) refuse(kernel.name + " exceeds maxComputeWorkGroupInvocations");
   const int lanes = kernel.lanes ? kernel.lanes : instruments.lanes ? instruments.lanes : d.pixel_lanes;
   const bool sized = lanes && (d.matrix || d.sets_lanes || instruments.lanes || (instruments.sized && kernel.lanes));
-  if (sized && (lanes < d.least_lanes || lanes > d.most_lanes || (lanes & (lanes - 1)) || count > static_cast<uint64_t>(lanes) * max_subgroups_))
+  if (sized && (lanes < d.least_lanes || lanes > d.most_lanes || (lanes & (lanes - 1)) || count > static_cast<uint64_t>(lanes) * d.most_waves))
     refuse(kernel.name + " needs an unsupported subgroup size or count");
   const VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0, code.size() * 4, code.data()};
   const std::string what = "compiling the kernel " + kernel.key();

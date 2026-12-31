@@ -92,7 +92,9 @@ except RuntimeError as e:
         assert why == f'the driver has no {missing}; update the graphics driver'
         assert last.endswith('cannot run the network: ' + why)
     else:
-        assert ['', last] == said() and last.endswith(' plain') and why == ''
+        error, kernels = last.split(' ', 1)
+        assert why == '' and said() == ['', f'{error} plain']
+        assert kernels == ('plain fp32' if lacks == 'VK_KHR_shader_float16_int8' else 'plain')
 
 
 @pytest.mark.skipif(bool(GPU), reason='a GPU has what it has')

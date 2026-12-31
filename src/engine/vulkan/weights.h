@@ -1,4 +1,4 @@
-// The network's weights in the order of the kernels. Every function only moves values and pads with zeros.
+// The network's weights in the order of the kernels.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -55,8 +55,8 @@ std::vector<uint16_t> shared_filter(const Layer& l, const Rows& r, int eights, c
 std::vector<int8_t> fragments8(const Layer& l, const Rows& r, int N);  // of filters with 8 bit
 std::vector<float> scales(const Layer& l, const Rows& r, int N);       // [output channel] scale, bias, residual, 0
 // Plain arithmetic, the filter in a storage buffer: [CO output channels][tap][4 input channels, whole chunks of 16][4 output channels][input channel][output
-// channel] fp16
-std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO);
+// channel] fp16. For half products the filter is four times as large.
+std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO, bool half_products);
 // The three convolutions of the fused Encoder: [layer][tap of 3 x 3][output channel][input channel] fp16; the transposed one has 2 x 2 taps per parity
 std::vector<uint16_t> encoder_filters(const Layer& conv1, const Layer& conv2, const Layer& conv3);
 std::vector<float> biases(const Layer& l, const Rows& r, int N);  // padded to a multiple of N
