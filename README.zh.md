@@ -11,7 +11,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 下载
 
-**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64）、Linux（x64、ARM64）和 Android（arm64）。除表中注明的以外，都已带模型。
+**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64、ARM64）、Linux（x64、ARM64）和 Android（arm64）。除表中注明的以外，都已带模型。
 
 | 文件 | |
 |---|---|
@@ -23,7 +23,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `rife.cpp-<版本>-program-android-arm64.tar.gz` | 命令行程序和 C 库，用于 Android 12 及以上，不带模型 |
 | `rife.cpp-<版本>-npm.tgz` | 用于浏览器的包，不带模型 |
 
-GPU 驱动更新到较新的版本即可。没有可用的 GPU 时由处理器计算，速度较慢，需要它支持 AVX2，或是 Linux 下的 ARM 处理器（[docs/cpu.md](docs/cpu.md)）。引擎本身没有其他依赖，只有两样东西可能要另装：
+GPU 驱动更新到较新的版本即可。没有可用的 GPU 时由处理器计算，速度较慢，需要它支持 AVX2，或是 Linux、Windows 下的 ARM 处理器（[docs/cpu.md](docs/cpu.md)）。引擎本身没有其他依赖，只有两样东西可能要另装：
 
 - **ffmpeg**：只有用命令行程序处理视频文件时需要（[安装方法](#第一条命令)）；处理图片，以及使用 C 库、Python 包和滤镜都不需要。
 - **Vulkan 加载器**：Windows 上由 GPU 驱动自带，Linux 上随 Mesa 驱动（AMD、Intel）一起安装。Ubuntu 上使用 NVIDIA 驱动时，如果缺少，安装 `libvulkan1`（Fedora 上叫 `vulkan-loader`）。
@@ -95,9 +95,9 @@ NVIDIA RTX 20 系及以后的 GPU 可以用 `backend=cuda`，画面只有舍入�
 | H100，Linux | 正确 | 2026-12-24 |
 | Radeon 780M，Windows | 正确 | 2026-12-26 |
 | 骁龙 8 Elite Gen 5，Android，单用 GPU、GPU 和 NPU 一起用 | 正确 | 2026-12-30 |
-| 不用 GPU，由处理器计算：支持 AVX2 的处理器和 ARM 处理器（GitHub 的虚拟机），Linux | 正确 | 2026-12-29 |
+| 不用 GPU，由处理器计算：支持 AVX2 的处理器，Linux；ARM 处理器，Linux 和 Windows（GitHub 的虚拟机） | 正确 | 2026-12-31 |
 | Mesa 的 CPU 版 Vulkan，Linux，x64 和 ARM64 | 正确 | 2026-12-29 |
-| Mesa 的 CPU 版 Vulkan，Windows：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-29 |
+| Mesa 的 CPU 版 Vulkan，Windows，x64 和 ARM64：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-31 |
 
 在一个 GPU 上第一次启动时，会先用矩阵单元的快速内核算一张测试图。画面不对或驱动出错，就自动换成不用矩阵单元、慢一些的内核（[docs/vulkan.md](docs/vulkan.md)）。
 
@@ -168,7 +168,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 ## 编译
 
-需要 CMake 3.21 和支持 C++17 的编译器。内核的编译器和 Vulkan 头文件会自动下载，并核对哈希值。
+需要 CMake 3.21 和支持 C++17 的编译器。内核的编译器和 Vulkan 头文件会自动下载，并核对哈希值；不联网编译（F-Droid、Linux 发行版的做法）和从源码编译 Android 库见 [docs/building.md](docs/building.md)。ARM 版 Windows 上要加 `-T ClangCL`。
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynth4.h 所在的文件夹>

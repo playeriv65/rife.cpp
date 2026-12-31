@@ -37,13 +37,13 @@ await between.close();
 
 ## The library
 
-Windows x64, Linux x64 and Linux ARM64 (glibc 2.28 or later): the build downloads the one of the release and checks its SHA-256. For Android ARM64, or a library of your own, name the file in the `pubspec.yaml` of the app:
+Windows x64 and ARM64, Linux x64 and ARM64 (glibc 2.28 or later): the build downloads the one of the release and checks its SHA-256. For Android ARM64, or a library of your own, name the file in the `pubspec.yaml` of the app:
 
 ```yaml
 hooks:
   user_defines:
     rife_cpp:
-      android_arm64: native/librife.so # or linux_x64, linux_arm64, windows_x64
+      android_arm64: native/librife.so # or linux_x64, linux_arm64, windows_x64, windows_arm64
 ```
 
 The one for Android is `lib/librife.so` in `rife.cpp-<version>-program-android-arm64.tar.gz` of the [release](https://github.com/playeriv65/rife.cpp/releases/latest). It fits memory pages of 16 KB, and the package adds no permission to an app.

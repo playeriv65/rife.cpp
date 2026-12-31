@@ -1,6 +1,7 @@
 """The Dart package: its own tests (dart/test) around the stand-in for the network, which the build hook takes as the library that a user names."""
 
 import os
+import platform
 import shutil
 import subprocess
 from subprocess import PIPE, STDOUT
@@ -9,6 +10,8 @@ import pytest
 from conftest import ROOT, built
 
 DART = shutil.which('dart')
+if DART and os.name == 'nt':  # which() takes the ending from PATHEXT, in capitals, and Dart then adds a second one
+    DART = DART[:-4] + '.exe'
 pytestmark = pytest.mark.skipif(not DART, reason='needs Dart, which comes with Flutter')
 
 
@@ -20,7 +23,8 @@ def package(tmp_path_factory):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns('.dart_tool', '*.gguf'))
     (folder / 'tests').mkdir()
     shutil.copy(ROOT / 'tests/times.tsv', folder / 'tests')
-    target = {'nt': 'windows_x64'}.get(os.name) or {'x86_64': 'linux_x64', 'aarch64': 'linux_arm64'}[os.uname().machine]
+    processor = {'x86_64': 'x64', 'amd64': 'x64'}.get(platform.machine().lower(), 'arm64')
+    target = f'{platform.system().lower().replace("darwin", "macos")}_{processor}'
     with (folder / 'dart/pubspec.yaml').open('a') as f:
         f.write(f"\nhooks:\n  user_defines:\n    rife_cpp:\n      {target}: '{built('rife_stub_shared').as_posix()}'\n")
     dart(folder / 'dart', 'pub', 'get')

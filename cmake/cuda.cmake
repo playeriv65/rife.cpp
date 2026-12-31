@@ -1,7 +1,7 @@
 # The CUDA engine, a library of its own that `rife` opens when it is asked for (src/engine/cuda). Its kernels are compiled by nvcc 12.9, or come from a folder where
 # src/engine/cuda/build.py has left them: they are the same for every system
 set(RIFE_CUDA_KERNELS "" CACHE PATH "Folder with kernels.cpp of src/engine/cuda/build.py; default: compiled with RIFE_NVCC")
-set(RIFE_NVCC "" CACHE FILEPATH "nvcc of the CUDA toolkit 12.9; default on Linux: downloaded from NVIDIA")
+set(RIFE_NVCC "$ENV{RIFE_NVCC}" CACHE FILEPATH "nvcc of the CUDA toolkit 12.9; default on Linux: downloaded from NVIDIA")
 set(RIFE_CUDA_GENERATIONS 75 80 90 120 CACHE STRING "Generations of GPUs that the kernels are compiled for")
 
 if(NOT RIFE_CUDA_KERNELS)

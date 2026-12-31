@@ -7,17 +7,19 @@ import shutil
 import tarfile
 import tomllib
 import zipfile
+from pathlib import Path
 
 import package
 import pytest
 from conftest import ROOT
 
 ENGINE = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'include/rife.h').read_text(), re.M))
-SYSTEMS = {'windows-x64': 'zip', 'linux-x64': 'tar.gz', 'linux-arm64': 'tar.gz'}
+SYSTEMS = {'windows-x64': 'zip', 'windows-arm64': 'zip', 'linux-x64': 'tar.gz', 'linux-arm64': 'tar.gz'}
 WHEELS = {s: f'manylinux_2_28_{m}' for s, m in (('linux-x64', 'x86_64'), ('linux-arm64', 'aarch64'))}
-WHEELS['windows-x64'] = 'win_amd64'
+WHEELS |= {'windows-x64': 'win_amd64', 'windows-arm64': 'win_arm64'}
 PLACES = {
     'windows-x64': 'program/rife.exe program/rife-cuda.dll plugin/rifecpp.dll library/bin/rife.dll library/bin/rife-cuda.dll',
+    'windows-arm64': 'program/rife.exe library/bin/rife.dll',
     'linux-x64': 'program/rife program/librife-cuda.so plugin/rifecpp.so library/lib/librife.so library/lib/librife-cuda.so',
     'linux-arm64': 'program/rife plugin/rifecpp.so library/lib/librife.so',
 }
@@ -34,7 +36,7 @@ def made(tmp_path):
     parts, assets = tmp_path / 'parts', tmp_path / 'assets'
     for system, places in PLACES.items():
         for place in places.split():
-            write(tmp_path / system / 'native' / place)
+            write(tmp_path / system / 'native' / place, f'{Path(place).name} for {system}')
         (parts / f'native-{system}').mkdir(parents=True)
         with tarfile.open(parts / f'native-{system}/native.tar', 'w') as t:
             t.add(tmp_path / system / 'native', 'native')
@@ -45,7 +47,8 @@ def made(tmp_path):
     package.build(parts, assets, work)
     package.take(work, tmp_path / 'unsigned')
     package.pack(parts, work, out)
-    return {p.name: p for p in out.iterdir()}, {p.name for p in (tmp_path / 'unsigned').iterdir()}
+    unsigned = tmp_path / 'unsigned'
+    return {p.name: p for p in out.iterdir()}, {p.relative_to(unsigned).as_posix() for p in unsigned.rglob('*.*')}
 
 
 def inside(archive):
@@ -67,15 +70,19 @@ def test_what_the_packages_hold(made):
             f'rife.cpp-{ENGINE}-{kind}-{system}.{end}'
             for kind in kinds
             for system, end in SYSTEMS.items()
-            if kind != 'update' or system in package.UPDATED
+            if (kind != 'update' or system in package.UPDATED) and (kind, system) != ('mpv', 'windows-arm64')
         ),
         f'rife.cpp-{ENGINE}-comfyui.zip',
         *(f'rife_cpp-{ENGINE}-py3-none-{tag}.whl' for tag in WHEELS.values()),
     }
-    assert signed == {'rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'}
+    assert signed == {
+        *(f'windows-x64/{name}' for name in ('rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll')),
+        *(f'windows-arm64/{name}' for name in ('rife.exe', 'rife.dll')),
+    }
     papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', 'files.json', 'models/rife-4.25-lite-enhanced.gguf'}
     for system, own in {
         'windows-x64.zip': {'rife.exe', 'rife-cuda.dll'},
+        'windows-arm64.zip': {'rife.exe'},
         'linux-x64.tar.gz': {'rife', 'librife-cuda.so'},
         'linux-arm64.tar.gz': {'rife'},
     }.items():

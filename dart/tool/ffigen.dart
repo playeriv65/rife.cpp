@@ -19,6 +19,10 @@ String _public(String name) => name[0].toUpperCase() + _camel(name.substring(1))
 Future<void> main() async {
   final header = Platform.script.resolve('../../include/rife.h');
   await FfiGenerator(
+    // ffigen takes it for the `long` of the computer that runs it, which has 32 bits on Windows
+    importType: (d) => d.originalName == 'ptrdiff_t'
+        ? ImportedType(const LibraryImport('ffi', 'dart:ffi'), 'IntPtr', 'int', 'ptrdiff_t')
+        : null,
     input: Input(entryPoints: [header], include: (h) => h.path == header.path),
     visitors: [
       Visitor(

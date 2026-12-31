@@ -264,9 +264,11 @@ void main() {
     expect(all.every((d) => d.name.isNotEmpty), isTrue);
     expect(all.last.missing, isNull);
     final onProcessor = Interpolator(model, device: all.last);
-    final cpus = File(Platform.environment['RIFE_STUB_LOG']!).readAsStringSync().split('cpu\n').length;
+    // lines, not text up to '\n': those of Windows end differently
+    int cpus() => File(Platform.environment['RIFE_STUB_LOG']!).readAsLinesSync().where((l) => l.endsWith('cpu')).length;
+    final before = cpus();
     await onProcessor.interpolate(picture(3), picture(7));
-    expect(File(Platform.environment['RIFE_STUB_LOG']!).readAsStringSync().split('cpu\n').length, cpus + 1);
+    expect(cpus(), before + 1);
     await onProcessor.close();
   });
 
