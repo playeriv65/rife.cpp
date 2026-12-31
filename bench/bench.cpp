@@ -393,8 +393,8 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
       for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
         if (s.mhz > 0) mhz.push_back(s.mhz);
     const auto reading = clock.reading(mean(mhz));
-    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, %s, %s}\n", name_of({0, lines, last, clip.shorter()}).c_str(), mean_and_tail(whole).c_str(),
-                mean_and_tail(gpu).c_str(), reading.c_str(), temperatures().c_str());
+    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, %s, %s}\n", name_of({0, lines, last, clip.shorter()}).c_str(),
+                mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), reading.c_str(), temperatures().c_str());
     std::fflush(stdout);
   }
 }

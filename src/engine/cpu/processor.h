@@ -15,7 +15,7 @@ struct Processor {
   uint64_t memory = 0;  // bytes
 };
 const Processor& processor();
-int cores();  // physical cores the calling thread can use now
+int cores();               // physical cores the calling thread can use now
 const Kernels* kernels();  // null: there are none for this processor
 
 }  // namespace cpu
