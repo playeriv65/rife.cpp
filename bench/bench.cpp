@@ -241,7 +241,7 @@ void take(Vulkan& vk, const std::string& ways) {
     else if (way == "fp32_sums")
       vk.d.fp32 = true;
     else if (way == "registers")
-      vk.d.constant_registers = true;
+      vk.d.full_planes = vk.d.constant_registers = true;
     else if (way == "texels")
       vk.d.texels = true;
     else if (way == "buffers")

@@ -113,7 +113,7 @@ struct Found {
   // Before a network is made
   void use(Vulkan& vk) const {
     vk.add(search_kernels());
-    vk.d.plain = true, vk.d.constant_registers = images, vk.d.texels = texels;
+    vk.d.plain = true, vk.d.full_planes = vk.d.constant_registers = images, vk.d.texels = texels;
     vk.instruments.change = [f = *this](Kernel& k, std::array<uint32_t, 3>& groups, const std::vector<Bind>&, const std::vector<char>& args) {
       if (!k.lanes) k.lanes = f.lanes;
       if (!is_plain(k)) return;

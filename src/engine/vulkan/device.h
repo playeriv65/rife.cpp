@@ -30,15 +30,15 @@ struct Device : MatrixSteps {
   bool plain = false;     // no matrix step: plain.slang
   bool fp16 = true;       // it computes with 16 bits; else the plain kernels do so in fp32, on maps that are fp16 all the same (NO_FP16 in common.slang)
   int pixel_lanes = 0;    // wave of the kernels that work per pixel; 0: as the driver likes (Intel's decides by the registers a kernel needs)
-  // Without matrix steps the driver chooses the waves of every kernel, unless this is set: on a Xclipse 940 it takes 64 lanes, and 32 are 2.4 times as fast
+  // The driver accepts a required subgroup size for compute kernels.
   bool sets_lanes = false;
   bool fp32 = false;  // the kernels that work per pixel sum up in fp32 (FP32 in common.slang)
-  // Adreno's hold a part of a filter: large maps (Encoder, full-resolution block) are images, and their layers launches of 8 or 16 output channels
-  // (planes.slang)
-  bool constant_registers = false;
+  // First choice for the encoder and full-resolution block. Hexagon also needs the uniform filters of planes.slang.
+  bool constant_registers = false, full_planes = true;
+  bool map_images = false;  // linear images of eight half values can be read and written
   // plain.slang reads its buffers through pointers: NVIDIA's driver puts the checks of the bounds into the code of a kernel, 8% of a frame on a V100. On AMD
   // and Adreno the loads from buffers that are bound are the faster ones, by up to 25% of a layer
-  bool addresses = false;
+  bool addresses = false, pointers = false;  // available, preferred
   // plain.slang reads map and filter through images over their buffers (TEXELS): an Arm core loads 16 bytes of a buffer per clock, for one lane, or several
   // texels of 16. 20 times as fast on a Mali-G720
   bool texels = false;
@@ -67,17 +67,12 @@ struct Device : MatrixSteps {
   // For people who ask what the GPU has (Vulkan::gpus)
   std::vector<VkCooperativeMatrixPropertiesKHR> steps;  // all that its driver has
   int least_lanes = 0, most_lanes = 0;                  // of a wave
+  uint32_t most_waves = 0;                              // in a group whose waves have a required width; 0: none can be required
   VkPhysicalDeviceType kind = VK_PHYSICAL_DEVICE_TYPE_OTHER;
   uint32_t version = 0, vendor = 0;  // of Vulkan; Vendor
   uint64_t memory = 0;               // bytes of its largest one
   uint32_t places = 0x76543210;      // which sums a lane holds (matrix.slang)
 
-  // What no driver tells and is measured per vendor; the members say why
-  void made_by(uint32_t vendor, int widest_wave, bool can_round) {
-    addresses = fp32 = vendor == NVIDIA, constant_registers = vendor == QUALCOMM || vendor == IMAGINATION, asks_to_round = vendor == NVIDIA && can_round;
-    if (vendor == ARM) texels = true, busy = 32;  // two cores with 1024 lanes each: describe() asks the newer drivers
-    pixel_lanes = vendor == INTEL ? 0 : std::min(vendor == SAMSUNG ? 32 : 64, widest_wave), sets_lanes = vendor == SAMSUNG;
-  }
   // For a GPU without 16-bit arithmetic there are the kernels on buffers, with filters in fp32
   void only_fp32() { fp16 = constant_registers = texels = false, fp32 = true; }
   std::string shape() const { return std::to_string(M) + "x" + std::to_string(N); }                          // in the names of the kernels

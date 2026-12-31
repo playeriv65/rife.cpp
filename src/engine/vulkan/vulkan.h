@@ -327,7 +327,7 @@ class Vulkan {
   std::future<const std::vector<uint32_t>&> unpacking_;  // the kernels, on a thread of its own while the driver starts
   std::shared_ptr<Compiler> compiler_;
   VkPhysicalDeviceLimits limits_{};
-  uint32_t timestamp_bits_ = 0, max_subgroups_ = 0;
+  uint32_t timestamp_bits_ = 0;
   std::map<uint32_t, std::pair<Place, size_t>> pieces_;  // per type of memory: free from here, bytes left
   Buf stage_;                                            // for upload and download
   size_t staged_ = 0;                                    // bytes of it that `setup_` reads

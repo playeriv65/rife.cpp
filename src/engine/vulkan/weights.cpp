@@ -211,7 +211,7 @@ std::vector<float> scales(const Layer& l, const Rows& r, int N) {
   return v;
 }
 
-std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO) {
+std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO, bool half_products) {
   std::vector<uint16_t> f;
   for (size_t n = 0; n < r.size(); n += CO)
     for (int t = 0; t < l.taps; ++t)
@@ -219,6 +219,9 @@ std::vector<uint16_t> plain_filter(const Layer& l, const Rows& r, int CO) {
         for (int j = 0; j < CO; j += 4)
           for (int k = 0; k < 4; ++k)
             for (int o = 0; o < 4; ++o) f.push_back(n + j + o < r.size() ? l.at(r[n + j + o], t, i + k) : 0);
+  // On GPUs that flush small half products to zero, keep two more powers of two. plain.slang undoes it before the bias.
+  if (half_products)
+    for (uint16_t& x : f) x = float_to_half(4 * half_to_float(x));
   return f;
 }
 

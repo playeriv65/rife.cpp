@@ -352,7 +352,7 @@ EXPORT(rife_web_release) void rife_web_release(char* memory) { delete[] memory; 
 struct Settings {
   rife_video video;
   int realtime, network_height, off;  // rife_options
-  int nvidia;                         // Device::made_by
+  int nvidia;                         // WGSL cannot request round-to-nearest for half conversions
   int fp16, busy, group_memory, shared_in_buffer, maps_in_images;
   int chroma_location;  // rife_frame
 };
@@ -362,8 +362,8 @@ EXPORT(rife_web_open) int rife_web_open(const char* model, uint32_t bytes, const
     static_assert(sizeof(Settings) == 19 * sizeof(int));
     std::memcpy(&s, values, sizeof(s));
     Device d;
-    d.made_by(s.nvidia ? NVIDIA : 0, 0, false), d.fp16 = s.fp16, d.busy = s.busy, d.group_memory = s.group_memory, d.shared_in_buffer = s.shared_in_buffer,
-                                                d.constant_registers = s.maps_in_images, d.ahead = s.realtime;
+    d.fp32 = s.nvidia, d.fp16 = s.fp16, d.busy = s.busy, d.group_memory = s.group_memory, d.shared_in_buffer = s.shared_in_buffer,
+    d.constant_registers = s.maps_in_images, d.ahead = s.realtime;
     player =
         std::make_unique<Player>(Model(std::vector<char>(model, model + bytes), "given"), s.video, d, s.realtime, s.network_height, s.off, s.chroma_location);
   });

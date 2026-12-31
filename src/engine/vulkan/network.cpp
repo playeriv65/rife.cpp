@@ -266,8 +266,6 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
     s.luma = vk.images(W, H, {luma}, &s.luma_memory)[0];
     s.features = vk.images(W / model.feature_stride, H / model.feature_stride, {feature}, &s.features_memory)[0];
   }
-  if (vk.d.constant_registers)
-    for (PlaneMap& m : half) m = plane_map(H / 2, W / 2, 2);
   for (size_t k = 0; k < scales.size(); ++k) {
     const int hk = H / scales[k], wk = W / scales[k];
     if (scales[k] > 1) {
@@ -281,8 +279,6 @@ Network::Network(Vulkan& vulkan, PackedWeights& w, const Frames& f, Size picture
       }
       continue;
     }
-    if (vk.d.constant_registers)
-      for (PlaneMap& m : quarter) m = plane_map(H / 4, W / 4, 3);
     const int grid = model.blocks[k].output_grid();
     const std::vector<Img> m = vk.images(W / grid, H / grid, {{f4, 8}, {f1, 2}}, &level[k]);
     flow[k] = m[0], mask[k] = m[1];
@@ -305,12 +301,31 @@ const Program& Network::part(const std::string& key, const std::function<void(Pr
   return parts.emplace(key, std::move(p)).first->second;
 }
 
+// Changing the layout changes both ends of a map. Time all its producers and readers together, then cut individual convolutions.
+void Network::with_maps(Program& p, const std::string& layer, bool large, const std::function<void()>& make) {
+  const Device& d = vk.d;
+  const bool can_fuse = rgb() && (d.rows() || d.generation) && layer != Cuts::kEncoder;
+  const bool choose = d.fp16 && !eight() && (can_fuse || (!d.interleaved && (large || d.plain || d.chip_memory)));
+  layout = choose ? d.cuts.of(layer, H * W) : Cuts::Cut{};
+  if (!layout[0]) {
+    if (large && d.constant_registers && (layer == Cuts::kEncoder || d.full_planes))
+      layout[0] = Cuts::PLANE_MAPS;
+    else if (d.texels)
+      layout[0] = Cuts::TEXELS;
+  }
+  if (layout[0] == Cuts::PLANE_MAPS && !half[0].im.i)
+    for (PlaneMap& m : half) m = plane_map(H / 2, W / 2, 2);
+  make();
+  if (timing_maps)
+    for (Launch& x : p) x.layer = choose ? layer : "", x.places = H * W;
+}
+
 Program Network::encode(int slot, bool full_range, int chroma_location) {
   full_range |= frames.video.rgb != 0;
   Program p = part("reduce " + std::to_string(slot) + (full_range ? " full" : "") + (rgb() ? " chroma " + std::to_string(chroma_location) : ""),
                    [&](Program& q) { rgb() ? reduce_rgb(q, slot, full_range, chroma_location) : reduce(q, slot, full_range); });
   const Program& f = part("features " + std::to_string(slot), [&](Program& q) {
-    features(q, slot);
+    with_maps(q, Cuts::kEncoder, true, [&] { features(q, slot); });
     if (!weights.model.area_inputs) return;
     average(q, slot, false), q.back().parallel = true;  // beside the encoder it would slow that one down
     average(q, slot, true);
@@ -341,9 +356,9 @@ Program Network::blocks_at(int i, int j, float run, int last) {
   };
   for (int k = 0; k <= last; ++k) {
     if (scales[k] == 1)
-      add(at(k), [&](Program& q) { full_resolution_block(q, k, i, j); });
+      add(at(k), [&](Program& q) { with_maps(q, Cuts::kFull, true, [&] { full_resolution_block(q, k, i, j); }); });
     else
-      add(at(k) + (k == last ? "last" : ""), [&](Program& q) { coarse_block(q, k, k == last, i, j); });
+      add(at(k) + (k == last ? "last" : ""), [&](Program& q) { with_maps(q, at(k) + "maps", false, [&] { coarse_block(q, k, k == last, i, j); }); });
   }
   return at_time(p, run);
 }
@@ -471,9 +486,9 @@ Layer PackedWeights::layer(const std::string& name) const {
   // behind the full-resolution block comes no other block that would read its features
   return Layer(model, name, model.blocks[std::stoi(name.substr(6))].scale == 1 ? 5 : 13);
 }
-Bind PackedWeights::constants(const std::string& name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make) {
-  if (vk_.d.constant_registers || vk_.d.fp32) return Bind::uniform(get<float>(name + part, [&] { return make(layer(name)); }));
-  return Bind::uniform(get<uint16_t>(name + part, [&] {
+Bind PackedWeights::constants(const std::string& name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make, bool pairs) {
+  if (!pairs) return Bind::uniform(get<float>(name + part, [&] { return make(layer(name)); }));
+  return Bind::uniform(get<uint16_t>(name + part + ".pairs", [&] {
     std::vector<uint16_t> v = halves(make(layer(name)));
     v.resize(static_cast<size_t>(tiles(static_cast<int>(v.size()), 8)) * 8);
     return v;
@@ -526,7 +541,8 @@ Network::ConvMap Network::shape(int hh, int ww, int channels, int margin, bool p
   m.copies = !m.plain && !vk.d.interleaved && !parity && !chip && ::tiles(hh * ww, M) * 4 < ::tiles(hh * (ww + margin) - margin, M) * 3;
   m.pitch = ww + (m.copies ? 0 : margin), m.base = margin * m.pitch + margin;
   m.plane = ::tiles(hh * m.pitch + 2 * m.base + 2 * M, 64) * 64;  // the last matrix load may start anywhere before the last pixel
-  if (m.plain && vk.d.texels) m.pitch = ::tiles(ww + 2 * margin, 16) * 16, m.base = margin * m.pitch + margin, m.plane = (hh + 2 * margin) * m.pitch;
+  if (m.plain && layout[0] == Cuts::TEXELS)
+    m.pitch = ::tiles(ww + 2 * margin, 16) * 16, m.base = margin * m.pitch + margin, m.plane = (hh + 2 * margin) * m.pitch;
   const int planes = parity ? 4 : m.copies ? 3 : 1;
   // a lane that holds a whole pixel writes its channels in one piece, 8 at a time; else the 16 x 16 values of a step lie together
   const int pixel = ::tiles(channels, 8) * 8;
@@ -545,17 +561,23 @@ Network::PlaneMap Network::plane_map(int hh, int ww, int channel_groups) {
 }
 // chip: where in the on-chip memory
 const Network::ConvMap& Network::map(const std::string& n, int hh, int ww, int channels, int margin, bool parity, size_t* chip, int size, bool plain) {
-  const auto it = maps.find(n);
+  const std::string key = chip ? n + ".chip" : layout[0] == Cuts::TEXELS ? n + ".texels" : n;
+  const auto it = maps.find(key);
   if (it != maps.end()) return it->second;
   ConvMap m = shape(hh, ww, channels, margin, parity, chip, size, plain);
   const int high = static_cast<int>(m.bytes / 16) / m.pitch + 8;  // all planes and channels, and a lane may begin at the last row
-  if (m.plain && vk.d.texels && std::max(m.pitch, high) <= vk.d.image_size) {
+  if (m.plain && layout[0] == Cuts::TEXELS && std::max(m.pitch, high) <= vk.d.image_size) {
     m.im = vk.images(m.pitch, high, {{VK_FORMAT_R32G32B32A32_UINT, 16}}, &m.buf)[0];
-    if (m.im.at || m.im.pitch != size_t{16} * m.pitch) vk.refuse("its images have gaps between the rows");
+    if (m.im.at) vk.refuse("its images do not start with the first texel");
+    const int pitch = static_cast<int>(m.im.pitch / 16);
+    if (pitch != m.pitch) {
+      m.plane = m.plane / m.pitch * pitch, m.next = m.next / m.pitch * pitch, m.cs = m.cs / m.pitch * pitch;
+      m.pitch = pitch, m.base = margin * (pitch + 1);
+    }
   } else {
     m.buf = chip ? vk.tile_buffer(m.bytes, *chip) : vk.buffer(m.bytes);
   }
-  return maps.emplace(n, m).first->second;
+  return maps.emplace(key, m).first->second;
 }
 
 // ------------------------------------------------------------------------------------------------------------ layers
@@ -647,7 +669,7 @@ void Network::features(Program& p, int slot) {
   return tensor_features(p, slot);
 #endif
   const int stride = weights.model.feature_stride;
-  if (vk.d.fused_encoder()) {
+  if (vk.d.fused_encoder() && layout[0] != Cuts::PLANE_MAPS) {
     const EncoderArgs a = {H / 2, W / 2, static_cast<int>(slots[slot].features.pitch / (eight() ? 1 : 2))};
     const bool rows = vk.d.filter_rows;  // on A40 and L40S the driver fills the lanes faster
     const Buf& f = weights.get<uint16_t>("encoder.w", [&] {
@@ -675,11 +697,11 @@ void Network::features(Program& p, int slot) {
                           ::tiles(W / 2, ENCODER_W), ::tiles(H / 2, ENCODER_H)));
     return;
   }
-  if (!vk.d.constant_registers) {
+  if (layout[0] != Cuts::PLANE_MAPS) {
     const auto half_map = [&](const char* n) { return &map(n, H / 2, W / 2, 16, 1, false, nullptr, 2, true); };
     const ConvMap* m[2] = {half_map("encoder a"), half_map("encoder b")};
     const PlaneArgs a = {H / 2, W / 2, 0, 0, m[0]->pitch, 0, m[0]->base, m[0]->next / 8};
-    const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
+    const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); }, !vk.d.fp32);
     p.push_back(vk.launch(of_input("enc0_conv") + arithmetic(), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), m[0]->buf, first}, a,
                           ::tiles(W / 2, 16), ::tiles(H / 2, 8)));
     for (int i = 0; i < 2; ++i) conv(p, "lrelu", "encoder", "encoder." + std::to_string(i + 1), *m[i], m[1 - i], rows(0, 16), taps(*m[i], 1));
@@ -690,7 +712,8 @@ void Network::features(Program& p, int slot) {
   const uint32_t gx = ::tiles(W / 2, 16), gy = ::tiles(H / 2, 8);
   const Bind first = weights.constants("encoder.0", "", [](const Layer& x) { return uniform(x, rows(0, 16)); });
   p.push_back(vk.launch(of_input("enc0"), "encoder", {tex(slots[slot].luma, Vulkan::NEAREST_BORDER), half[0].im, first}, a, gx, gy));
-  for (int i = 0; i < 2; ++i) plane_conv(p, "enc_conv", "encoder", "encoder." + std::to_string(i + 1), half[i], half[1 - i], {8, 8}, STRIP_ENC);
+  for (int i = 0; i < 2; ++i)
+    plane_conv(p, "enc_conv", "encoder", "encoder." + std::to_string(i + 1), half[i], half[1 - i], {8, 8}, layout[1] ? layout[1] : STRIP_ENC);
   const Bind last = weights.constants("encoder.3", "", [&](const Layer& x) { return stride == 1 ? uniform_transposed(x) : uniform(x, rows(0, 4)); });
   p.push_back(vk.launch(stride == 1 ? "enc3" : "enc3_half", "encoder", {tex(half[0].im, Vulkan::NEAREST), slots[slot].features, last}, a, gx, gy));
 }
@@ -716,14 +739,17 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   else
     while (!(dense && lanes >= enough) && parts < 32 && (steps >= parts * 12 || lanes * parts * 5 < enough * 2)) parts *= 2;
   int across = parts == 1 && !texels ? 32 : a.w <= 16 ? a.w : 8, outs = 1;
-  if (given[0]) across = given[0], parts = given[1];
-  const bool pointers = in.buf.address && !texels && !given[2];
+  if (given[0] && given[1]) across = given[0], parts = given[1];
+  constexpr int kLargest = 256;  // lanes of a group: 8 pixels, 32 parts
+  const bool fits = given[2] >= std::max(4, vk.d.least_lanes) && given[2] <= vk.d.most_lanes && given[2] * vk.d.most_waves >= kLargest;
+  const int wave = vk.d.sets_lanes && fits ? given[2] : 0;
+  const bool pointers = in.buf.address && !texels && (given[2] == 2 || ((!given[2] || wave) && vk.d.pointers));
   while (parts > 1 && static_cast<size_t>(across) * parts * kRows * CO * (wide || !vk.d.fp16 ? 4 : 2) > vk.d.group_memory) parts /= 2;
   // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
   for (int i = 2; (parts > 1 || pointers || texels) && across * parts * i <= 128; ++i)
     if (tiles % i == 0) outs = i;
-  const std::string filter = name + ".w" + std::to_string(r.size());
-  const auto pack = [&] { return plain_filter(weights.layer(name), r, CO); };
+  const std::string filter = name + ".plain" + std::to_string(r.size());
+  const auto pack = [&] { return plain_filter(weights.layer(name), r, CO, vk.d.fp16 && !wide); };
   const Buf& b = weights.get<float>(name + ".b" + std::to_string(r.size()), [&] { return biases(weights.layer(name), r, CO); });
   std::vector<Bind> binds;
   if (texels) {  // places as row * 65536 + column
@@ -761,14 +787,15 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   }
   p.push_back(
       vk.launch(Kernel("plain_" + mode + (wide ? "_wide" : "") + (pointers ? "_pointers" : "") + (texels ? "_texels" : "") + (in_buffer ? "_in_buffer" : ""),
-                       {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, shared_sums}),
+                       {a.chunks, across * parts * outs, across, parts, outs, dense && parts == 1, shared_sums}, wave),
                 role, binds, a, gx, gy, gz));
 }
 
 // One layer. rows: the output channels in the order of the kernel. out: nullptr for a `last`, which writes the maps of block k
 void Network::conv(Program& p, const std::string& mode, const std::string& role, const std::string& name, const ConvMap& in, const ConvMap* out, const Rows& r,
                    const std::vector<int>& off, int k, [[maybe_unused]] int next_dilation) {
-  const std::string layer = mode + " " + std::to_string(in.values) + " " + std::to_string(r.size()) + " " + std::to_string(off.size());
+  const std::string layer =
+      (in.plain && !vk.d.plain ? "plain " : "") + mode + " " + std::to_string(in.values) + " " + std::to_string(r.size()) + " " + std::to_string(off.size());
   const int places = in.h * in.w;
   const size_t first = p.size();
   given = eight() ? Cuts::Cut{} : vk.d.cuts.of(layer, places);  // timed with fp16
@@ -983,7 +1010,9 @@ bool Network::shared_head(Program& p, const std::string& role, const std::string
   constexpr int wide = 2;
   const int nt = tiles_out / wide;  // all of them in one group: what it computes for its window serves once
   // A small map leaves the GPU short of groups: then two kernels are as fast or faster (block 1 with the released scales, on a Quadro RTX 6000)
-  if (tiles_out % wide || nt > 4 || (s > 1 && ::tiles(W / s / 2, 16) * (H / s / 2) * tiles_out < 5 * static_cast<int>(vk.d.busy))) return false;
+  if (layout[0] == Cuts::SEPARATE || tiles_out % wide || nt > 4 ||
+      (layout[0] != Cuts::FUSED && s > 1 && ::tiles(W / s / 2, 16) * (H / s / 2) * tiles_out < 5 * static_cast<int>(vk.d.busy)))
+    return false;
   HeadArgs a = {{}, H / s / 2, W / s / 2, out.pitch, 0, out.plane, out.base, 0, 0, s, out.cs};
   std::vector<Bind> binds = warped(k, slot0, slot1, &a.sj[0]);
   binds.insert(binds.begin() + 4, {out.buf, weights.shared_filter(name, rows(0, out.channels), kInputs)});
@@ -1001,17 +1030,20 @@ bool Network::shared_head(Program& p, const std::string& role, const std::string
 void Network::head(Program& p, int k, int slot0, int slot1, const std::string& kernel, const Bind& out, int pitch, int plane, int base, int y0, int count,
                    int next) {
   HeadArgs a = {{}, H / 2, W / 2, pitch, 0, plane, base, next, y0};
-  const Bind filter = weights.constants(at(k) + "entry.0", "", [&](const Layer& l) {
-    std::vector<float> f;
-    uniform_filter(f, l, rows(0, 12));
-    if (weights.model.blocks[k].image_stem) uniform_filter(f, weights.layer(at(k) + "maps"), rows(0, 12));
-    for (int i = 0; i < 12; ++i) f.push_back(l.bias(i));
-    return f;
-  });
+  const Bind filter = weights.constants(
+      at(k) + "entry.0", "",
+      [&](const Layer& l) {
+        std::vector<float> f;
+        uniform_filter(f, l, rows(0, 12));
+        if (weights.model.blocks[k].image_stem) uniform_filter(f, weights.layer(at(k) + "maps"), rows(0, 12));
+        for (int i = 0; i < 12; ++i) f.push_back(l.bias(i));
+        return f;
+      },
+      plane && !vk.d.fp32);
   std::vector<Bind> binds = warped(k, slot0, slot1, &a.sj[0]);
   binds.insert(binds.begin() + 4, {out, filter});
-  p.push_back(vk.launch(Kernel(kernel + arithmetic(), {weights.model.feature_stride, static_cast<int>(flows(k - 1).size())}), block(k, "input + entry.0"),
-                        binds, a, ::tiles(W / 2, 15), ::tiles(count ? count : H / 2, 15)));
+  p.push_back(vk.launch(Kernel(kernel + (plane ? arithmetic() : ""), {weights.model.feature_stride, static_cast<int>(flows(k - 1).size())}),
+                        block(k, "input + entry.0"), binds, a, ::tiles(W / 2, 15), ::tiles(count ? count : H / 2, 15)));
   p.back().time_at = offsetof(HeadArgs, tstep);
 }
 
@@ -1041,11 +1073,12 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
   size_t bytes = 0, from = 0;
   for (int i = 0; i < count; ++i)
     bytes += shape(wanted[i].h, wanted[i].w, wanted[i].channels, wanted[i].margin, wanted[i].parity, true, wanted[i].size).bytes + kChipAlignment;
-  size_t* const chip = static_cast<size_t>(hk) * wk * 64 > (2 << 20) && bytes <= vk.tile_heap() ? &from : nullptr;
+  const bool local = layout[0] == Cuts::ON_CHIP || (!layout[0] && static_cast<size_t>(hk) * wk * 64 > (2 << 20));
+  size_t* const chip = local && bytes <= vk.tile_heap() ? &from : nullptr;
   const ConvMap* made[5];
   for (int i = 0; i < count; ++i)
     made[i] = &map(wanted[i].name, wanted[i].h, wanted[i].w, wanted[i].channels, wanted[i].margin, wanted[i].parity, chip, wanted[i].size);
-  if (eight() && !made[0]->rest.b) maps.at(wanted[0].name).rest = vk.buffer(static_cast<size_t>(made[0]->plane) * 4 * 16);
+  if (eight() && !made[0]->rest.b) maps.at(wanted[0].name + (chip ? ".chip" : "")).rest = vk.buffer(static_cast<size_t>(made[0]->plane) * 4 * 16);
   const ConvMap &cat = *made[0], &m = *made[1], *const x[2] = {made[2], made[3]}, &end = count == 5 ? *made[4] : *x[n & 1];
   for (const ConvMap* i : {&cat, &m, x[0], x[1]})
     if (i->on_chip) {
@@ -1067,13 +1100,16 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
 }
 
 void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
-  if (!vk.d.constant_registers) return full_resolution_matrix(p, k, slot0, slot1);
+  if (layout[0] != Cuts::PLANE_MAPS) return full_resolution_matrix(p, k, slot0, slot1);
+  if (!quarter[0].im.i)
+    for (PlaneMap& m : quarter) m = plane_map(H / 4, W / 4, 3);
   const PlaneMap &m = half[0], *x = quarter;
   const Block& b = weights.model.blocks[k];
   head(p, k, slot0, slot1, b.image_stem ? "b4_stem" : of_input("b4_head"), m.im, m.pitch, 0, 0);
-  plane_conv(p, "b4_conv1", block(k, "entry.1"), at(k) + "entry.1", m, x[0], {16, 8}, STRIP_CONV1);
+  plane_conv(p, "b4_conv1", block(k, "entry.1"), at(k) + "entry.1", m, x[0], {16, 8}, layout[1] ? layout[1] : STRIP_CONV1);
   const int n = static_cast<int>(b.dilations.size());
-  for (int j = 0; j < n; ++j) plane_conv(p, "b4_res", block(k, "resconv"), at(k) + "res." + std::to_string(j), x[j & 1], x[~j & 1], {8, 8, 8}, STRIP_RES);
+  for (int j = 0; j < n; ++j)
+    plane_conv(p, "b4_res", block(k, "resconv"), at(k) + "res." + std::to_string(j), x[j & 1], x[~j & 1], {8, 8, 8}, layout[2] ? layout[2] : STRIP_RES);
   const PlaneMap& last = x[n & 1];
   const bool cell = b.output_stride == 4;  // one place of the output per place of the map, not 4 x 4 in four launches
   for (int par = 0; par < (cell ? 1 : 4); ++par) {
@@ -1088,8 +1124,8 @@ void Network::full_resolution_block(Program& p, int k, int slot0, int slot1) {
 void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
   const Block& b = weights.model.blocks[k];
   const int hk = H / 4, wk = W / 4, n = static_cast<int>(b.dilations.size()), size = eight() ? 1 : 2;
-  const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes); };
-  const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
+  const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes, vk.d.lane_is_row()); };
+  const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size, vk.d.lane_is_row()), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
                 &end = eight() && n ? *quarter_map("z", 2) : *x[n & 1];  // what `last` reads has 16 bits
   if (b.image_stem || !shared_head(p, block(k, "input + entry.0"), at(k) + "entry.0", k, slot0, slot1, m))
     head(p, k, slot0, slot1,
@@ -1161,7 +1197,7 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
 }
 
 // The planes of the output frame, those of the same size in one launch. Those of another size take turns with them, kRows of the frame at a time: flow and mask
-// are then still in the cache (docs/vulkan.md). Not tried on Adreno
+// are then still in the cache (docs/vulkan.md). A negative cut takes each plane whole.
 void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, int columns) {
   const int slots[] = {slot0, slot1};
   std::vector<std::pair<Launch, const Frames::Plane*>> whole;
@@ -1179,11 +1215,15 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, in
     whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }
   constexpr int kRows = 64;
-  const int all = frames.plane[0].size.h, step = vk.d.constant_registers || vk.d.in_order ? all + 1 : kRows;
+  const int all = frames.plane[0].size.h, pixels = frames.plane[0].size.w * all;
+  const int rows = vk.d.cuts.of(Cuts::kOutput, pixels)[0];
+  const bool together = rows < 0 || vk.d.constant_registers || vk.d.in_order;
+  const int step = rows > 0 ? rows : together ? all + 1 : kRows;
   for (int y = 0; y < all; y += step)
     for (const auto& [launch, plane] : whole) {
       const int y0 = y >> plane->sub_y;
       p.push_back(launch);
+      if (timing_maps && !vk.d.in_order) p.back().layer = Cuts::kOutput, p.back().places = pixels;
       std::memcpy(p.back().args.data() + offsetof(OutputArgs, y0), &y0, sizeof(y0));
       p.back().groups[1] = ::tiles(std::min(step >> plane->sub_y, plane->size.h - y0), 8);
       p.back().parallel = true;

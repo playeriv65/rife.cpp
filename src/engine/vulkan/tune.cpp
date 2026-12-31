@@ -3,8 +3,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <memory>
-#include <set>
 #include <utility>
 
 #include "../../core/failure.h"
@@ -48,7 +48,10 @@ class Tuner {
   }
 
   Tuning run() {
-    for (const Shown& l : levels) choose(l), done();
+    for (const Shown& l : levels) {
+      if (!vk.d.in_order || (vk.d.generation && weights.model.rgb)) choose(l, true);
+      choose(l, false), done();
+    }
     return confirm();
   }
 
@@ -76,8 +79,8 @@ class Tuner {
   }
 
   // A new frame and the one before it, `cuts` as they shall be
-  Program frame(const Shown& l, const Cuts& cuts) {
-    vk.d.cuts = cuts, l.network->cut_again();
+  Program frame(const Shown& l, const Cuts& cuts, bool layouts = false) {
+    vk.d.cuts = cuts, l.network->cut_again(layouts);
     Program p = l.frames->prepare(1);
     for (const Program& q : {l.network->encode(1, false, 0), l.network->flow_at(0, 1, Network::kMiddle, l.block),
                              l.network->output(0, 1, Network::kMiddle, Network::kMiddle, l.block, 0)})
@@ -92,35 +95,61 @@ class Tuner {
   static double total(const std::vector<double>& ms) { return std::accumulate(ms.begin(), ms.end(), 0.); }
   [[noreturn]] static void busy() { throw Failure(RIFE_BUSY, "other programs use the GPU, or its clock does not settle; nothing is changed"); }
 
-  // Ways that were the best for some layer of a Quadro RTX 6000, an A40 or an L40S
-  std::vector<Cuts::Cut> ways() const {
+  std::vector<Cuts::Cut> ways(const std::string& layer, bool layouts) const {
     const Device& d = vk.d;
+    if (layouts) {
+      if (layer == Cuts::kOutput) return {{-1}, {64}, {256}};
+      const bool large = layer == Cuts::kEncoder || layer == Cuts::kFull;
+      std::vector<Cuts::Cut> all;
+      if ((large || d.plain) && d.map_images) {
+        all.push_back({Cuts::BUFFERS});
+        if (d.plain) all.push_back({Cuts::TEXELS});
+        if (large) {
+          all.push_back({Cuts::PLANE_MAPS});
+          all.push_back({Cuts::PLANE_MAPS, 32, 16});
+          all.push_back({Cuts::PLANE_MAPS, 256, 256});
+        }
+      }
+      if (!large && d.chip_memory && !d.plain) all.insert(all.end(), {{Cuts::BUFFERS}, {Cuts::ON_CHIP}});
+      if (weights.model.rgb && (d.rows() || d.generation) && layer != Cuts::kEncoder) all.insert(all.end(), {{Cuts::FUSED}, {Cuts::SEPARATE}});
+      return all;
+    }
 #ifdef RIFE_METAL
     return {{4, 1, 4}, {4, 2, 4}, {4, 4, 4}, {4, 8, 4}, {2, 1, 4}, {2, 4, 4}, {4, 1, 2}, {4, 4, 2}, {2, 1, 2}, {2, 2, 2}, {2, 8, 2}, {3, 1, 4}, {3, 2, 4}};
 #endif
     if (d.interleaved)
       return {{1, 8, 1}, {2, 8, 1}, {1, 4, 2}, {2, 4, 2}, {1, 2, 2}, {2, 2, 2}, {3, 2, 2}, {4, 2, 2}, {1, 1, 2}, {2, 1, 2}, {3, 1, 2}, {4, 1, 2}};
-    if (d.lane_is_row()) return {{1}, {24}, {96}};
-    if (!d.plain) return {{1, 8, 1}, {2, 8, 1}, {2, 4, 2}, {2, 1, 4}, {4, 1, 4}, {8, 1, 1}, {3, 1, 2}, {4, 1, 2}, {3, 3, 2}, {4, 2, 2}, {2, 3, 2}};
+    if (!d.plain && layer.rfind("plain ", 0) != 0) {
+      if (d.lane_is_row()) return {{1}, {24}, {96}};
+      return {{1, 8, 1}, {2, 8, 1}, {2, 4, 2}, {2, 1, 4}, {4, 1, 4}, {8, 1, 1}, {3, 1, 2}, {4, 1, 2}, {3, 3, 2}, {4, 2, 2}, {2, 3, 2}};
+    }
     std::vector<Cuts::Cut> all = {{8, 32}, {16, 4}, {8, 8}, {32, 1}, {16, 8}, {16, 16}, {32, 8}, {32, 2}, {8, 16}};
-    if (d.addresses) all.push_back({0, 0, 1});
+    if (d.addresses) all.push_back({0, 0, d.pointers ? 1 : 2});
+    if (d.sets_lanes && !d.matrix)
+      for (int lanes = std::max(4, d.least_lanes); lanes <= d.most_lanes; lanes *= 2) all.push_back({0, 0, lanes});
     return all;
   }
 
   // For the layers of a level that no other one had: every way in turn, inside of whole frames
-  void choose(const Shown& l) {
+  void choose(const Shown& l, bool layouts) {
     using Layer = std::pair<std::string, int>;
-    std::set<Layer> layers;
-    const Program present = frame(l, {});
-    for (const Launch& x : present)
-      if (!x.layer.empty() && (!cuts.layers.count(x.layer) || !cuts.layers[x.layer].count(x.places))) layers.insert({x.layer, x.places});
-    if (layers.empty()) return;
+    std::map<Layer, std::vector<Cuts::Cut>> choices;
+    const Program present = frame(l, cuts, layouts);
+    size_t count = 0;
+    for (const Launch& x : present) {
+      const Layer key{x.layer, x.places};
+      if (x.layer.empty() || choices.count(key) || cuts.layers[x.layer].count(x.places)) continue;
+      auto& list = choices[key];
+      list = ways(x.layer, layouts);
+      count = std::max(count, list.size());
+    }
+    if (!count) return;
     std::vector<Program> programs = {present};
-    std::vector<Cuts::Cut> cut = {{}};
-    for (const Cuts::Cut& way : ways()) {
-      Cuts all;
-      for (const auto& [layer, places] : layers) all.layers[layer][places] = way;
-      programs.push_back(frame(l, all)), cut.push_back(way);
+    for (size_t i = 0; i < count; ++i) {
+      Cuts all = cuts;
+      for (const auto& [key, list] : choices)
+        if (i < list.size()) all.layers[key.first][key.second] = list[i];
+      programs.push_back(frame(l, all, layouts));
     }
     std::vector<std::unique_ptr<Stamped>> timed;
     for (const Program& p : programs) go_on(), timed.push_back(std::make_unique<Stamped>(vk, Timed::repeated(p, 2)));  // the first frame wakes the caches
@@ -131,18 +160,22 @@ class Tuner {
     const Clock::time_point begin = Clock::now();
     for (size_t r = 0; r < 12 || (r < 40 && seconds_since(begin) < 1); ++r) {
       go_on();
-      for (const Layer& x : layers) times[x].emplace_back(timed.size(), 0.);
+      for (const auto& [key, list] : choices) times[key].emplace_back(list.size() + 1, 0.);
       for (size_t i = 0; i <= timed.size(); ++i) {  // there and back, the present way at both ends
         const size_t way = (r & 1 ? timed.size() - i : i) % timed.size();
         const Program& p = programs[way];
         const std::vector<double> ms = timed[way]->run();
         if (!way) whole.push_back(total(ms));
         for (size_t n = 0; n < p.size(); ++n)
-          if (const auto it = times.find({p[n].layer, p[n].places}); it != times.end()) it->second.back()[way] += ms[p.size() + n] / (way ? 1 : 2);
+          if (const auto it = times.find({p[n].layer, p[n].places}); it != times.end() && way < it->second.back().size())
+            it->second.back()[way] += ms[p.size() + n] / (way ? 1 : 2);
       }
     }
     if (!steady(whole)) busy();
-    for (const auto& [layer, rounds] : times) cuts.layers[layer.first][layer.second] = cut[fastest_way(rounds)];
+    for (const auto& [layer, rounds] : times) {
+      const size_t best = fastest_way(rounds);
+      cuts.layers[layer.first][layer.second] = best ? choices.at(layer)[best - 1] : Cuts::Cut{};
+    }
   }
 
   // Whole frames of both kinds in turn. Cuts of a level that is slower with them, or shows another picture, go, and then the other levels are timed again
@@ -155,12 +188,13 @@ class Tuner {
         const Program before = frame(l, {}), after = frame(l, cuts);
         const auto [ms, shares] = compare(before, after);
         const double middle = at_share(shares, 0.5);
-        const bool same = middle == 1, right = same || same_picture(*l.frames, before, after), won = right && faster(shares, 0.01);
+        const bool same = shares.size() == 1, right = same || same_picture(l, before, after), won = right && faster(shares, 0.01);
         t.gains.push_back({l.video.width, l.video.height, l.lines, l.block + 1, ms, won ? ms * middle : ms});
         gains |= won;
         if (!same && (!right || middle > 1)) {
-          for (const Launch& x : after)
-            if (!x.layer.empty()) cuts.layers[x.layer][x.places] = {};
+          for (const Program& p : {after, frame(l, cuts, true)})
+            for (const Launch& x : p)
+              if (!x.layer.empty()) cuts.layers[x.layer][x.places] = {};
           again = true;
           break;
         }
@@ -174,8 +208,9 @@ class Tuner {
 
   // ms of a frame as it was, and what the other one takes of that in every round; {1} if they are the same
   std::pair<double, std::vector<double>> compare(const Program& before, const Program& after) {
-    const bool same =
-        std::equal(before.begin(), before.end(), after.begin(), after.end(), [](const Launch& a, const Launch& b) { return a.kernel.key() == b.kernel.key(); });
+    const bool same = std::equal(before.begin(), before.end(), after.begin(), after.end(), [](const Launch& a, const Launch& b) {
+      return a.kernel.key() == b.kernel.key() && std::equal(std::begin(a.groups), std::end(a.groups), std::begin(b.groups));
+    });
     constexpr int kTogether = 3;
     const auto timed = [&](const Program& p) {
       std::vector<char> ends(kTogether * p.size(), 0);
@@ -198,9 +233,18 @@ class Tuner {
     return {mean(ms), same ? std::vector<double>{1} : shares};
   }
 
-  bool same_picture(const Frames& f, const Program& before, const Program& after) {
+  bool same_picture(const Shown& l, const Program& before, const Program& after) {
+    const Frames& f = *l.frames;
     std::vector<uint8_t> made[2];
-    for (int i = 0; i < 2; ++i) vk.run(i ? after : before), made[i].resize(f.words * 4), vk.download(f.output, made[i].data(), made[i].size());
+    // Slot 0 stays encoded between measurements. For the picture both frames must use the same encoder.
+    for (const int i : {1, 0}) {
+      vk.d.cuts = i ? cuts : Cuts{};
+      l.network->cut_again();
+      vk.run(l.network->encode(0, false, 0));
+      vk.run(i ? after : before);
+      made[i].resize(f.words * 4);
+      vk.download(f.output, made[i].data(), made[i].size());
+    }
     double sum = 0;
     for (size_t i = 0; i < made[0].size(); ++i) sum += std::pow(made[0][i] - made[1][i], 2);
     return sum <= 0.065 * static_cast<double>(made[0].size());  // 60 dB

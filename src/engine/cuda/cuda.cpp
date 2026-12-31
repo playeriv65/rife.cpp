@@ -224,8 +224,9 @@ Vulkan::Vulkan(int gpu, const std::string&, bool, const std::string&) : cuda_(st
   d.name = name, d.driver = driver_version(), d.generation = generation(c.device);
   if (d.generation < kFirst) refuse(kTooOld);
   d.units = attribute(c.device, ATTRIBUTE_UNITS), d.busy = 6 * d.units;
-  d.M = d.N = 16, d.lanes = 32, d.matrix = d.fp32_sums = d.fp32 = d.in_order = d.interleaved = true, d.tick_ns = 1;
-  d.group_memory = attribute(c.device, ATTRIBUTE_SHARED);
+  d.group_memory = static_cast<size_t>(attribute(c.device, ATTRIBUTE_SHARED)), d.lanes = attribute(c.device, ATTRIBUTE_WARP);
+  if (d.lanes != 32) refuse("the matrix kernels need warps of 32 threads");
+  d.M = d.N = 16, d.matrix = d.fp32_sums = d.fp32 = d.in_order = d.interleaved = true, d.tick_ns = 1;
   Context context = nullptr;
   CHECK(DevicePrimaryCtxRetain(&context, c.device));
   c.context = context;

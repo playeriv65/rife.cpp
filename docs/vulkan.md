@@ -21,8 +21,8 @@
 - Needed: Vulkan 1.1 (the kernels are SPIR-V 1.3) with `storageBuffer16BitAccess`, `scalarBlockLayout` (core in 1.2, before that `VK_EXT_scalar_block_layout`) and `shaderStorageImageExtendedFormats`. The engine asks for features,
   not for a version, and takes each from the core or from its extension (`Features` in `vulkan.cpp`). Without `shaderFloat16` the kernels compute in fp32 ("Without fp16 arithmetic" below). Matrix steps need
   a driver with Vulkan 1.3, because Slang writes their kernels only as SPIR-V 1.6, and `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope`, `subgroupSizeControl`, `computeFullSubgroups`. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
-  16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step `plain.slang` computes the convolutions. On Adreno, with
-  it or without, the encoder and the full-resolution block are in `planes.slang`.
+  16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step `plain.slang` computes the convolutions. The encoder and the full-resolution block can each
+  use `planes.slang` instead, with their own choice of map layout and strip height (see "Tuning").
 - Which kernels: the fastest that the driver has what is needed for, on every GPU alike. "Is the picture right?" below says what happens where those fail. Right pictures of matrix steps have been seen on NVIDIA, AMD's RDNA 3 and Adreno 8xx.
 
 # Measured
@@ -368,7 +368,7 @@ A new GPU could time the candidates by itself and keep the fastest, instead of f
 | the same right after a pause of the GPU, matrix kernels | 39 of 60 | 3 of 30 | 29 of 30 |
 
 - So it finds what the rules say, and errs when the clock is still rising, by up to 4.8% of a frame. One repeat takes 0.06 to 1.5 s; the kernels of four other rules 2.3 s more on the Quadro with an empty cache.
-- The number of the vendor would go in one condition (`addresses`), for more code than that. How NVIDIA's lanes hold a matrix (`filter_rows`) is asked from the GPU already.
+- The driver reports buffer addresses and the shader cores. The engine also asks how the lanes hold a matrix (`filter_rows`).
 - **Arithmetic** can be asked with exact values instead of times. On the Quadro 1018 of 1024 sums of fp16 pairs were wrong and 64 of 64 values cut off, as the vendor's number says. With 580.196.11 all are right, at the speed of
   fp32: nothing to gain from a kernel more at every start.
 - The best cut for every layer by itself, timed inside of frames, gains more, but compiles 140 to 240 more kernels and errs beside other programs. So a person starts that, once: next section.
@@ -379,12 +379,17 @@ FFTW and CLBlast measure too, [FFTW](https://www.fftw.org/doc/Words-of-Wisdom_00
 
 `rife device.tune` (`rife_tune`, `src/engine/vulkan/tune.cpp`) looks for the best cut of every layer on the GPU itself, for all levels at 1080p and 4K:
 
+First the tuner times the launches that share a map together, including the first writer and last reader. An encoder can win with images and the last block with buffers.
+A GPU with 64 × 64 steps uses plain convolutions for the buffer version of these small layers. The tuner then tries the cuts of the individual convolutions with the chosen maps.
+Both passes use the same file and measurements.
+
 1. New frames until the clock has settled. Then every way in turn, there and back, two frames each, 12 to 40 rounds, with a timestamp behind every launch. The present cut is timed twice per round.
 2. A layer takes another way only if the first half of the rounds picks it and the second half confirms it: 1% faster in the median, and faster in three of four rounds.
 3. Whole frames of both kinds in turn, 1 2 2 1. Where a level is slower, or its picture differs by less than 60 dB, its cuts go and everything is compared again. If no level gains 1%, all stays as it was.
 4. If a fifth of the frames of the present kind are more than 5% off their middle, other programs use the GPU: `RIFE_BUSY`, nothing is kept. A program that loads the GPU evenly slows both kinds alike and is not noticed.
 
-The result is `tuned-<UUID of the GPU>.txt` beside the checks: driver, version and kernels that it is for, the cut of every layer by kind, channels and size of its map, and what the levels gain. `rife_open` reads it. A film of
+The result is `tuned-<UUID of the GPU>.txt` beside the checks. Its header begins with `blocks`, followed by the driver, version and kernels. Older files stored a block index in place of a count and are ignored in full.
+`rife_open` reads the cut of every layer by kind, channels and size of its map. The file also records what the levels gain. A film of
 another shape takes the cut of the map that is closest in size, up to a quarter larger or smaller, else the rules. Kernels that lose are not saved; those that win are compiled into the cache at the end. The CUDA engine is only
 tuned by `bench_cuda --tune`, which keeps nothing.
 

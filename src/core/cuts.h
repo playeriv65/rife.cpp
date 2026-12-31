@@ -9,8 +9,11 @@
 #include <string>
 
 struct Cuts {
+  // For layers that share maps, the kind of map and two strip heights. Zero keeps the initial choice.
+  enum Maps { DEFAULT, BUFFERS, PLANE_MAPS, TEXELS, ON_CHIP, FUSED, SEPARATE };
+  static constexpr const char *kEncoder = "encoder maps", *kFull = "full maps", *kOutput = "output rows";
   // With matrix steps: tiles of output channels per wave, waves that share a sum, tiles of pixels per group; with those of 64 x 64 the waves of the whole layer
-  // alone. Without: pixels in a row per group, lanes that share a sum, and 1 for buffers that are bound instead of pointers. 0: by the rules
+  // alone. Without: pixels per row, lanes sharing a sum, and a binding (1), pointer (2) or subgroup size (4 and up).
   using Cut = std::array<int, 3>;
   std::map<std::string, std::map<int, Cut>> layers;  // by kind and channels, then by the places of the map
 
