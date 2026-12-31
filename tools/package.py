@@ -7,7 +7,8 @@
   python tools/package.py put <signed> <work>              puts them back, signed
   python tools/package.py pack <parts> <work> <output>     the archives
   python tools/package.py dart <sha256sum.txt>             the Dart package takes the libraries of this version, by the list of its release
-  python tools/package.py pages <aar or apk>...            whether its libraries run on phones with memory pages of 16 KB
+  python tools/package.py pages <aar or apk>...            whether its libraries run on phones with memory pages of 16 KB, and those for ARM64 are protected
+  python tools/package.py protected <library or program>... whether those for Android on ARM64 check returns and jumps (PAC, BTI)
   python tools/package.py check                            whether the files of the Dart package name one version, and none that is still to come
 
 <parts> has what the jobs of .github/workflows/native.yml made: native-<system>/native.tar with `program`, `plugin` and `library`, and the Python packages (*.whl). Prints a table of the packages with their
@@ -176,6 +177,9 @@ def update(native, system, work):
 def build(parts, assets, work):
     for system in SYSTEMS:
         shutil.unpack_archive(parts / f'native-{system}/native.tar', work, filter='data')
+        if system == 'linux-arm64':
+            for file in sorted(p for p in (work / 'native').rglob('*') if p.is_file()):
+                signs(file.name, file.read_bytes())
         packages(work / 'native', system, assets, work)
         if system in UPDATED:
             update(work / 'native', system, work)
@@ -217,6 +221,10 @@ def pack(parts, work, out):
         # The version is only in the name of the archive, not in those of what it holds
         archive(folder, folder.name.replace('rife.cpp-', f'rife.cpp-{version()}-'), out)
     for file in sorted(parts.rglob('*.whl')):
+        if file.name.endswith('linux_2_28_aarch64.whl'):
+            with zipfile.ZipFile(file) as z:
+                for entry in z.namelist():
+                    signs(f'{file.name}: {entry}', z.read(entry))
         shutil.copy(file, out / file.name)
         print(f'| {file.name} | {file.stat().st_size / 1e6:.1f} |')
 
@@ -257,6 +265,52 @@ def check():
         raise SystemExit(f'the versions in dart/ do not agree, include/rife.h has {version()}: {found}')
 
 
+ARM64 = 183  # e_machine of ELF
+
+
+def arm64(data):
+    return data[:5] == b'\x7fELF\2' and struct.unpack_from('<H', data, 18)[0] == ARM64
+
+
+def segments(data):
+    """The program headers of an ELF file, of 32 or 64 bits: type, ..., alignment"""
+    wide = data[4] == 2
+    (first,) = struct.unpack_from('<Q' if wide else '<I', data, 32 if wide else 28)
+    size, count = struct.unpack_from('<HH', data, 54 if wide else 42)
+    return [struct.unpack_from('<IIQQQQQQ' if wide else '<8I', data, first + i * size) for i in range(count)]
+
+
+def protected(name, data):
+    """A file for Android on ARM64 has to be marked for BTI and PAC, which the linker does only if every object in it is"""
+    if not arm64(data):
+        return
+    features = 0
+    for kind, _, at, _, _, size, *_ in segments(data):
+        if kind != 0x6474E553:  # PT_GNU_PROPERTY: one note with the properties, each padded to 8 bytes
+            continue
+        here = at + 16
+        while here < at + size:
+            tag, length = struct.unpack_from('<II', data, here)
+            if tag == 0xC0000000:  # GNU_PROPERTY_AARCH64_FEATURE_1_AND
+                (features,) = struct.unpack_from('<I', data, here + 8)
+            here += 8 + (length + 7 & ~7)
+    if features & 3 != 3:
+        raise SystemExit(f'{name}: not marked for BTI and PAC')
+
+
+def signs(name, data):
+    """The files for Linux on ARM64 sign return addresses (PAC). No mark says so beside zig's runtime of C++, so the instruction is looked for"""
+    if arm64(data) and not any(
+        word in (0xD503233F, 0xD503237F) for (word,) in struct.iter_unpack('<I', data[: len(data) & ~3])
+    ):
+        raise SystemExit(f'{name}: no return address is signed (PAC)')
+
+
+def protect(*files):
+    for file in files:
+        protected(file.name, file.read_bytes())
+
+
 def pages(*files):
     """What Android asks for: every part of a library that is loaded, and its place in an app that does not compress it, begin at a multiple of 16 KB"""
     page = 1 << 14
@@ -264,13 +318,8 @@ def pages(*files):
         with zipfile.ZipFile(file) as z, file.open('rb') as raw:
             for entry in (e for e in z.infolist() if e.filename.endswith('.so')):
                 data = z.read(entry)
-                wide = data[4] == 2
-                (first,) = struct.unpack_from('<Q' if wide else '<I', data, 32 if wide else 28)
-                size, count = struct.unpack_from('<HH', data, 54 if wide else 42)
-                parts = [
-                    struct.unpack_from('<IIQQQQQQ' if wide else '<8I', data, first + i * size) for i in range(count)
-                ]
-                least = min(p[7] for p in parts if p[0] == 1)  # PT_LOAD: its alignment
+                protected(f'{file.name}: {entry.filename}', data)
+                least = min(p[7] for p in segments(data) if p[0] == 1)  # PT_LOAD: its alignment
                 raw.seek(entry.header_offset + 26)
                 at = entry.header_offset + 30 + sum(struct.unpack('<HH', raw.read(4)))
                 if least % page or (file.suffix == '.apk' and entry.compress_type == zipfile.ZIP_STORED and at % page):
@@ -295,5 +344,6 @@ if __name__ == '__main__':
             'pack': pack,
             'dart': dart,
             'pages': pages,
+            'protected': protect,
             'check': check,
         }[step](*map(Path, folders))

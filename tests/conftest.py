@@ -37,6 +37,18 @@ if not GPU:
     (Path(no_cuda.name) / 'libcuda.so.1').touch()  # programs that a test starts find this file, which is no library
     os.environ['LD_LIBRARY_PATH'] = os.pathsep.join(filter(None, (no_cuda.name, os.environ.get('LD_LIBRARY_PATH'))))
 
+# tools/ci.sh sanitize preloads the sanitizer's runtime into Python, which loads our libraries. Programs that Python starts and that are not Python must not get
+# it: curl hangs with it, and our programs are linked with it
+if 'libclang_rt.asan' in os.environ.get('LD_PRELOAD', '') and os.environ.get('PYTEST_XDIST_WORKER'):
+    preload, start = os.environ.pop('LD_PRELOAD'), subprocess.Popen.__init__
+
+    def started(self, args, *rest, env=None, **options):
+        if isinstance(args, list) and args[0] == sys.executable:
+            env = {**(os.environ if env is None else env), 'LD_PRELOAD': preload}
+        start(self, args, *rest, env=env, **options)
+
+    subprocess.Popen.__init__ = started
+
 if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
         if not (GPU and name.startswith('VK_')):  # that is for the tests without a GPU

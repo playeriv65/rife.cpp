@@ -51,7 +51,10 @@ def made(tmp_path):
         with tarfile.open(parts / f'native-{system}/native.tar', 'w') as t:
             t.add(tmp_path / system / 'native', 'native')
         if system in WHEELS:
-            write(parts / f'wheel-{system}/rife_cpp-{ENGINE}-py3-none-{WHEELS[system]}.whl')
+            wheel = parts / f'wheel-{system}/rife_cpp-{ENGINE}-py3-none-{WHEELS[system]}.whl'
+            wheel.parent.mkdir(parents=True)
+            with zipfile.ZipFile(wheel, 'w') as z:
+                z.writestr('rife/librife.so', wheel.name)
     write(assets / package.DEFAULT_MODEL)
 
     work, out = tmp_path / 'work', tmp_path / 'out'
@@ -196,3 +199,25 @@ def test_android_libraries_fit_pages_of_16_kb(tmp_path, bits, align, at, right):
     else:
         with pytest.raises(SystemExit, match='16 KB'):
             package.pages(tmp_path / 'app.apk')
+
+
+@pytest.mark.parametrize('features', [0, 1, 2, 3])
+def test_arm64_needs_both_branch_protections(features):
+    note = struct.pack('<III4sIIII', 4, 16, 5, b'GNU\0', 0xC0000000, 4, features, 0)
+    header = struct.pack('<16sHHIQQQIHHHHHH', b'\x7fELF\2\1', 3, 183, 1, 0, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+    data = header + struct.pack('<II6Q', 0x6474E553, 4, 120, 0, 0, len(note), len(note), 8) + note
+    if features == 3:
+        package.protected('librife.so', data)
+    else:
+        with pytest.raises(SystemExit, match='BTI'):
+            package.protected('librife.so', data)
+
+
+@pytest.mark.parametrize('word, signed', [(0xD503233F, True), (0xD503201F, False)])
+def test_arm64_of_linux_signs_returns(word, signed):
+    data = struct.pack('<16sHHI', b'\x7fELF\2\1', 3, 183, 1) + struct.pack('<I', word)
+    if signed:
+        package.signs('librife.so', data)
+    else:
+        with pytest.raises(SystemExit, match='PAC'):
+            package.signs('librife.so', data)

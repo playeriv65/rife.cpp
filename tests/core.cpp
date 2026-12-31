@@ -1,7 +1,9 @@
 // For the tests of what needs no GPU: test_timeline.py, which goes through two hours of frames, test_choice.py, test_intervals.py, test_compiler.py, ...
+#include <climits>
 #include <cstring>
 #include <future>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -287,3 +289,10 @@ EXPORT int dsp_stalled_return() {
   returned.wait(std::chrono::milliseconds(0), [&] { cancelled = false; });
   return cancelled;
 }
+
+// Wrong on purpose: tools/ci.sh sanitize asks for both and passes only if each is found, so that it cannot pass without the sanitizers
+EXPORT int past_the_end(int at) {
+  const std::unique_ptr<int[]> one(new int[1]());
+  return one[at];
+}
+EXPORT int too_large(int add) { return INT_MAX + add; }
