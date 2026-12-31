@@ -82,8 +82,8 @@ static inline void dma_set(volatile Dma* d, void* dst, const void* src, uint32_t
   *(Dma*)d = (Dma){.next = 0,
                    .dst_stride = dst_stride,
                    .desc_size = 1,
-                   .dst_bypass = 1,
-                   .src_bypass = 1,
+                   .dst_bypass = __HVX_ARCH__ >= 73,
+                   .src_bypass = __HVX_ARCH__ >= 73,
                    .src = (uint32_t)src,
                    .dst = (uint32_t)dst,
                    .row = row,
@@ -106,14 +106,37 @@ static inline void dma_link(volatile Dma* tail, volatile Dma* d) {
 // Written as numbers, because the released LLVM 23 has no names for them; the encodings are those of LLVM's main branch, HexagonDepInstrInfo.td (Apache-2.0).
 // HMX_<register> is its number; bits 14 and 15 end the packet, 14 alone goes on.
 asm(".irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31\n .set HMX_r\\n, \\n\n .endr");
+// v69 already stores with unit scale. Loading the later scale table clips the output.
+#if __HVX_ARCH__ < 73
+static inline void hmx_bias(const void* p) { (void)p; }
+#else
 // bias = mxmem2(p)
 static inline void hmx_bias(const void* p) { asm volatile(".word 0x9200c3fe | HMX_%0 << 16" : : "r"(p) : "memory"); }
+#endif
 // mxclracc.hf
 static inline void hmx_clear(void) { asm volatile(".word 0xa6e0c013"); }
 // Adds the product of n (at most 32) tiles of 32 input channels each, behind each other; bytes = n TILE - 1. The thread waits for the unit: scalar code
 // between two of these costs its full time. { activation.hf = mxmem(act, bytes):deep; weight.hf = mxmem(w, bytes) }
+static inline void hmx_product(const void* act, const void* w, int bytes) {
+#if __HVX_ARCH__ < 73
+  const int control = (bytes + 1) | 0x7c;
+#else
+  const int control = bytes;
+#endif
+  asm volatile(".word 0x920040e2 | HMX_%0 << 16 | HMX_%2 << 8, 0x9200e0ef | HMX_%1 << 16 | HMX_%3 << 8" : : "r"(act), "r"(w), "r"(control), "r"(bytes));
+}
 static inline void hmx_mul(const void* act, const void* w, int bytes) {
-  asm volatile(".word 0x920040e2 | HMX_%0 << 16 | HMX_%2 << 8, 0x9200e0ef | HMX_%1 << 16 | HMX_%2 << 8" : : "r"(act), "r"(w), "r"(bytes));
+#if __HVX_ARCH__ < 73
+  // A row of three taps at 192 channels takes 18 tiles. Keep the sums across the two products.
+  const int limit = 16 * TILE;
+  if (bytes >= limit) {
+    hmx_product(act, w, limit - 1);
+    act = (const uint8_t*)act + limit;
+    w = (const uint8_t*)w + limit;
+    bytes -= limit;
+  }
+#endif
+  hmx_product(act, w, bytes);
 }
 // Writes the sums and clears them (the form with :retain would keep them). mxmem(out, 0):after.hf = acc
 static inline void hmx_store(void* out) { asm volatile(".word 0xa6e0e004 | HMX_%0 << 16 | HMX_%1 << 8" : : "r"(out), "r"(0) : "memory"); }

@@ -62,7 +62,7 @@ Readiness queries can return unavailable during replacement. The GPU finishes th
 
 ## In packages
 
-`android/program.sh` packages all four DSP programs beside `librife.so`. Nothing in either comes from Qualcomm's Hexagon SDK, and none of its terms apply: a package with the DSP may be published
+`android/program.sh` packages all five DSP programs beside `librife.so`. Nothing in either comes from Qualcomm's Hexagon SDK, and none of its terms apply: a package with the DSP may be published
 like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too, as every part is downloaded by version and hash.
 
 ## Open parts
@@ -91,7 +91,7 @@ like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too
 ## Which devices
 
 The library looks for `librife_dsp_v<generation>.so` in the DSP search path. Each phone decides by the checks above.
-Even two v73 chips can give different results. The programs for v73, v75 and v79 compute the same bytes as v81 in the emulator.
+Even two v73 chips can give different results. Running the v69, v73, v75 and v79 programs on the same emulated v81 gives the same bytes as the v81 program. Changing the emulated CPU affects rounding (below).
 
 To measure a phone with USB debugging and adb, run `./test_device.sh` in the folder made by `bench/test_device.sh pack`.
 It checks the matrix product and pictures, then measures 24 to 60 playback, late frames, power and temperature.
@@ -104,12 +104,13 @@ It checks the matrix product and pictures, then measures 24 to 60 playback, late
 | v73 | 8 Gen 2 (SM8550), 8 MB | llama.cpp [2], MNN [4]: "8 Gen 2 or higher" | measured on Galaxy S23 Ultra |
 | v73 | 7+ Gen 3 (SM7675), 4 MB | none: products return zeros, and nothing reports it (measured on a Xiaomi Pad 7) | no: the first product is checked |
 | v73 | 8s Gen 3 (SM8635), 4 MB | reported wrong by users of llama.cpp [5], while its developers and those of ONNX Runtime [6] expect it to work | check on device |
-| v69, v68 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 888 (SM8350) | neither supports them | no |
+| v69 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 8 MB | [SM8450 measured without root](https://github.com/ggml-org/llama.cpp/pull/34082) | built, awaiting a phone test |
+| v68 | 888 (SM8350), 4 MB | [OnePlus 9 measurements](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/docs/backends.md#L188-L244) show fp16 HMX products and fp16 stores in an unsigned process; HVX also has fp16 | no program |
 
 The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP.
 
 [1] Generation and memory per chip: [ExecuTorch, qc_schema.py](https://github.com/pytorch/executorch/blob/main/backends/qualcomm/serialization/qc_schema.py). Names of the chips:
-[Wikipedia](https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips). Both read on 2026-12-22.
+[Wikipedia](https://en.wikipedia.org/wiki/List_of_Qualcomm_Snapdragon_systems_on_chips). Memory sizes checked on 2026-12-31.
 [2] [llama.cpp dcd387a](https://github.com/ggml-org/llama.cpp/tree/dcd387a412ca54e172a8d60eb71ef6753850c8ca/ggml/src/ggml-hexagon): `CMakeLists.txt` builds v73, v75, v79, v81; `ggml-hexagon.cpp` turns on unsigned processes
 (`DSPRPC_CONTROL_UNSIGNED_MODULE`); `htp/hmx-utils.h` multiplies fp16 tiles.
 [3] The same, docs/backend/snapdragon/README.md.
@@ -118,6 +119,40 @@ unsigned process as an option.
 
 [5] [llama.cpp issue 31645](https://github.com/ggml-org/llama.cpp/issues/31645): wrong with the matrix unit, right with `GGML_HEXAGON_NHMX=0`.
 [6] [onnxruntime-qnn issue 1284](https://github.com/onnxruntime/onnxruntime-qnn/issues/1284): "The SocModel doesn't support FP16".
+
+### Snapdragon 8 Gen 1 and 8+ Gen 1 (v69)
+
+[log2's code and measurements](https://github.com/ggml-org/llama.cpp/pull/34082) on Android 16 show four 128-byte HVX units and one fp16 HMX on SM8450.
+The [v69 changes](https://github.com/ggml-org/llama.cpp/pull/36159/files) give the differences used in `dsp/rt.h`:
+
+- HMX multiplies the same 32 by 32 fp16 tiles. A deep load takes at most 16. For N tiles the activation control is `(N * 2048) | 0x7c`, the weight control
+  `N * 2048 - 1`. A row of three taps at 192 channels takes 16 tiles then two, with one conversion of the accumulated sums to fp16 at the end.
+- The store `:after.hf` already has unit scale. Loading the v73 scale table with `bias = mxmem2` clips values near ±2. Our convolution bias is added later by HVX.
+  DMA uses the short descriptor with both bypass bits clear. The workers already lock HVX and the session keeps VTCM.
+- [LLVM's HVX intrinsics](https://github.com/llvm/llvm-project/blob/eca170c14ea99c4722742ca3eed28e061855a92b/clang/lib/Headers/hvx_hexagon_protos.h#L3807-L4322)
+  put every floating-point operation in `biased` and `leaky` at v68: add and multiply fp16 into qf16, convert back to fp16 and take the maximum.
+  The [signed integer conversions](https://github.com/llvm/llvm-project/blob/eca170c14ea99c4722742ca3eed28e061855a92b/clang/lib/Headers/hvx_hexagon_protos.h#L4589-L4635)
+  between i16 and fp16 or i32 and fp32 need v73. We use none of them.
+
+We ran the unmodified DSP libraries in [QEMU](https://github.com/qemu/qemu/commit/a8576ec53c3204c6335270e7b71270da272bf56a) with a harness that models firmware, DMA and HMX.
+It checks the control words, tile limit, scale loads and DMA flags. The host releases each block’s input after the preceding output.
+With synthetic inputs and weights (seed 12345), both matrix checks passed. On the same emulated v81 the encoder and all block outputs matched byte for byte
+at 512×32 (three blocks) and 512×128 (five blocks, 34,519 tile products including the matrix check). The longest loads were 16 and 18 tiles respectively for the two programs.
+On their respective CPUs the maximum absolute differences were 0.0009765625 and 0.00390625. In the five-block case 171,577 of 222,336 fp16 values differed,
+mean absolute difference 0.000105, all finite. An isolated HVX add followed by conversion from qf16 reproduced the rounding difference:
+fp16 bits `347a + 0fa0` gave `347b` on v69 and v73, `347c` on v81.
+
+The phone must advertise `UNSIGNED_PD_SUPPORT` and actually open the session. The non-root SM8450 run used the
+[unsigned loader](https://github.com/ggml-org/llama.cpp/blob/6ea86e84164929ef675bc0dbbfaef131f9117427/ggml/src/ggml-hexagon/ggml-hexagon.cpp#L2344-L2348).
+The Galaxy S22 firmware and SM8475 still need the startup checks.
+
+As of 2026-12-31, [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/6ea86e84164929ef675bc0dbbfaef131f9117427/ggml/src/ggml-hexagon/CMakeLists.txt#L130-L134)
+builds v73, v75, v79, v81 and v85. PR 36159 was closed for splitting. [MNN](https://github.com/alibaba/MNN/blob/87c05ce6f7c765d676e4f3c01582791f2a75b204/docs/inference/npu.md#L46-L52)
+lists v69 for QNN and [requires v73](https://github.com/alibaba/MNN/blob/87c05ce6f7c765d676e4f3c01582791f2a75b204/source/backend/hexagon/htp-ops-lib/README.md#L5) for its own kernels.
+[ExecuTorch](https://github.com/pytorch/executorch/blob/7899b1abb3600f9cde714508b4146264a5907e77/backends/qualcomm/serialization/qc_schema.py#L95-L97)
+targets both v69 chips through QNN with 8 MB of VTCM and [offers fp16](https://github.com/pytorch/executorch/blob/7899b1abb3600f9cde714508b4146264a5907e77/backends/qualcomm/utils/utils.py#L1135-L1147).
+[ONNX Runtime's QNN provider](https://github.com/onnxruntime/onnxruntime-qnn/blob/0ea261c21faf20cd281988455de342bf2cbe6092/docs/execution_providers/QNN-ExecutionProvider.md#L222-L247)
+accepts HTP 68 and 69. QAIRT 2.35 and later use fp16 for floating-point operations where the SoC supports floating-point models.
 
 ## Not started: 8 bits for the chips without fp16
 
