@@ -11,7 +11,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64) and Linux (x64, ARM64). The model comes along.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64), Linux (x64, ARM64) and Android (arm64). The model comes along where the table does not say otherwise.
 
 | file | |
 |---|---|
@@ -20,6 +20,8 @@ It comes as a command line program, a C library, a Python package, a filter for 
 | `rife_cpp-<version>-....whl` | Python package, with numpy arrays |
 | `rife.cpp-<version>-mpv-...` | filter for an mpv with VapourSynth |
 | `rife.cpp-<version>-comfyui.zip` | node for ComfyUI, needs the Python package |
+| `rife.cpp-<version>-program-android-arm64.tar.gz` | program and C library for Android 12 and later, without the model |
+| `rife.cpp-<version>-npm.tgz` | package for browsers, without the model |
 
 It runs on GPUs with a current driver. Without one the processor computes, more slowly, if it has AVX2 or is one of ARM under Linux ([docs/cpu.md](docs/cpu.md)). The engine has no other dependencies; two things around it can be missing:
 
@@ -90,12 +92,11 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 | device | pictures compared with PyTorch | date |
 |---|---|---|
-| Quadro RTX 6000, Linux | right | 2026-12-29 |
-| RTX PRO 6000 (Blackwell), L40S, Tesla V100, Linux | right | 2026-12-28 |
-| A40, Linux | right | 2026-12-25 |
+| Quadro RTX 6000, A40, L40S, RTX PRO 6000 (Blackwell), Linux | right | 2026-12-30 |
+| Tesla V100, Linux | right | 2026-12-28 |
 | H100, Linux | right | 2026-12-24 |
 | Radeon 780M, Windows | right | 2026-12-26 |
-| Snapdragon 8 Elite Gen 5, Android, the library | right | 2026-12-28 |
+| Snapdragon 8 Elite Gen 5, Android, its GPU alone and together with its NPU | right | 2026-12-30 |
 | without a GPU: processors with AVX2, and of ARM (a virtual computer of GitHub), Linux | right | 2026-12-29 |
 | Mesa's Vulkan for the processor, Linux, x64 and ARM64 | right | 2026-12-29 |
 | the same under Windows: program and Python package | a simple test picture only: right | 2026-12-29 |
@@ -123,6 +124,14 @@ The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RI
 
 **Python**: install the wheel; `rife.Interpolator()(first, second)` takes and returns numpy arrays, without PyTorch. [python](python/README.md)
 
+**Kotlin and Java on Android**: `rife.frames(pictures, fps = 60.0)` is a flow of pictures; Gradle gets the library by JitPack. [android](android/README.md)
+
+**C on Android**: the library in `rife.cpp-<version>-program-android-arm64.tar.gz` also computes on the NPU of a Snapdragon 8 Elite Gen 5. [docs/hexagon.md](docs/hexagon.md)
+
+**Swift on macOS and iOS**: a package for Xcode. [swift](swift/README.md)
+
+**Browsers**: new frames over a `<video>`, with WebGPU. [web/npm](web/npm/README.md)
+
 **Dart and Flutter**: `Interpolator(model).frames(film, fps: 60)` is a stream of pictures, off the isolate of the window; the build fetches the library. [dart](dart/README.md)
 
 **ComfyUI**: a node that gives a video more frames. [comfyui](comfyui/README.md)
@@ -148,9 +157,9 @@ Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/ho
 - [RIFE Kit](https://github.com/playeriv65/rife-kit) (no download yet): one button, 工具 > 接入播放器 (Tools > Set up a player), which can also undo it.
 - By hand: take `rife.cpp-<version>-mpv-windows-x64.zip` from the [latest release](https://github.com/playeriv65/rife.cpp/releases/latest), copy files into two folders and add one line. Steps (in Chinese): [players/mpv-lazy](players/mpv-lazy/README.md).
 
-## Coming
+## macOS
 
-Android: the library runs on a phone ([docs/android.md](docs/android.md)), there is no download yet; for apps there is a small package for Kotlin and Java, [android](android/README.md). The engine in the browser: [web](web/README.md). macOS: the engine and the program build from source, tested on a virtual M1 of GitHub on 2026-12-27 ([docs/metal.md](docs/metal.md)); there is no download yet. Apps for macOS and iOS: a Swift package, from version 0.2.2 on ([swift](swift/README.md)).
+The engine and the program build from source, with Metal and with Vulkan, tested on a virtual M1 of GitHub on 2026-12-30 ([docs/metal.md](docs/metal.md)). There is no download yet.
 
 ## Build
 

@@ -4,14 +4,14 @@
 
 RIFE 的高性能 C++ 实现。开源，无依赖。核显即可实时补帧 4K 视频。
 
-在你的显卡上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
+在你的 GPU 上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
 
-rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD 显卡，核显也行。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
+rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD GPU，核显也行。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
 有命令行程序、C 语言库、Python 包、mpv 滤镜和 ComfyUI 节点。带窗口、播放器和视频工具的应用是 [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)。
 
 ## 下载
 
-**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64）和 Linux（x64、ARM64），已带模型。
+**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64）、Linux（x64、ARM64）和 Android（arm64）。除表中注明的以外，都已带模型。
 
 | 文件 | |
 |---|---|
@@ -20,11 +20,13 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `rife_cpp-<版本>-....whl` | Python 包，输入输出是 numpy 数组 |
 | `rife.cpp-<版本>-mpv-...` | 滤镜，用于带 VapourSynth 的 mpv |
 | `rife.cpp-<版本>-comfyui.zip` | ComfyUI 节点，还需要 Python 包 |
+| `rife.cpp-<版本>-program-android-arm64.tar.gz` | 命令行程序和 C 库，用于 Android 12 及以上，不带模型 |
+| `rife.cpp-<版本>-npm.tgz` | 用于浏览器的包，不带模型 |
 
-显卡驱动更新到较新的版本即可。没有可用的显卡时由处理器计算，速度较慢，需要它支持 AVX2，或是 Linux 下的 ARM 处理器（[docs/cpu.md](docs/cpu.md)）。引擎本身没有其他依赖，只有两样东西可能要另装：
+GPU 驱动更新到较新的版本即可。没有可用的 GPU 时由处理器计算，速度较慢，需要它支持 AVX2，或是 Linux 下的 ARM 处理器（[docs/cpu.md](docs/cpu.md)）。引擎本身没有其他依赖，只有两样东西可能要另装：
 
 - **ffmpeg**：只有用命令行程序处理视频文件时需要（[安装方法](#第一条命令)）；处理图片，以及使用 C 库、Python 包和滤镜都不需要。
-- **Vulkan 加载器**：Windows 上由显卡驱动自带，Linux 上随 Mesa 驱动（AMD、Intel）一起安装。Ubuntu 上使用 NVIDIA 驱动时，如果缺少，安装 `libvulkan1`（Fedora 上叫 `vulkan-loader`）。
+- **Vulkan 加载器**：Windows 上由 GPU 驱动自带，Linux 上随 Mesa 驱动（AMD、Intel）一起安装。Ubuntu 上使用 NVIDIA 驱动时，如果缺少，安装 `libvulkan1`（Fedora 上叫 `vulkan-loader`）。
 
 ## 第一条命令
 
@@ -43,15 +45,15 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 完整写法功能更多：
 
 ```
-./rife device.list                                                     列出显卡
-./rife device.benchmark                                                测出每一级在这块显卡上有多快，并检查画面对不对
+./rife device.list                                                     列出 GPU
+./rife device.benchmark                                                测出每一级在这个 GPU 上有多快，并检查画面对不对
 ./rife video.slow_motion input=clip.mp4 slowdown=4                     慢动作
 ./rife video.interpolate input=clip.mov fps=23.976 format=editing      输出 ProRes 422 HQ，给剪辑软件用
 ```
 
 ## 速度
 
-1080p 算一张新画面的端到端平均用时：从提交给显卡到等它算完，单位毫秒。和放视频时一样，前一帧算过的部分直接沿用。画面算前算后都在显存里；读写视频、内存和显存之间的拷贝另算。
+1080p 算一张新画面的端到端平均用时：从提交给 GPU 到等它算完，单位毫秒。和放视频时一样，前一帧算过的部分直接沿用。画面算前算后都在显存里；读写视频、内存和显存之间的拷贝另算。
 
 | `level` | Radeon 780M（笔记本核显，2.7 GHz） | Quadro RTX 6000（2018 年） | Tesla V100（2017 年），没用矩阵单元 | L40S |
 |---|---:|---:|---:|---:|
@@ -61,10 +63,10 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `480/3` | 2.9 | 0.83 | 1.28 | 0.43 |
 | `360/3` | 2.6 | 0.75 | 1.08 | 0.39 |
 
-满载下一张接一张地测，画面是三个全尺寸平面（RGB 或 4:4:4），4:2:0 的视频用时更少。780M 的频率取决于笔记本：1.4 GHz 时显卡要算 1.5 倍的时间。P99、手机、文件大小、第一次启动，以及每个数的测法和日期见 [docs/numbers.md](docs/numbers.md)。
-NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入误差的差别，在 Quadro RTX 6000 上用时少 5%～13%：[docs/cuda.md](docs/cuda.md)。
+满载下一张接一张地测，画面是三个全尺寸平面（RGB 或 4:4:4），4:2:0 的视频用时更少。780M 的频率取决于笔记本：1.4 GHz 时 GPU 要算 1.5 倍的时间。P99、手机、文件大小、第一次启动，以及每个数的测法和日期见 [docs/numbers.md](docs/numbers.md)。
+NVIDIA RTX 20 系及以后的 GPU 可以用 `backend=cuda`，画面只有舍入误差的差别，在 Quadro RTX 6000 上用时少 5%～13%：[docs/cuda.md](docs/cuda.md)。
 画面已经在显存里的程序可以直接交给 Vulkan 引擎，不经过内存；解码器的纹理和张量原样传进来就行：[docs/shared_memory.md](docs/shared_memory.md)。
-24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络；1080p 下它的 LPIPS（衡量看得见的误差）不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按显卡的速度决定。见 [docs/levels.md](docs/levels.md)。
+24 帧补到 60 帧时，每个新画面有 20.8 ms 可用。级别写成“网络最多看到的行数/算到第几级”；`all/4` 是整幅画面跑完整个网络；1080p 下它的 LPIPS（衡量看得见的误差）不比 `720/4` 好。常用的有三个名字：`level=smooth`（360/3）、`balanced`（720/3）、`quality`（720/4），播放时按 GPU 的速度决定。见 [docs/levels.md](docs/levels.md)。
 
 和其他引擎的对比：Quadro RTX 6000，测法相同。前六项跑 RIFE 4.25 lite 的原版权重，后两项是自带的模型。[版本和设置](docs/numbers.md#beside-other-engines-ms)。
 
@@ -89,17 +91,16 @@ NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入
 
 | 设备 | 和 PyTorch 结果对比 | 日期 |
 |---|---|---|
-| Quadro RTX 6000，Linux | 正确 | 2026-12-29 |
-| RTX PRO 6000（Blackwell）、L40S、Tesla V100，Linux | 正确 | 2026-12-28 |
-| A40，Linux | 正确 | 2026-12-25 |
+| Quadro RTX 6000、A40、L40S、RTX PRO 6000（Blackwell），Linux | 正确 | 2026-12-30 |
+| Tesla V100，Linux | 正确 | 2026-12-28 |
 | H100，Linux | 正确 | 2026-12-24 |
 | Radeon 780M，Windows | 正确 | 2026-12-26 |
-| 骁龙 8 Elite Gen 5，Android，只测了库 | 正确 | 2026-12-28 |
-| 不用显卡，由处理器计算：支持 AVX2 的处理器和 ARM 处理器（GitHub 的虚拟机），Linux | 正确 | 2026-12-29 |
+| 骁龙 8 Elite Gen 5，Android，单用 GPU、GPU 和 NPU 一起用 | 正确 | 2026-12-30 |
+| 不用 GPU，由处理器计算：支持 AVX2 的处理器和 ARM 处理器（GitHub 的虚拟机），Linux | 正确 | 2026-12-29 |
 | Mesa 的 CPU 版 Vulkan，Linux，x64 和 ARM64 | 正确 | 2026-12-29 |
 | Mesa 的 CPU 版 Vulkan，Windows：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-29 |
 
-在一块显卡上第一次启动时，会先用矩阵单元的快速内核算一张测试图。画面不对或驱动出错，就自动换成不用矩阵单元、慢一些的内核（[docs/vulkan.md](docs/vulkan.md)）。
+在一个 GPU 上第一次启动时，会先用矩阵单元的快速内核算一张测试图。画面不对或驱动出错，就自动换成不用矩阵单元、慢一些的内核（[docs/vulkan.md](docs/vulkan.md)）。
 
 在别的设备上试过的话，欢迎[告诉我们结果](https://github.com/playeriv65/rife.cpp/issues/new/choose)。
 
@@ -122,6 +123,14 @@ NVIDIA RTX 20 系及以后的显卡可以用 `backend=cuda`，画面只有舍入
 
 **Python**：安装 wheel 后，`rife.Interpolator()(first, second)` 输入输出都是 numpy 数组，不需要 PyTorch。[python](python/README.md)
 
+**Android 的 Kotlin 和 Java**：`rife.frames(pictures, fps = 60.0)` 返回图片流，Gradle 通过 JitPack 获取库。[android](android/README.md)
+
+**Android 的 C 接口**：`rife.cpp-<版本>-program-android-arm64.tar.gz` 里的库还会使用骁龙 8 Elite Gen 5 的 NPU。[docs/hexagon.md](docs/hexagon.md)
+
+**macOS 和 iOS 的 Swift**：在 Xcode 里添加这个包。[swift](swift/README.md)
+
+**浏览器**：用 WebGPU 给 `<video>` 补帧。[web/npm](web/npm/README.md)
+
 **Dart 和 Flutter**：`Interpolator(model).frames(film, fps: 60)` 返回图片流，计算不占用界面所在的 isolate，构建时自动下载动态库。[dart](dart/README.md)
 
 **ComfyUI**：给视频补帧的节点。[comfyui](comfyui/README.md)
@@ -138,7 +147,7 @@ core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
 mpv --vf=vapoursynth=script.vpy video.mkv
 ```
 
-有了 `realtime`，显卡来不及时预设会自动换快一级；最快的一级也来不及，就少补几帧。写明的级别（`level="all/4"`）不会变。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
+有了 `realtime`，GPU 来不及时预设会自动换快一级；最快的一级也来不及，就少补几帧。写明的级别（`level="all/4"`）不会变。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
 
 ## MPV lazy 懒人包
 
@@ -147,9 +156,9 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 - [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)（还没有发布下载）：“工具 > 接入播放器”一个按钮完成，也能还原。
 - 手动：下载[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)里的 `rife.cpp-<版本>-mpv-windows-x64.zip`，复制到两个文件夹，加一行快捷键。步骤见 [players/mpv-lazy](players/mpv-lazy/README.md)。
 
-## 还没发布的
+## macOS
 
-Android：库已经能在手机上运行（[docs/android.md](docs/android.md)），还没有下载；给应用用的小库（Kotlin 和 Java）见 [android](android/README.md)。浏览器版见 [web](web/README.md)。macOS：引擎和命令行程序可以从源码编译，2026-12-27 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)），还没有下载。macOS 和 iOS 应用可以用 Swift 包，从 0.2.2 开始提供（[swift](swift/README.md)）。
+引擎和命令行程序可以从源码编译，支持 Metal 和 Vulkan，2026-12-30 在 GitHub 的虚拟 M1 上测试通过（[docs/metal.md](docs/metal.md)）。还没有编译好的下载。
 
 ## 编译
 

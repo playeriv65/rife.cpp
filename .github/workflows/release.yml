@@ -6,8 +6,9 @@
 #   rife.cpp-<version>-update-<system>   what RIFE Kit replaces of itself when it takes a newer engine
 #   rife.cpp-<version>-comfyui           node for ComfyUI, which needs the Python package
 #   rife-android.aar, .pom, -sources.jar  the library for apps on Android; JitPack takes it from here (android/jitpack.sh)
+#   rife.cpp-<version>-program-android-arm64  the program and the C library for Android, with the DSP of a Snapdragon (android/program.sh)
 #   rife.cpp-<version>-npm.tgz           the package for browsers (web/npm)
-# and sha256sum.txt over all of them. rife.cpp-<version>-program-android-arm64.tar.gz is made on a computer of one's own (android/program.sh) and put into the draft.
+# and sha256sum.txt over all of them.
 # When the release is published, its Python packages go to PyPI as they are, by trusted publishing: no secret in this repository.
 name: release
 on:
@@ -52,6 +53,7 @@ jobs:
           for name in rife-android rife-media3; do
             for end in .aar .pom -sources.jar; do cp build/maven/com/playeriv65/$name/*/$name-*[0-9]$end files/$name$end; done
           done
+      - run: ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865 ./program.sh files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android

@@ -34,14 +34,14 @@ By [JitPack](https://jitpack.io):
 ```kotlin
 repositories { maven("https://jitpack.io") }
 dependencies {
-    implementation("com.github.playeriv65:rife.cpp:f8abfa76fa")               // rife-android 0.2.2
+    implementation("com.github.playeriv65:rife.cpp:v0.2.3")               // rife-android
     // rife-media3, if you want it: the two lines together
-    implementation("com.github.playeriv65:rife.cpp:f8abfa76fa:media3@aar")
+    implementation("com.github.playeriv65:rife.cpp:v0.2.3:media3@aar")
     implementation("androidx.media3:media3-effect:1.11.2")
 }
 ```
 
-0.2.2 is asked for by the commit `f8abfa76fa`, not by its tag: the script in the tag `v0.2.2` gives JitPack nothing. The files are the ones of release `v0.2.2`. From the next version on the tag `v<version>` stands in place of the commit.
+The files are the ones of the release of that tag. 0.2.2 is asked for by the commit `f8abfa76fa`, not by its tag.
 
 ## Media3
 

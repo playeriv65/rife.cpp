@@ -22,8 +22,7 @@ names or folders changes without a word in the notes.
 The archives have the version in their name only: folders and files in them are always called the same, the model too, and `files.json` lists every file with size and SHA-256. Programs of others pin them one by one.
 
 - A changed engine always gets a new version number, also when only RIFE Kit needs it: what a version holds never changes, so that one number means one build. There are no releases of the engine by date.
-- Set the version in `include/rife.h`, write the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
-- The program for Android with the DSP of a Snapdragon is made on a computer of one's own, on Linux x86-64: `ANDROID_NDK=<r29> android/program.sh .` prints the line for `sha256sum.txt`; put both into the draft.
+- Set the version in `include/rife.h` and `android/README.md`, write the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
 - Publish: `gh release edit v<version> --draft=false --latest`.
 - When it is published, the workflow `release` runs once more and sends the three wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
@@ -70,7 +69,7 @@ What no test shows:
 
 ## The library for apps on Android
 
-The release holds `rife-android` and `rife-media3`, each as `.aar`, `.pom` and `-sources.jar`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag or a commit the first time; the script takes the release of the version in `include/rife.h`.
+The release holds `rife-android` and `rife-media3`, each as `.aar`, `.pom` and `-sources.jar`. They compute on the GPU; the program for the DSP of a Snapdragon is only in `rife.cpp-<version>-program-android-arm64.tar.gz`. Apps get it from there by [JitPack](https://docs.jitpack.io/building/), which runs `android/jitpack.sh` when somebody asks for a tag or a commit the first time; the script takes the release of the version in `include/rife.h`.
 No account is needed:
 
 ```
@@ -79,7 +78,7 @@ dependencies { implementation("com.github.playeriv65:rife.cpp:v<version>") }   /
 ```
 
 JitPack gets one package of the two: it cannot serve several of a repository with a dot in its name. It finds only what `mvn` installed and wrote into the log. After publishing a release, ask for
-`https://jitpack.io/com/github/playeriv65/rife.cpp/v<version>/build.log`, which builds it, and put the new version into `android/README.md`.
+`https://jitpack.io/com/github/playeriv65/rife.cpp/v<version>/build.log`, which builds it.
 
 Maven Central would also have it, for apps that take nothing else: **you** register at https://central.sonatype.com the name `com.playeriv65` (a TXT record of the domain) or `io.github.playeriv65` (by the login with GitHub) and make a GPG key. It asks for a signature of every
 file and a `-javadoc.jar`, which may be a placeholder. What is published there stays for good.
