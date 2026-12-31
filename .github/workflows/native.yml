@@ -71,8 +71,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {system: windows-x64, os: windows-2025, cuda: 'ON', vapoursynth: 'ON'}
-          - {system: windows-arm64, os: windows-11-arm, cuda: 'OFF', vapoursynth: 'OFF'} # no CUDA and no VapourSynth there
+          - {system: windows-x64, os: windows-2025, cuda: 'ON', vapoursynth: 'ON', toolset: ''}
+          - {system: windows-arm64, os: windows-11-arm, cuda: 'OFF', vapoursynth: 'OFF', toolset: ClangCL} # no CUDA, no VapourSynth; MSVC does not compile the NEON loops
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -84,9 +84,8 @@ jobs:
         with:
           name: cuda-kernels
           path: cuda_kernels
-      - if: matrix.system == 'windows-arm64' # clang-cl, as MSVC does not compile the NEON loops; a Python for ARM, as uv would take one for x64
+      - if: matrix.system == 'windows-arm64' # a Python for ARM, as uv would take one for x64
         run: |
-          echo CMAKE_GENERATOR_TOOLSET=ClangCL >> "$GITHUB_ENV"
           echo UV_PYTHON=cpython-3.12-windows-aarch64-none >> "$GITHUB_ENV"
           echo RIFE_SKIPS="windows windows-arm" >> "$GITHUB_ENV"
       - if: matrix.system == 'windows-arm64' # the Dart package, tests/test_dart.py
@@ -98,7 +97,7 @@ jobs:
       - run: |
           vapoursynth=()
           [ ${{ matrix.vapoursynth }} = OFF ] || vapoursynth=(-DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')")
-          cmake -S . -B build -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON "${vapoursynth[@]}" -DRIFE_CUDA=${{ matrix.cuda }} -DRIFE_CUDA_KERNELS="$(cygpath -m "$PWD")/cuda_kernels"
+          cmake -S . -B build ${{ matrix.toolset && format('-T {0}', matrix.toolset) }} -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON "${vapoursynth[@]}" -DRIFE_CUDA=${{ matrix.cuda }} -DRIFE_CUDA_KERNELS="$(cygpath -m "$PWD")/cuda_kernels"
       - run: cmake --build build --config Release --parallel 4
       - run: tools/ci.sh test
       - if: matrix.system == 'windows-arm64' # the network on the processor, its NEON loops, against the reference
@@ -113,7 +112,7 @@ jobs:
       - name: Python package
         run: |
           uv run python tools/package.py model models
-          uv build --wheel python -o wheels -C cmake.define.RIFE_CUDA=${{ matrix.cuda }} -C cmake.define.RIFE_CUDA_KERNELS="$(cygpath -m "$PWD")/cuda_kernels"
+          uv build --wheel python -o wheels ${{ matrix.toolset && format('-C cmake.args=-T{0}', matrix.toolset) }} -C cmake.define.RIFE_CUDA=${{ matrix.cuda }} -C cmake.define.RIFE_CUDA_KERNELS="$(cygpath -m "$PWD")/cuda_kernels"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ matrix.system }}

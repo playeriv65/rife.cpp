@@ -92,7 +92,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
   set_source_files_properties(src/engine/cpu/avx2.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/arch:AVX2,-mavx2;-mfma;-mf16c>")
 elseif(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Windows)$" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
   if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC") # all its vectors are one type, whatever they hold
-    message(FATAL_ERROR "Windows on ARM needs clang-cl, a part of Visual Studio: cmake -T ClangCL, or CMAKE_GENERATOR_TOOLSET=ClangCL in the environment")
+    message(FATAL_ERROR "Windows on ARM needs clang-cl, a part of Visual Studio: cmake -T ClangCL; with pip -C cmake.args=-TClangCL")
   endif()
   target_sources(rife_cpu PRIVATE src/engine/cpu/neon.cpp)
 endif()
