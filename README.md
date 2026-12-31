@@ -96,9 +96,9 @@ The new frames are not bit for bit those of the original PyTorch code:
 | H100, Linux | right | 2026-12-24 |
 | Radeon 780M, Windows | right | 2026-12-26 |
 | Snapdragon 8 Elite Gen 5, Android, its GPU alone and together with its NPU | right | 2026-12-30 |
-| without a GPU: processors with AVX2, and of ARM (a virtual computer of GitHub), Linux | right | 2026-12-29 |
+| without a GPU: processors with AVX2, Linux; of ARM, Linux and Windows (virtual computers of GitHub) | right | 2026-12-31 |
 | Mesa's Vulkan for the processor, Linux, x64 and ARM64 | right | 2026-12-29 |
-| the same under Windows: program and Python package | a simple test picture only: right | 2026-12-29 |
+| the same under Windows, x64 and ARM64: program and Python package | a simple test picture only: right | 2026-12-31 |
 
 The first start on a GPU computes a test picture with the fast kernels for its matrix units. If it is wrong or the driver fails, slower kernels that need none take over by themselves ([docs/vulkan.md](docs/vulkan.md)).
 

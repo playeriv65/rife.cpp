@@ -95,9 +95,9 @@ NVIDIA RTX 20 系及以后的 GPU 可以用 `backend=cuda`，画面只有舍入�
 | H100，Linux | 正确 | 2026-12-24 |
 | Radeon 780M，Windows | 正确 | 2026-12-26 |
 | 骁龙 8 Elite Gen 5，Android，单用 GPU、GPU 和 NPU 一起用 | 正确 | 2026-12-30 |
-| 不用 GPU，由处理器计算：支持 AVX2 的处理器和 ARM 处理器（GitHub 的虚拟机），Linux | 正确 | 2026-12-29 |
+| 不用 GPU，由处理器计算：支持 AVX2 的处理器，Linux；ARM 处理器，Linux 和 Windows（GitHub 的虚拟机） | 正确 | 2026-12-31 |
 | Mesa 的 CPU 版 Vulkan，Linux，x64 和 ARM64 | 正确 | 2026-12-29 |
-| Mesa 的 CPU 版 Vulkan，Windows：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-29 |
+| Mesa 的 CPU 版 Vulkan，Windows，x64 和 ARM64：命令行程序和 Python 包 | 只试了一张简单的测试图，正确 | 2026-12-31 |
 
 在一个 GPU 上第一次启动时，会先用矩阵单元的快速内核算一张测试图。画面不对或驱动出错，就自动换成不用矩阵单元、慢一些的内核（[docs/vulkan.md](docs/vulkan.md)）。
 
