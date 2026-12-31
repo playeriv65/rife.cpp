@@ -1,0 +1,4 @@
+{
+  "list": "{\n \"schema\": 1,\n \"signed\": 1798705049,\n \"engines\": [\n  {\n   \"version\": \"0.2.3\",\n   \"packages\": {\n    \"windows-x64\": {\n     \"url\": \"https://github.com/playeriv65/rife.cpp/releases/download/v0.2.3/rife.cpp-0.2.3-update-windows-x64.zip\",\n     \"size\": 6402395,\n     \"sha256\": \"3ac1fefc7844ad658cf4e191c452ae7fb518dccf3bb2800cb5a7aa2155e0c9b2\"\n    },\n    \"linux-x64\": {\n     \"url\": \"https://github.com/playeriv65/rife.cpp/releases/download/v0.2.3/rife.cpp-0.2.3-update-linux-x64.tar.gz\",\n     \"size\": 3820849,\n     \"sha256\": \"aea30b5f21c5ee29c8a32bf6047ca95dd87dff6d3fe3364bdd417ad6492306c1\"\n    }\n   }\n  }\n ]\n}",
+  "signature": "jPnRVCPxdYB0rq40q8mLTf4OtaGXFdJ/EWn7Mb0QgC1drUXyFSRU8eORyprGMDCQp4XWcpoA7fDbG+Cp10xdDg=="
+}
