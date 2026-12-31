@@ -110,10 +110,11 @@ class BenchClock : public Clock {
     // Prepare before the timed frames so compiling the probe cannot leave the GPU idle before the reading.
     const int lanes = vk.d.group_lanes < 256 ? 128 : 256;
     const Buf a = vk.buffer((lanes + 3) * 16), k = vk.buffer(512);
-    vk.upload(a, std::vector<uint32_t>(a.size / 4, 1).data(), a.size);
+    vk.upload(a, std::vector<uint32_t>(a.size / 4, 0x38003800).data(), a.size);
     vk.upload(k, std::vector<float>(k.size / 4, 0.5f).data(), k.size);
     const Kernel kernel(std::string(vk.d.fp16 ? "probe_mad16_" : "probe_mad32_") + std::to_string(lanes));
-    probe = std::make_unique<Timed>(vk, Program{vk.launch(kernel, "clock", {a, a, Bind::uniform(k)}, Rates::Args{64, 0, 0, 0, 0, 0}, kThreads / lanes)}, 1);
+    probe = std::make_unique<Timed>(
+        vk, Program{vk.launch(kernel, "clock", {a, vk.buffer(kThreads * 16), Bind::uniform(k)}, Rates::Args{64, 0, 0, 0, 0, 0}, kThreads / lanes)}, 1);
 #endif
   }
 

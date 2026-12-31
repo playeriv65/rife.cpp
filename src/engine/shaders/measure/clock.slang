@@ -33,5 +33,5 @@ void main(uint lane : SV_GroupIndex) {
     [loop] for (int k = 0; k < a.n; ++k)
       UNROLL for (int r = 0; r < 16; ++r) v = v * 0.999 + 1e-3;
   }
-  if (v == 1234.5) o[0] = uint2(0);
+  if (lane == 0 && v == 1234.5) o[0] = uint2(0);
 }

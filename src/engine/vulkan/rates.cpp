@@ -21,24 +21,29 @@ Rates::Rates(Vulkan& vulkan, bool warm)
       clock(vulkan),
       a(vulkan.buffer(kBig)),
       b(vulkan.buffer(kBig)),
-      half(vulkan.buffer(512)),
+      factors(vulkan.buffer(512)),
       ab{a, b},
-      constants{a, b, Bind::uniform(half)},
+      constants{a, b, Bind::uniform(factors)},
       noise_(noise(kBig / 2)),
       warm_(warm) {
   vk.upload(a, noise_.data(), kBig);
-  vk.upload(half, noise_.data(), 512);
+  float k[128];
+  for (size_t i = 0; i < 128; ++i) k[i] = 0.5f + (noise_[i] & 1023) / 2048.f;
+  vk.upload(factors, k, sizeof(k));
 }
 
-Rates::Rate Rates::best(const Program& p, int reps) {
-  Sampled t(clock, Timed::repeated(p, reps), 1);
+Rates::Rate Rates::best(const Program& p, int reps, const Launch* prepare) {
+  Program all = Timed::repeated(p, reps);
+  if (prepare) all.insert(all.begin(), *prepare);
+  Sampled t(clock, all, 1, prepare != nullptr);
   WarmUp warm_up;
   if (!warm_) keep_busy(warm_up, [&] { return std::vector<double>{t.run()[0].ms}; });
   warm_ = true;
   Rate r{1e9, 0};
   double total = 0;
   for (int i = 0; i < 2 || (i < 6 && total < 400) || total < least_ms; ++i) {
-    const Sampled::Sample v = t.run()[0];
+    Sampled::Sample v = t.run()[0];
+    if (prepare) v.ms -= t.launch.front().ms;
     if (v.ms <= 0) throw Failure(RIFE_FAILED, "the GPU timestamp did not advance during the measurement");
     if (i && v.ms < r.value) r = {v.ms, v.mhz > 0 ? v.mhz : r.mhz};  // a short run can lie between two marks of the clock
     total += v.ms;
@@ -80,17 +85,24 @@ Rates::Memory Rates::memory(size_t kb, const std::vector<Bind>& x, bool only_rea
   // A range larger than the caches is read and written once per launch: launches of a few rounds would find a part of it in the cache
   const bool once = kb > 8192;
   const int items = static_cast<int>(kb * 64), rounds = once ? 1 : 4;
-  const auto groups = static_cast<uint32_t>(once ? kb / 128 : 2048), written = static_cast<uint32_t>(once ? kb / 4 : 4096);
-  const auto rate = [&](const char* kernel, const Args& args, uint32_t g, double bytes) {
-    Rate r = fast(vk.launch(Kernel(kernel, {width}), "", x, args, g * (256 / width)), 4);
+  const auto groups = static_cast<uint32_t>(once ? kb / 128 : 2048), written = static_cast<uint32_t>(items / width);
+  // Tile data is discarded after each submission. Fill it before the timed launches in that same command buffer.
+  const bool tile = x[0].buffer.buffer != a.b;
+  const Args whole{items, 0, 0, 0, 0, 0};
+  Launch fill;
+  if (tile) fill = vk.launch(Kernel("probe_copy", {width}), "", {a, x[0]}, whole, written);
+  const auto rate = [&](const char* kernel, const std::vector<Bind>& buffers, const Args& args, uint32_t g, double bytes, int reps) {
+    const Launch l = vk.launch(Kernel(kernel, {width}), "", buffers, args, g);
+    Rate r = tile ? best({l}, reps, &fill) : fast(l, reps);
     r.value = bytes / r.value / 1e6;
     return r;
   };
-  const Args whole{items, 0, 0, 0, 0, 0};
-  const double bytes = written * 256.0 * 16;
-  const Rate read = rate("probe_read", {items, rounds, 0, 0, 0, 0}, groups, groups * 256.0 * 32 * rounds * 16);
+  const Rate read = rate("probe_read", {x[0], b}, {items, rounds, 0, 0, 0, 0}, groups * (256 / width), groups * 256.0 * 32 * rounds * 16, 4);
   if (only_read) return {read, {}, {}};
-  return {read, rate("probe_write", whole, written, bytes), rate("probe_copy", whole, written, 2 * bytes)};
+  // One writer per item. Repeat with a barrier between launches for the small ranges.
+  const int reps = once ? 4 : (65536 / static_cast<int>(kb));
+  const double bytes = items * 16.;
+  return {read, rate("probe_write", x, whole, written, bytes, reps), rate("probe_copy", x, whole, written, 2 * bytes, reps)};
 }
 
 Img Rates::filled(int w, int h, VkFormat format, int texel, bool linear) {
@@ -103,6 +115,7 @@ Img Rates::filled(int w, int h, VkFormat format, int texel, bool linear) {
 }
 
 Rates::Rate Rates::samples(VkFormat format, int texel, Vulkan::SamplerKind kind) {
+  if (kind != Vulkan::NEAREST && !vk.filters(format, kind)) return {};
   constexpr int W = 1920, H = 1088;
   const Bind image(filled(W, H, format, texel), vk.sampler(kind));
   const Args x{0, kind == Vulkan::CUBIC, W, H, 0.3f, 0.7f};
@@ -125,7 +138,7 @@ rife_rates Engine::measure(int gpu, const std::string& kernels, bool briefly) {
   if (briefly) return r;
   if (vk.d.fp16) r.fp32_tflops = rates.multiply_add("mad32", rates.width, 98304 / rates.width).value;
   if (rates.has_matrix()) r.matrix_tflops = rates.matrix("probe_mm", {64, 0, 0, 0, 0, 0}).value;
-  if (vk.d.integers && vk.d.bytes) r.matrix_int8_tops = rates.matrix("probe_mm8", {64, 0, 0, 0, 0, 0}).value;
+  if (rates.has_matrix8()) r.matrix_int8_tops = rates.matrix("probe_mm8", {64, 0, 0, 0, 0, 0}).value;
   r.gsamples_s = rates.samples(VK_FORMAT_R8G8B8A8_UNORM, 4, Vulkan::LINEAR).value;
   return r;
 }

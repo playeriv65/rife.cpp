@@ -61,7 +61,7 @@ static int run(int gpu) {
     const int in_cache = (512 << 10) / (vk.d.M * 32);  // map tiles in half a MB
     printf("{\"probe\": \"%d x %d x 16 matrix steps\", \"on_registers_tflops\": %.2f, \"mhz\": %.0f, \"filters_loaded\": %.2f, \"both_loaded\": %.2f}\n",
            vk.d.M, vk.d.M, held, mhz, rates.matrix("probe_mm_b", {64, 288}).value, rates.matrix("probe_mm_ab", {64, 288, in_cache}).value);
-    if (vk.d.integers) printf("{\"probe\": \"16 x 16 x 16 matrix steps on int8\", \"on_registers_tops\": %.2f}\n", rates.matrix("probe_mm8", {64}).value);
+    if (rates.has_matrix8()) printf("{\"probe\": \"16 x 16 x 16 matrix steps on int8\", \"on_registers_tops\": %.2f}\n", rates.matrix("probe_mm8", {64}).value);
   }
   const auto memory = [&](const char* what, size_t kb, const std::vector<Bind>& x) {
     const auto [read, write, copy] = rates.memory(kb, x);
@@ -70,7 +70,7 @@ static int run(int gpu) {
     fflush(stdout);
   };
   for (const size_t kb : {65536, 8192, 2048, 1024, 512, 256, 64}) memory("buffer", kb, ab);
-  if (vk.tile_heap()) {
+  if (vk.tile_heap() >= (8 << 20)) {
     size_t at = 0;
     const Buf x = vk.tile_buffer(4 << 20, at), y = vk.tile_buffer(4 << 20, at);
     memory("on-chip memory", 4096, {x, y});
