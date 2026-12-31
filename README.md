@@ -162,7 +162,7 @@ The engine and the program build from source, with Metal and with Vulkan, tested
 
 ## Build
 
-CMake 3.21 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes.
+CMake 3.21 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes; to build without network, as F-Droid and Linux distributions do, and for the Android library from source: [docs/building.md](docs/building.md). On Windows on ARM add `-T ClangCL`.
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of VapourSynth4.h>

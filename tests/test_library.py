@@ -90,3 +90,24 @@ def test_the_package_leaves_the_name_rife_to_others(installed):
 def test_only_names_of_the_interface(installed):
     names = run('nm', '-D', '--defined-only', installed / 'lib/librife.so').decode().split()[2::3]
     assert names and all(n.startswith('rife_') for n in names)
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='belongs to Linux')
+def test_nothing_is_downloaded_when_every_tool_is_given(tmp_path):
+    """As F-Droid and Linux distributions build (docs/building.md): the variables of the environment name what the computer has"""
+
+    def of_the_build(pattern):
+        return str(next((BUILD / '_downloads').glob(pattern)))
+
+    (tmp_path / 'libwebp.pc').write_text('Name: libwebp\nDescription: stand-in\nVersion: 1.6.0\nLibs: -lwebp\n')
+    given = {
+        'RIFE_SLANGC': of_the_build('slang-*/bin/slangc'),
+        'RIFE_VULKAN_HEADERS': of_the_build('vulkan-headers-*/*/include'),
+        'RIFE_STB_INCLUDE': of_the_build('stb-*/stb-*'),
+        'RIFE_SYSTEM_WEBP': 'ON',
+        'RIFE_HEXAGON_LLVM': str(tmp_path),
+        'RIFE_FASTRPC_INCLUDE': str(tmp_path),
+        'PKG_CONFIG_PATH': str(tmp_path),
+    }
+    run('cmake', '-S', ROOT, '-B', tmp_path / 'build', '-DRIFE_CLI=ON', '-DRIFE_HEXAGON=ON', env=os.environ | given)
+    assert not (tmp_path / 'build/_downloads').exists()

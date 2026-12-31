@@ -161,7 +161,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 ## 编译
 
-需要 CMake 3.21 和支持 C++17 的编译器。内核的编译器和 Vulkan 头文件会自动下载，并核对哈希值。
+需要 CMake 3.21 和支持 C++17 的编译器。内核的编译器和 Vulkan 头文件会自动下载，并核对哈希值；不联网编译（F-Droid、Linux 发行版的做法）和从源码编译 Android 库见 [docs/building.md](docs/building.md)。ARM 版 Windows 上要加 `-T ClangCL`。
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynth4.h 所在的文件夹>

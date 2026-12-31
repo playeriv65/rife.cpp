@@ -1,7 +1,7 @@
 # The program for the compute DSP (src/engine/vulkan/hexagon/dsp), one librife_dsp_v<generation>.so each in the build directory, and the library's side of the
 # call to it. All parts are open and downloaded here (docs/hexagon.md, "Open parts"): LLVM for Hexagon as Qualcomm builds and publishes it, with the headers of
 # picolibc, and the interface of FastRPC.
-set(RIFE_HEXAGON_LLVM "" CACHE PATH "LLVM 23.1.6 for Hexagon, from github.com/qualcomm/toolchain_for_hexagon; default: downloaded, 195 MB")
+set(RIFE_HEXAGON_LLVM "$ENV{RIFE_HEXAGON_LLVM}" CACHE PATH "LLVM 23.1.6 for Hexagon, from github.com/qualcomm/toolchain_for_hexagon; default: downloaded, 195 MB")
 if(NOT RIFE_HEXAGON_LLVM)
   if(NOT "${CMAKE_HOST_SYSTEM_NAME}-${CMAKE_HOST_SYSTEM_PROCESSOR}" STREQUAL "Linux-x86_64")
     message(FATAL_ERROR "The program for the DSP is built on Linux x86-64, or with RIFE_HEXAGON_LLVM")
@@ -13,9 +13,12 @@ if(NOT RIFE_HEXAGON_LLVM)
   set(RIFE_HEXAGON_LLVM ${dir}/${archive}/x86_64-linux-gnu)
 endif()
 set(RIFE_FASTRPC cee3789f0dad7238908acf3c6fded7d17a71ba6a)
-rife_download(fastrpc-${RIFE_FASTRPC} https://github.com/qualcomm/fastrpc/archive/${RIFE_FASTRPC}.tar.gz
-              71f8294aebc9ad0a440293ae64976e9a0610d97235234639d7c0eef2c83acec6 dir)
-set(RIFE_FASTRPC_INCLUDE ${dir}/fastrpc-${RIFE_FASTRPC}/inc)
+set(RIFE_FASTRPC_INCLUDE "$ENV{RIFE_FASTRPC_INCLUDE}" CACHE PATH "Folder inc of github.com/qualcomm/fastrpc; default: downloaded")
+if(NOT RIFE_FASTRPC_INCLUDE)
+  rife_download(fastrpc-${RIFE_FASTRPC} https://github.com/qualcomm/fastrpc/archive/${RIFE_FASTRPC}.tar.gz
+                71f8294aebc9ad0a440293ae64976e9a0610d97235234639d7c0eef2c83acec6 dir)
+  set(RIFE_FASTRPC_INCLUDE ${dir}/fastrpc-${RIFE_FASTRPC}/inc)
+endif()
 
 function(rife_dsp_program)
   set(dsp ${PROJECT_SOURCE_DIR}/src/engine/vulkan/hexagon/dsp)

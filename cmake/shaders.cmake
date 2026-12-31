@@ -1,7 +1,7 @@
 # Compiles the kernels of src/engine/shaders with Slang and embeds them. One version of the compiler for everybody: another one makes other kernels.
 set(RIFE_SLANG_VERSION 2026.24.2)
-set(RIFE_SLANGC "" CACHE FILEPATH "Slang compiler ${RIFE_SLANG_VERSION}; default: downloaded")
-set(RIFE_VULKAN_HEADERS "" CACHE PATH "Include directory of Vulkan-Headers 1.4.370 or later; default: downloaded")
+set(RIFE_SLANGC "$ENV{RIFE_SLANGC}" CACHE FILEPATH "Slang compiler ${RIFE_SLANG_VERSION}; default: downloaded")
+set(RIFE_VULKAN_HEADERS "$ENV{RIFE_VULKAN_HEADERS}" CACHE PATH "Include directory of Vulkan-Headers 1.4.370 or later; default: downloaded")
 
 if(NOT RIFE_SLANGC)
   set(system ${CMAKE_HOST_SYSTEM_NAME}-${CMAKE_HOST_SYSTEM_PROCESSOR})

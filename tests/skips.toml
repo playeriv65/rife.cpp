@@ -22,6 +22,7 @@
 "test_engines.py::test_a_wrong_key_is_not_told" = "the same"
 "test_library.py::test_the_example[with_pkg_config]" = "belongs to Linux"
 "test_library.py::test_beside_another_library_with_a_rife_h" = "belongs to Linux"
+"test_library.py::test_nothing_is_downloaded_when_every_tool_is_given" = "belongs to Linux"
 "test_library.py::test_only_names_of_the_interface" = "reads a table of Linux libraries"
 "test_models.py::test_without_curl" = "Windows always has it"
 "test_program.py::test_nothing_is_lost_in_silence" = "a shell script stands in for ffmpeg"

@@ -1,4 +1,5 @@
-# What the build needs from elsewhere, checked by its hash
+# What the build needs from elsewhere, checked by its hash. A build without network names each of these by a variable of CMake or, as Gradle and pip pass it on, of
+# the environment (docs/building.md)
 function(rife_download name url sha256 out) # unpacks an archive into the build directory
   set(dir ${CMAKE_BINARY_DIR}/_downloads/${name})
   if(NOT EXISTS ${dir})
