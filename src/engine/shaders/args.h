@@ -47,6 +47,7 @@ typedef uint2 Address;  // the type of a pointer alone makes a kernel ask for th
 #endif
 
 // Numbers that the host and the kernels share. What a group computes:
+static const int SMALL_H = 6, SMALL_W = 14;                 // encoder.slang: two maps in 16 KB
 static const int ENCODER_H = 12, ENCODER_W = 22;             // encoder.slang: pixels of the half-resolution grid; fits in 32 KB with both maps
 static const int COEFFICIENTS_H = 32, COEFFICIENTS_W = 56;   // coefficients.slang: pixels
 static const int CORRECT_H = 28, CORRECT_W = 60;             // correct.slang: pixels of its resolution
@@ -107,22 +108,44 @@ struct InputArgs {
   int before_pitch;        // AREA: texels per row
 };
 struct ConvArgs {
-  int4 off[4];             // offsets of the taps in pixels; lastconv: [parity][2 x 2 taps]. plain.slang: one column left and right, one row up and down
-  int4 level_at;           // lastconv into a buffer: first fp16 value of the flow, both feature maps and the mask
+  int4 off[1];             // offsets in pixels to the left, right, top and bottom
+  int4 level_at;           // lastconv: first fp16 value of the flow, both feature maps and the mask
   int2 level_pitch;        // values per row of the first three, of the mask
   int h, w;                // grid of the output
-  int pitch;               // pixels per row of the input map
+  int pitch, base;         // pixels per row of the input map, first pixel behind its margin
+  int cs, cout;            // stride between chunks of the input map, channels of the output
+  int taps, chunks;
+  int obase, opitch, oplane, ocs;  // output map: first pixel, row, parity and chunk strides
+  Address x_at, f_at;      // input map and filter of plain.slang and conv_shared.slang
+};
+// The matrix kernels index all taps directly. Their output is either a map or a level.
+// With M = 64 the chunks of a pixel are consecutive and the level goes to images.
+struct MatrixMap {
+  int obase, opitch, oplane, ocopies;
+  int stride;              // M = 64: values per pixel; else values per chunk
+  int cs;                  // input values per chunk
+  int parts, cout;         // M = 64: waves per tile, channels of the output
+};
+struct MatrixLevel {
+  int4 level_at;
+  int2 level_pitch;
+  int feature_pitch, cs;
+};
+struct MatrixArgs {
+  int4 off[4];             // offsets in pixels; lastconv: [parity][2 x 2 taps]
+  int h, w, pitch;
   float inv_pitch;
-  int base;                // first pixel of the input map behind its margin
-  int ps, cs, cout;        // of the input map; channels of the output
-  int ps1;                 // values per pixel of the last chunk (16 x 16 steps: of the second): 16 or 8
-  int taps, chunks;        // matrix steps per output tile: taps x 16 input channels
-  int parts, mtiles, ntiles;  // waves that share these steps; tiles of M pixels and of N output channels
-  int obase, opitch, oplane;  // the same for the output map; oplane: pixels per parity or per copy
-  int ops, ocs;
-  int ocopies;             // columns that are zero in a copy: the dilation of the layer that reads the map
-  int feature_pitch;       // conv8.slang: values per row of the feature maps; level_at.yz counts from the start of the memory in values of 8 bits
-  Address x_at, f_at;      // plain.slang: the input map and the filter
+  int base, taps, mtiles, ps1;
+#ifdef __cplusplus
+  union {
+    MatrixMap map;
+    MatrixLevel level;
+  };
+#elif defined(MATRIX_LEVEL)
+  MatrixLevel level;
+#else
+  MatrixMap map;
+#endif
 };
 struct KeepArgs {
   int h, w, pitch;         // of the image; values per row of the copy

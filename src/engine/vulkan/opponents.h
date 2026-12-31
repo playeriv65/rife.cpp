@@ -76,6 +76,7 @@ class Opponents {
   Vulkan& vk_;
   const Frames& frames_;
   std::map<std::string, Program> parts_;
+  int refined_;   // pixels along a side of a group in dis_refine.slang
   int coarsest_;  // level of DIS
   std::vector<Img> small_[Frames::kSlots];
   std::vector<Buf> small_memory_[Frames::kSlots];

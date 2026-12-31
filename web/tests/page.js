@@ -84,7 +84,7 @@ export async function compile() {
     const wgsl = texels(source, wide);
     const start = performance.now();
     const module = gpu.createShaderModule({ code: wgsl });
-    const sizes = Object.fromEntries(constants.filter((c) => wgsl.includes(`SIZE_${c}`)).map((c) => [c, c === 6 ? 1024 : 128]));
+    const sizes = Object.fromEntries(constants.filter((c) => wgsl.includes(`SIZE_${c}`)).map((c) => [c, c === 6 ? 1024 : c === 2 ? 8 : 128]));
     for (const t of textures) sizes[`WIDTH_${t}`] = sizes[`HEIGHT_${t}`] = 64;
     await gpu.createComputePipelineAsync({ layout: 'auto', compute: { module, constants: sizes } }).catch((e) => (failed[name] = e.message));
     const { messages } = await module.getCompilationInfo();

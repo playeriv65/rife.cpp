@@ -43,18 +43,11 @@ BIND(13) StructuredBuffer<float2> b;
 #else
 [[vk::constant_id(5)]] const int NARROW_IN = 0;  // chunk of the input, of the output that has 8 values per pixel; 0: none
 [[vk::constant_id(6)]] const int NARROW_OUT = 0;
-#ifdef POINTERS
 #define X_AT(i) loadAligned<16>(a.x_at + (i))
 #define F_AT(i) loadAligned<16>(a.f_at + (i))
-#else
-BIND(0) StructuredBuffer<uint4> x;
-BIND(1) StructuredBuffer<uint4> f;
-#define X_AT(i) x[i]
-#define F_AT(i) f[i]
-#endif
-BIND(2) StructuredBuffer<float2> b;
-BIND(3) RWStructuredBuffer<half2> o;
-BIND(4) RWStructuredBuffer<half> one;  // the same memory
+BIND(0) StructuredBuffer<float2> b;
+BIND(1) RWStructuredBuffer<half2> o;
+BIND(2) RWStructuredBuffer<half> one;  // the same memory
 #endif
 
 static const int TAPS = MODE == HEAD || MODE == RES ? 9 : 4, STRIDE = MODE == HEAD ? 2 : 1;

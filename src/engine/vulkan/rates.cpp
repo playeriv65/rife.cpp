@@ -17,6 +17,7 @@ std::vector<uint16_t> noise(size_t n) {
 
 Rates::Rates(Vulkan& vulkan, bool warm)
     : vk(vulkan),
+      width(vulkan.d.group_lanes < 256 ? 128 : 256),
       clock(vulkan),
       a(vulkan.buffer(kBig)),
       b(vulkan.buffer(kBig)),
@@ -81,7 +82,7 @@ Rates::Memory Rates::memory(size_t kb, const std::vector<Bind>& x, bool only_rea
   const int items = static_cast<int>(kb * 64), rounds = once ? 1 : 4;
   const auto groups = static_cast<uint32_t>(once ? kb / 128 : 2048), written = static_cast<uint32_t>(once ? kb / 4 : 4096);
   const auto rate = [&](const char* kernel, const Args& args, uint32_t g, double bytes) {
-    Rate r = fast(vk.launch(kernel, "", x, args, g), 4);
+    Rate r = fast(vk.launch(Kernel(kernel, {width}), "", x, args, g * (256 / width)), 4);
     r.value = bytes / r.value / 1e6;
     return r;
   };
@@ -105,7 +106,9 @@ Rates::Rate Rates::samples(VkFormat format, int texel, Vulkan::SamplerKind kind)
   constexpr int W = 1920, H = 1088;
   const Bind image(filled(W, H, format, texel), vk.sampler(kind));
   const Args x{0, kind == Vulkan::CUBIC, W, H, 0.3f, 0.7f};
-  Rate r = per_second(W * 16. * 16, H / 16, 4, [&](int rows) { return vk.launch("probe_sample", "", {image, b}, x, W / 16, static_cast<uint32_t>(rows)); });
+  const int height = width / 16;
+  Rate r = per_second(W * 16. * height, H / height, 4,
+                      [&](int rows) { return vk.launch(Kernel("probe_sample", {width}), "", {image, b}, x, W / 16, static_cast<uint32_t>(rows)); });
   r.value /= 1e9;
   return r;
 }
@@ -114,13 +117,13 @@ rife_rates Engine::measure(int gpu, const std::string& kernels, bool briefly) {
   Vulkan vk(gpu, "", true, kernels);
   Rates rates(vk, briefly);  // which comes after a look at the levels
   rates.least_ms = briefly ? 100 : 400;
-  const Rates::Rate widest = rates.multiply_add(vk.d.fp16 ? "mad16" : "mad32", 256, 384);
+  const Rates::Rate widest = rates.multiply_add(vk.d.fp16 ? "mad16" : "mad32", rates.width, 98304 / rates.width);
   const Rates::Memory memory = rates.memory(65536, rates.ab, briefly);
   rife_rates r{};
   (vk.d.fp16 ? r.fp16_tflops : r.fp32_tflops) = widest.value, r.megahertz = widest.mhz;
   r.read_gb_s = memory.read.value, r.write_gb_s = memory.write.value, r.copy_gb_s = memory.copy.value;
   if (briefly) return r;
-  if (vk.d.fp16) r.fp32_tflops = rates.multiply_add("mad32", 256, 384).value;
+  if (vk.d.fp16) r.fp32_tflops = rates.multiply_add("mad32", rates.width, 98304 / rates.width).value;
   if (rates.has_matrix()) r.matrix_tflops = rates.matrix("probe_mm", {64, 0, 0, 0, 0, 0}).value;
   if (vk.d.integers && vk.d.bytes) r.matrix_int8_tops = rates.matrix("probe_mm8", {64, 0, 0, 0, 0, 0}).value;
   r.gsamples_s = rates.samples(VK_FORMAT_R8G8B8A8_UNORM, 4, Vulkan::LINEAR).value;

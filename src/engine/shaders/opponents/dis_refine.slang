@@ -1,7 +1,7 @@
 // DIS: the variational refinement of the flow, as OpenCV's VariationalRefinement: brightness and slopes stay the same along the flow, the flow is smooth, all with a
 // robust penalty. FIXED times the penalties are made anew, and then SWEEPS times all pixels are relaxed, first the red ones, then the black ones (SOR).
 //
-// A group does all of it for 40 x 40 pixels in its own memory, with a border of 4 pixels around them that it computes too and throws away.
+// A group does all of it for 40 x 40 pixels (24 x 24 for 16 KB) in its own memory, with a border of 4 pixels around them that it computes too and throws away.
 #define CONSTANT_FILTER
 #include "common.slang"
 #include "arguments.h"
@@ -13,7 +13,12 @@ BIND(1) Map I1;
 BIND(2) Map dense;
 PICTURE(3, half2, float2, "rg32f", flow);
 
-static const int LANES = 256, CORE = REFINED, T = CORE + 2 * BORDER, OWN = T * T / LANES;  // pixels per lane
+#ifdef SMALL
+static const int LANES = 128, CORE = SMALL_REFINED;
+#else
+static const int LANES = 256, CORE = REFINED;
+#endif
+static const int T = CORE + 2 * BORDER, OWN = T * T / LANES;  // pixels per lane
 static const float ALPHA = 20, DELTA = 5, GAMMA = 10, OMEGA = 1.6, ZETA = 0.1 * 0.1, EPSILON = 0.01 * 0.01;
 groupshared uint start[T * T];     // the flow as it comes, a pair of fp16
 groupshared uint change[T * T];    // what is added to it, likewise. Before: the mean of both frames, and their difference

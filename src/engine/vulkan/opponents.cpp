@@ -31,6 +31,8 @@ std::string key(std::string name, rife_method method, std::initializer_list<int>
 }  // namespace
 
 Opponents::Opponents(Vulkan& vk, const Frames& frames) : vk_(vk), frames_(frames) {
+  constexpr int side = REFINED + 2 * BORDER;
+  refined_ = vk_.d.group_lanes < 256 || vk_.d.group_memory < 3 * side * side * sizeof(float) ? SMALL_REFINED : REFINED;
   vk.add(opponent_kernels());
   const int h = frames.plane[0].size.h, w = frames.plane[0].size.w;
   const auto levels_of = [](double n) { return static_cast<int>(std::floor(std::log2(n))); };
@@ -129,9 +131,9 @@ std::vector<Opponents::LevelParts> Opponents::parts_of_levels(const rife_area& a
     LevelParts& p = parts[l];
     for (int k = 0; k < 2; ++k) {
       const int patches = 1 + std::max(size[k] - PATCH, 0) / PATCH_STEP;
-      p.flow.begin[k] = std::max(wanted.begin[k], 0) / REFINED * REFINED, p.flow.end[k] = std::min(wanted.end[k], size[k]);
+      p.flow.begin[k] = std::max(wanted.begin[k], 0) / refined_ * refined_, p.flow.end[k] = std::min(wanted.end[k], size[k]);
       p.dense.begin[k] = std::max(p.flow.begin[k] - BORDER, 0) / 8 * 8,
-      p.dense.end[k] = std::min(::tiles(p.flow.end[k] - p.flow.begin[k], REFINED) * REFINED + p.flow.begin[k] + BORDER, size[k]);
+      p.dense.end[k] = std::min(::tiles(p.flow.end[k] - p.flow.begin[k], refined_) * refined_ + p.flow.begin[k] + BORDER, size[k]);
       p.patches.begin[k] = std::max(p.dense.begin[k] - PATCH, 0) / PATCH_STEP / 8 * 8, p.patches.end[k] = std::min(p.dense.end[k] / PATCH_STEP + 1, patches);
       wanted.begin[k] = p.patches.begin[k] * PATCH_STEP / 2 - 2, wanted.end[k] = (p.patches.end[k] * PATCH_STEP + PATCH) / 2 + 2;
     }
@@ -164,9 +166,9 @@ void Opponents::dis(Program& p, int i, int j, bool full_range, const rife_area& 
     });
     a.begin = parts[l].flow.begin, a.end = parts[l].flow.end;
     both(p, i, j, [&](int d, int x, int y) {
-      return vk_.launch(Kernel("dis_refine", {kFixed, kSweeps}), "DIS refinement" + at,
-                        {tex(luma(x, l)), tex(luma(y, l)), tex(level.dense[d]), level.flow_memory[d]}, a, parts[l].flow.across(REFINED),
-                        parts[l].flow.down(REFINED));
+      return vk_.launch(Kernel(refined_ == SMALL_REFINED ? "dis_refine_small" : "dis_refine", {kFixed, kSweeps}), "DIS refinement" + at,
+                        {tex(luma(x, l)), tex(luma(y, l)), tex(level.dense[d]), level.flow_memory[d]}, a, parts[l].flow.across(refined_),
+                        parts[l].flow.down(refined_));
     });
   }
 }

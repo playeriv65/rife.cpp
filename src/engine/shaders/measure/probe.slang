@@ -18,7 +18,11 @@ ARGS(ProbeArgs, 3);
 #define MM_AB 22
 #define MM8 23
 #ifndef LOCAL
+#if defined(WEB) || PROBE == MAD32
 #define LOCAL 256
+#else
+GROUP_CONSTANT(0, LOCAL, 128);
+#endif
 #endif
 #if PROBE == SAMPLE || PROBE == STRIDE
 BIND(0) Map img;
@@ -59,7 +63,7 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
   o[i] = x[i];
 
 #elif PROBE == SAMPLE  // like a warp: one lane per pixel, 16 filtered samples around it at a fractional offset
-  const float2 p = float2(int2(group.xy) * 16 + int2(lane & 15, lane >> 4));
+  const float2 p = float2(int2(group.xy) * int2(16, LOCAL / 16) + int2(lane & 15, lane >> 4));
   float4 s = 0;
   UNROLL for (int k = 0; k < 16; ++k) {
     float2 u = p + float2(a.dx + float(k & 3), a.dy + float(k >> 2));
@@ -69,13 +73,13 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
   if (s.x == 1234.5) o[lane] = uint4(s);
 
 #elif PROBE == TEXELS  // one lane per pixel, 16 texels of 16 bytes around it, as convolutions read their maps
-  const int2 p = int2(group.xy) * 16 + int2(lane & 15, lane >> 4);
+  const int2 p = int2(group.xy) * int2(16, LOCAL / 16) + int2(lane & 15, lane >> 4);
   uint4 s = uint4(0);
   UNROLL for (int k = 0; k < 16; ++k) s ^= img.Load(int3(min(p + int2(k & 3, k >> 2), int2(a.w, a.h) - 1), 0));
   if (s.x == 0x12345678u) o[lane] = s;
 
 #elif PROBE == STRIDE  // one sample per lane, lanes n texels apart
-  const float2 p = float2(int2(group.xy) * 16 + int2(lane & 15, lane >> 4)) * float(a.n) + float2(a.dx, a.dy);
+  const float2 p = float2(int2(group.xy) * int2(16, LOCAL / 16) + int2(lane & 15, lane >> 4)) * float(a.n) + float2(a.dx, a.dy);
   const float4 s = img.SampleLevel(p, 0);
   if (s.x == 1234.5) o[lane] = uint4(s);
 
@@ -101,7 +105,7 @@ void main(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group
   if (float(v[0].x + v[0].y + v[0].z + v[0].w) == 1234.0) o[0] = uint4(1);
 
 #elif PROBE == SHARED  // n x 16 loads of 16 bytes per lane from group memory
-  g[lane] = x[lane];
+  for (uint i = lane; i < 1024; i += LOCAL) g[i] = x[i];
   GroupMemoryBarrierWithGroupSync();
   uint4 s = uint4(0);
   [loop] for (int i = 0; i < a.n; ++i)

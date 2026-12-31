@@ -381,7 +381,8 @@ void SharedFrames::require_room(const rife_memory_info& s, Size n) const {
   // `pack` writes four pixels at a time, or two of 16 bits
   require(s.stride % 4 == 0 && s.stride >= static_cast<ptrdiff_t>(tiles(n.w, 4)) * 4 * frames_.samples * frames_.packed_bytes,
           "the stride is no multiple of 4 bytes, or has no room for a multiple of 4 pixels");
-  require(s.offset % 256 == 0 && s.size >= s.offset + static_cast<uint64_t>(s.stride) * n.h, "the offset is no multiple of 256 bytes, or the size too small");
+  require(s.offset % 256 == 0 && s.offset <= s.size && static_cast<uint64_t>(s.stride) <= (s.size - s.offset) / n.h,
+          "the offset is no multiple of 256 bytes, or the size too small");
 }
 
 // The last plane: of the one image, or the second one
@@ -399,7 +400,8 @@ void SharedFrames::read(VkCommandBuffer c, int job, int which, const rife_shared
   own(c, two, m, true);
   if (s.format == RIFE_ROWS) {
     const PackArgs a = {{}, n.h, n.w, 0, static_cast<int>(s.stride / 4), frames_.samples, Samples(frames_.video).blue_first ? 2 : 0, 0};
-    run(c, launches_[job][which][0], frames_.sized("unpack", frames_.packed_bytes), {Bind::part(m.rows, s.offset), to[0], to[1], to[2]}, &a, sizeof(a), groups);
+    run(c, launches_[job][which][0], frames_.sized("unpack", frames_.packed_bytes),
+        {Bind::part(m.rows, s.offset, static_cast<uint64_t>(s.stride) * n.h), to[0], to[1], to[2]}, &a, sizeof(a), groups);
   } else {
     const VkSampler sampler = vk_.sampler(Vulkan::NEAREST);
     const TextureArgs a = {{}, {}, n.h, n.w, planes_of(s), kFormats[s.format].scale, frames_.codes, frames_.one};
@@ -419,7 +421,8 @@ void SharedFrames::write(VkCommandBuffer c, int job, const rife_shared& use) {
   own(c, two, m, true);
   if (s.format == RIFE_ROWS) {
     const PackArgs a = frames_.pack_args(static_cast<int>(s.stride / 4));
-    run(c, launches_[job][2][0], frames_.sized("pack", frames_.packed_bytes), {frames_.output, Bind::part(m.rows, s.offset)}, &a, sizeof(a),
+    run(c, launches_[job][2][0], frames_.sized("pack", frames_.packed_bytes),
+        {frames_.output, Bind::part(m.rows, s.offset, static_cast<uint64_t>(s.stride) * n.h)}, &a, sizeof(a),
         {tiles(n.h, 8), tiles(frames_.plane[0].row_words, 16)});
   } else {
     TextureArgs a = {{}, {}, n.h, n.w, planes_of(s), kFormats[s.format].scale, frames_.codes, frames_.one};

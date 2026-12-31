@@ -35,6 +35,7 @@ class Rates {
 
   double least_ms = 100;
   Vulkan& vk;
+  const int width;  // lanes per group for memory and the widest arithmetic test
   Clock clock;
   const Buf a, b, half;  // a, b: 64 MB
   const std::vector<Bind> ab, constants;

@@ -141,6 +141,28 @@ std::vector<VkPhysicalDevice> sorted_devices(VkInstance instance_) {
 }
 
 #ifdef RIFE_EMULATED
+// Exercise the engine at the Vulkan 1.1 limits, including the largest required alignments.
+void minimum_limits(VkPhysicalDeviceLimits& l) {
+  l.maxImageDimension2D = 4096;
+  l.maxPushConstantsSize = 128;
+  l.maxUniformBufferRange = 16384;
+  l.maxStorageBufferRange = 1u << 27;
+  l.minUniformBufferOffsetAlignment = l.minStorageBufferOffsetAlignment = 256;
+  // Limits, notes 2 and 8: sum the six minimum resource counts and assume only the compute stage.
+  l.maxPerStageResources = 12 + 4 + 16 + 4 + 4 + 4;
+  l.maxPerStageDescriptorSamplers = l.maxPerStageDescriptorSampledImages = 16;
+  l.maxPerStageDescriptorStorageImages = l.maxPerStageDescriptorStorageBuffers = 4;
+  l.maxPerStageDescriptorUniformBuffers = 12;
+  l.maxDescriptorSetSamplers = l.maxDescriptorSetSampledImages = 16;
+  l.maxDescriptorSetStorageImages = l.maxDescriptorSetStorageBuffers = 4;
+  l.maxDescriptorSetUniformBuffers = 12;
+  l.maxComputeSharedMemorySize = 16384;
+  l.maxComputeWorkGroupInvocations = 128;
+  for (auto& n : l.maxComputeWorkGroupCount) n = 65535;
+  l.maxComputeWorkGroupSize[0] = l.maxComputeWorkGroupSize[1] = 128;
+  l.maxComputeWorkGroupSize[2] = 64;
+}
+
 // For tests on Mesa's Vulkan for the CPU: the kernels are built with EMULATE and write a matrix step out. RIFE_STEP says which: 64, 16, 8x8, 8x16 or plain, and
 // "16 fp32" or "plain fp32" with the kernels per pixel as on NVIDIA, "16 rows" and "16 columns" with its matrix steps too, "plain registers" as an Adreno
 // without matrix steps, "plain texels" with maps and filters read as images
@@ -386,6 +408,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
             most = static_cast<int>(waves.maxSubgroupSize ? waves.maxSubgroupSize : wave.subgroupSize);
   Device d;
 #ifdef RIFE_EMULATED
+  minimum_limits(prop.properties.limits);
   d = emulated(plain);
   d.addresses = d.addresses && have.address.bufferDeviceAddress;
 #else
@@ -397,7 +420,9 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   static_cast<MatrixSteps&>(d) = choose(on_fp16(usable));
   d.matrix = d.M > 0;
   d.lanes = d.M == 8 ? d.N : std::max(d.M, 32);  // a wave of 32 holds 16 x 16 on AMD and NVIDIA; Intel's has as many lanes as the step has columns
-  if (!d.matrix || d.lanes < least || d.lanes > most) d.matrix = false, d.plain = true, d.M = d.N = 16, d.K = {16}, d.lanes = 32;
+  // The fused encoder needs four 32-lane waves. Other matrix kernels can run in a single wave.
+  if (!d.matrix || d.lanes < least || d.lanes > most || (d.M == 16 && waves.maxComputeWorkgroupSubgroups < 4))
+    d.matrix = false, d.plain = true, d.M = d.N = 16, d.K = {16}, d.lanes = 32;
   INSTANCE(GetPhysicalDeviceFormatProperties);
   VkFormatProperties maps;
   GetPhysicalDeviceFormatProperties(p, VK_FORMAT_R32G32B32A32_UINT, &maps);
@@ -429,6 +454,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   d.name = prop.properties.deviceName;
   d.tick_ns = prop.properties.limits.timestampPeriod, d.group_memory = prop.properties.limits.maxComputeSharedMemorySize;
   d.group_lanes = static_cast<int>(std::min(prop.properties.limits.maxComputeWorkGroupInvocations, prop.properties.limits.maxComputeWorkGroupSize[0]));
+  if (d.matrix) d.group_lanes = static_cast<int>(std::min<uint64_t>(d.group_lanes, static_cast<uint64_t>(d.lanes) * waves.maxComputeWorkgroupSubgroups));
   d.image_size = static_cast<int>(prop.properties.limits.maxImageDimension2D);
 #ifdef RIFE_EMULATED
   d.image_size = 500;  // the pictures of the tests then have maps of both kinds
@@ -546,6 +572,9 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, const s
     const Driver driver(instance_, phys_);
     const Identity id(instance_, phys_, driver);
     d.driver = id.driver, d.uuid = uuid_text(id.uuid), d.luid = id.luid, d.planes_alike = id.vendor == AMD && !lacks("planes"), limits_ = id.limits;
+#ifdef RIFE_EMULATED
+    minimum_limits(limits_);
+#endif
     create_device();
 #ifdef __APPLE__
     try_images();
@@ -1321,7 +1350,8 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
     count *= group[i];
   }
   if (count > limits_.maxComputeWorkGroupInvocations) refuse(kernel.name + " exceeds maxComputeWorkGroupInvocations");
-  const int lanes = kernel.lanes ? kernel.lanes : instruments.lanes ? instruments.lanes : d.pixel_lanes;
+  const bool fits = count <= static_cast<uint64_t>(d.pixel_lanes) * d.most_waves;
+  const int lanes = kernel.lanes ? kernel.lanes : instruments.lanes ? instruments.lanes : fits ? d.pixel_lanes : 0;
   const bool sized = lanes && (d.matrix || d.sets_lanes || instruments.lanes || (instruments.sized && kernel.lanes));
   if (sized && (lanes < d.least_lanes || lanes > d.most_lanes || (lanes & (lanes - 1)) || count > static_cast<uint64_t>(lanes) * d.most_waves))
     refuse(kernel.name + " needs an unsupported subgroup size or count");

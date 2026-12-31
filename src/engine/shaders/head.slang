@@ -18,6 +18,12 @@ ARGS(HeadArgs, 14);
 #define FLOWS_ID 1
 #include "warped.slang"
 #define SIDE 16
+#if defined(CUDA) || defined(METAL)
+static const int HEIGHT = 16, THREADS = 256;
+#else
+GROUP_CONSTANT(2, HEIGHT, 16);
+GROUP_CONSTANT(3, THREADS, 256);
+#endif
 #ifdef INPUT_RGB
 #define INPUTS 7  // groups of four
 #else
@@ -49,13 +55,13 @@ uint codes(half4 v) {
 }
 #endif
 #ifdef IMAGE_STEM
-groupshared half4 seen[SIDE * SIDE][2];  // rows of two pixels: luma of both frames for the left one, for the right one
+groupshared half4 seen[THREADS][2];  // rows of two pixels: luma of both frames for the left one, for the right one
 #else
 #ifdef NO_FP16  // group memory has no room for fp32
-groupshared uint2 part[SIDE * SIDE][9];
+groupshared uint2 part[THREADS][9];
 #define PART(at, j) unpack4(part[at][j])
 #else
-groupshared half4 part[SIDE * SIDE][9];  // right, below, diagonal: 12 channels each
+groupshared half4 part[THREADS][9];  // right, below, diagonal: 12 channels each
 #define PART(at, j) part[at][j]
 #endif
 #endif
@@ -73,9 +79,9 @@ Sum4 with_inputs(Sum4 s, half4 v, int tap, int i, int j) {
 #endif
 
 [shader("compute")]
-[numthreads(SIDE, SIDE, 1)]
+[numthreads(SIDE, HEIGHT, 1)]
 void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV_GroupIndex) {
-  const int2 l = int2(local.xy), c = int2(group.xy) * (SIDE - 1) + l - 1 + int2(0, a.y0);
+  const int2 l = int2(local.xy), c = int2(group.xy) * int2(SIDE, HEIGHT) - int2(group.xy) + l - 1 + int2(0, a.y0);
   const bool own = c.x >= 0 && c.y >= 0 && c.x < a.w && c.y < a.h;  // else zero padding
 #ifdef IMAGE_STEM
   float4 d = 0;  // the flow at the pixel 2 c

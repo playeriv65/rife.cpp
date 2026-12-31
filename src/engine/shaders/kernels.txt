@@ -71,7 +71,9 @@ conv_flow_16x16        conv         M=16 STAGE=0 MODE=3
 conv_cell_16x16        conv         M=16 STAGE=0 MODE=4
 places_16x16           places
 encoder_pairs          encoder
+encoder_pairs_small     encoder SMALL=1
 encoder_fp32           encoder      FP32=1
+encoder_fp32_small      encoder      FP32=1 SMALL=1
 # steps 16 x 8 x 16 and 16 x 8 x 8, where the lanes hold them as NVIDIA's do; the encoder with 16 x 16 x 16
 conv_lrelu_16x8        conv         M=16 N=8 ROWS=1 STAGE=0 MODE=0
 conv_res_16x8          conv         M=16 N=8 ROWS=1 STAGE=0 MODE=1
@@ -85,6 +87,7 @@ conv_shared_res        conv_shared  M=16 N=8 ROWS=1 POINTERS=1 MODE=1
 conv_shared_last       conv_shared  M=16 N=8 ROWS=1 POINTERS=1 MODE=2
 conv_shared_flow       conv_shared  M=16 N=8 ROWS=1 POINTERS=1 MODE=3
 encoder_rows           encoder      ROWS=1 FP32=1
+encoder_rows_small      encoder      ROWS=1 FP32=1 SMALL=1
 places_rows            places       ROWS=1
 b4_head_conv_pairs     head         CONV_MAP=1 PAIRS=1
 b4_head_conv_fp32      head         CONV_MAP=1 FP32=1 ALSO_FP32
@@ -101,7 +104,9 @@ input8_n3              input        NLEV=3 EIGHT=1
 reduce8_y              reduce       EIGHT=1
 reduce8_rgb            reduce       EIGHT=1 RGB=1
 encoder8_pairs         encoder      EIGHT=1
+encoder8_pairs_small    encoder      EIGHT=1 SMALL=1
 encoder8_fp32          encoder      EIGHT=1 FP32=1
+encoder8_fp32_small     encoder      EIGHT=1 FP32=1 SMALL=1
 conv8_lrelu_24_16_16   conv8        MODE=0 X=24 F=16 O=16
 conv8_lrelu_16_16_16   conv8        MODE=0 X=16 F=16 O=16
 conv8_lrelu_16_16_8    conv8        MODE=0 X=16 F=16 O=8
@@ -177,8 +182,11 @@ rgb_input_n1           input        INPUT_RGB=1 NLEV=1 ALSO_FP32
 rgb_input_n2           input        INPUT_RGB=1 NLEV=2 ALSO_FP32
 rgb_input_n3           input        INPUT_RGB=1 NLEV=3 ALSO_FP32
 rgb_encoder_pairs      encoder      INPUT_RGB=1
+rgb_encoder_pairs_small encoder      INPUT_RGB=1 SMALL=1
 rgb_encoder_fp32       encoder      INPUT_RGB=1 FP32=1
+rgb_encoder_fp32_small  encoder      INPUT_RGB=1 FP32=1 SMALL=1
 rgb_encoder_rows       encoder      INPUT_RGB=1 ROWS=1 FP32=1 WAVES=8
+rgb_encoder_rows_small  encoder      INPUT_RGB=1 ROWS=1 FP32=1 SMALL=1
 rgb_enc0               planes       INPUT_RGB=1 KIND=0
 rgb_enc0_conv_pairs    planes       INPUT_RGB=1 KIND=0 CONV_MAP=1 PAIRS=1
 rgb_enc0_conv_fp32     planes       INPUT_RGB=1 KIND=0 CONV_MAP=1 FP32=1 ALSO_FP32

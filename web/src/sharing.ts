@@ -61,8 +61,8 @@ async function layers(device: GPUDevice, kept: { destroy(): void }[]): Promise<R
   const plane = Math.ceil((LINES * pitch + 2 * base + 128) / 64) * 64;
   const conv = new Int32Array(64); // ConvArgs of args.h
   conv.set([-1, 1, -pitch, pitch]);
-  conv.set([LINES, COLUMNS, pitch, 0, base, 8, plane, 16, 8, 9, 2], 22);
-  conv.set([base, pitch, 0, 8, plane], 36);
+  conv.set([LINES, COLUMNS, pitch, base, plane, 16, 9, 2], 10);
+  conv.set([base, pitch, 0, plane], 18);
   const { STORAGE, UNIFORM } = GPUBufferUsage;
   const [plain, planes] = await Promise.all([compiled('plain_lrelu', [2, 32, 32, 1, 1, 1, 1]), compiled('enc_conv_8')]);
   const [from, to] = [buffer(32 * plane, STORAGE), buffer(32 * plane, STORAGE)];

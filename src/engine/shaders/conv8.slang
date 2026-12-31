@@ -5,8 +5,11 @@
 //   F   the filter: 8, or 16: fp16 (`entry.0`, `last`)
 //   O   the output map: 8 or 16. LAST: flow and mask as values in fp16, the features for the next block with 8 bits
 // Where map and filter both have 8 bits, so has the matrix step (Device::integers); else it takes them as fp16. Its sums are exact in both cases
+#if MODE >= 2
+#define MATRIX_LEVEL
+#endif
 #include "common.slang"
-ARGS(ConvArgs, 7);
+ARGS(MatrixArgs, 7);
 GROUP_CONSTANT(0, GROUP, 64);   // lanes of a group
 [[vk::constant_id(1)]] const int NT = 1;
 [[vk::constant_id(2)]] const int CHUNKS = 1;   // 16 input channels each
@@ -32,16 +35,21 @@ typedef int8_t Out;
 #endif
 BIND(0) StructuredBuffer<In> x;
 BIND(1) StructuredBuffer<Weight> f;    // [N output channels][tap][16 input channels][output channel][input channel]
-BIND(2) StructuredBuffer<float4> b;    // [output channel] scale, bias, residual, 0
+struct Scales { float4 values[1024]; };
+BIND(2) UNIFORM(Scales) b;    // [output channel] scale, bias, residual, 0
+#if X == 24
 BIND(3) StructuredBuffer<half> x16;    // X == 24: its second chunk, 8 values per pixel
-#if MODE == LAST || MODE == FLOW
-BIND(4) RWStructuredBuffer<half> o;    // the memory of the level: flow and mask
-BIND(5) RWStructuredBuffer<int8_t> o8;  // the same: features
+#define OUTPUT_SLOT 4
 #else
-BIND(4) RWStructuredBuffer<Out> o;
-#if MODE == RES
-BIND(5) StructuredBuffer<In> r;        // the same buffer as x
+#define OUTPUT_SLOT 3
 #endif
+#if MODE == LAST || MODE == FLOW
+BIND(OUTPUT_SLOT) RWStructuredBuffer<half> o;    // the memory of the level: flow and mask
+#if MODE == LAST
+BIND(4) RWStructuredBuffer<int8_t> o8;  // the same: features
+#endif
+#else
+BIND(OUTPUT_SLOT) RWStructuredBuffer<Out> o;
 #endif
 
 #if X == 8 && F == 8 && !defined(EMULATE)
@@ -55,7 +63,7 @@ typedef Sum Total;
 groupshared Total shared_sums[SUMS];
 
 #define PER_PIXEL(c) ((c) == 1 && CHUNKS == 2 ? a.ps1 : 16)  // in the second chunk of 24 channels a load takes values of the next pixel too: times zero
-#define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * a.cs)
+#define IN_CHUNK(c) (pixel * PER_PIXEL(c) + (c) * INPUT_CS)
 
 int8_t code8(float v) { return int8_t(clamp(floor(v + 0.5), -127.0, 127.0)); }
 #if O == 16
@@ -187,7 +195,7 @@ void main(uint3 group : SV_GroupID) {
   UNROLL for (int j = 0; j < NT; ++j)
     UNROLL for (int e = 0; e < HELD; ++e) {
       const int channel = (nt + j) * N + ch0 + CH(e);
-      res[j][e] = float(r[(a.base + off(4) + first + row0 + ROW(e)) * OUT_VALUES(nt + j) + (channel >> 4) * a.cs + (channel & 15)]);
+      res[j][e] = float(x[(a.base + off(4) + first + row0 + ROW(e)) * OUT_VALUES(nt + j) + (channel >> 4) * INPUT_CS + (channel & 15)]);
     }
 #endif
   int px[HELD], py[HELD];
@@ -200,7 +208,7 @@ void main(uint3 group : SV_GroupID) {
     UNROLL for (int e = 0; e < HELD; ++e) {
       const int channel = (nt + j) * N + ch0 + CH(e);  // of the layer
       const bool inside = px[e] < a.w && py[e] < a.h;
-      const float4 s = b[channel];
+      const float4 s = b.values[channel];
       float v = float(sum[j][e]) * s.x + s.y;
 #if MODE == LAST || MODE == FLOW
 #if MODE == LAST  // [parity][pixel of the 2 x 2] 16 values: flow 0-3, mask 4, features 8-15
@@ -209,22 +217,24 @@ void main(uint3 group : SV_GroupID) {
       const int value = channel & 7, dy = 2 * (channel >> 6) + (channel >> 4 & 1), dx = 2 * (channel >> 5 & 1) + (channel >> 3 & 1);
 #endif
       const int y4 = 4 * py[e] + dy, x4 = 4 * px[e] + dx;
-      if (inside && value < 5) o[value == 4 ? a.level_at.w + y4 * a.level_pitch.y + x4 : a.level_at.x + (value & 3) + y4 * a.level_pitch.x + x4 * 4] = half(v);
-      if (inside && value > 7) o8[(value < 12 ? a.level_at.y : a.level_at.z) + (value & 3) + y4 * a.feature_pitch + x4 * 4] = code8(v);
+      if (inside && value < 5) o[value == 4 ? a.level.level_at.w + y4 * a.level.level_pitch.y + x4 : a.level.level_at.x + (value & 3) + y4 * a.level.level_pitch.x + x4 * 4] = half(v);
+#if MODE == LAST
+      if (inside && value > 7) o8[(value < 12 ? a.level.level_at.y : a.level.level_at.z) + (value & 3) + y4 * a.level.feature_pitch + x4 * 4] = code8(v);
+#endif
 #else
 #if MODE == RES
       v += res[j][e] * s.z;
 #endif
       const Out w = stored(max(v, 0.2 * v));
-      const int in_chunk = (channel >> 4) * a.ocs + (channel & 15);
+      const int in_chunk = (channel >> 4) * a.map.stride + (channel & 15);
       if (TARGET == 2) {
         if (!inside) continue;
-        const int q = (a.obase + py[e] * a.opitch + px[e]) * 16 + in_chunk;
-        o[q] = px[e] < a.w - a.ocopies ? w : Out(0);
-        o[q + a.oplane * 16] = w;
-        o[q + 2 * a.oplane * 16] = px[e] < a.ocopies ? Out(0) : w;
+        const int q = (a.map.obase + py[e] * a.map.opitch + px[e]) * 16 + in_chunk;
+        o[q] = px[e] < a.w - a.map.ocopies ? w : Out(0);
+        o[q + a.map.oplane * 16] = w;
+        o[q + 2 * a.map.oplane * 16] = px[e] < a.map.ocopies ? Out(0) : w;
       } else {  // pixels behind the end of a row are its margin, in the output too: zero
-        const int pixel = TARGET == 3 ? a.obase + first + row0 + ROW(e) : output_pixel(px[e], py[e]);
+        const int pixel = TARGET == 3 ? a.map.obase + first + row0 + ROW(e) : output_pixel(px[e], py[e]);
         const int per = OUT_VALUES(nt + j);
         if (OUT24 == 0 || (channel & 15) < per) o[pixel * per + in_chunk] = inside ? w : Out(0);
       }
