@@ -36,7 +36,7 @@ class Kit:
     lock = None
 
     def __init__(self, folder, model, monkeypatch):
-        self.parts, self.computer = folder / 'kit/tools/players', folder / 'computer'
+        self.parts, self.computer = folder / 'kit/tools/players', folder / '电脑 é'
         self.models = folder / 'kit/tools/models'
         for made in (self.parts, self.models, self.computer):
             made.mkdir(parents=True)
@@ -47,7 +47,7 @@ class Kit:
         for name in RUNTIME:
             (self.parts / 'potplayer' / name).parent.mkdir(parents=True, exist_ok=True)
             (self.parts / 'potplayer' / name).write_bytes(name.encode())
-        self.registry = folder / 'registry.json'
+        self.registry = folder / '设置 é.json'
         for name in ('rife-4.25-lite-enhanced', 'rife-other'):
             shutil.copy(model, self.models / f'{name}.gguf')
         monkeypatch.setenv('RIFE_PLAYER_PLACES', str(self.computer))

@@ -307,9 +307,10 @@ def test_the_catalog_may_say_more_than_this_version_knows(rife):
 
 
 def test_the_models_of_the_program_may_be_elsewhere(rife, monkeypatch, tmp_path):
-    (tmp_path / 'elsewhere').mkdir()
-    rife.model(tmp_path / 'elsewhere' / 'rife-other.gguf', 'rife-other', '2026-12-01')
-    monkeypatch.setenv('RIFE_MODELS', str(tmp_path / 'elsewhere'))
+    elsewhere = tmp_path / '模型 é'  # no code page of Windows but UTF-8 has both
+    elsewhere.mkdir()
+    rife.model(elsewhere / 'rife-other.gguf', 'rife-other', '2026-12-01')
+    monkeypatch.setenv('RIFE_MODELS', str(elsewhere))
     assert rife.states() == {'rife-other': 'built_in'}
 
 

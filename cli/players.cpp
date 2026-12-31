@@ -13,6 +13,7 @@
 #include <sstream>
 #include <thread>
 
+#include "../src/core/environment.h"
 #include "../src/core/levels.h"
 #include "benchmark.h"
 #include "media.h"
@@ -208,8 +209,8 @@ void collect(const fs::path& folder, int depth, std::vector<fs::path>& all) {
 
 std::vector<fs::path> candidates() {
   std::vector<fs::path> all;
-  const char* const given = std::getenv("RIFE_PLAYER_PLACES");  // a folder to look into, instead of the computer
-  for (const fs::path& place : given ? std::vector<fs::path>{fs::u8path(given)} : usual_places())
+  const auto given = environment("RIFE_PLAYER_PLACES");  // a folder to look into, instead of the computer
+  for (const fs::path& place : given ? std::vector<fs::path>{fs::u8path(*given)} : usual_places())
     if (!place.empty()) collect(place, 2, all);
   if (given) return all;
   registered(all);
@@ -228,9 +229,9 @@ fs::path runs_in(const fs::path& folder, const FoundPlayer& player) {
 
 // Of PotPlayer. RIFE_PLAYER_SETTINGS: a file that is used instead of the registry
 Settings settings() {
-  const char* const given = std::getenv("RIFE_PLAYER_SETTINGS");
+  const auto given = environment("RIFE_PLAYER_SETTINGS");
   if (!given) return registry_settings();
-  const fs::path file = fs::u8path(given);
+  const fs::path file = fs::u8path(*given);
   const auto all = [file] {
     std::error_code none;
     return fs::is_regular_file(file, none) ? Json::read(text_of(file)) : Json(Json::Object());
@@ -251,8 +252,8 @@ Settings settings() {
 // ------------------------------------------------------------------------------------------------------------ what we bring
 
 Parts parts_for(const std::string& model) {
-  const char* const given = std::getenv("RIFE_PLAYER_PARTS");
-  const fs::path from = given ? fs::u8path(given) : fs::u8path(own_folder()) / "players";
+  const auto given = environment("RIFE_PLAYER_PARTS");
+  const fs::path from = given ? fs::u8path(*given) : fs::u8path(own_folder()) / "players";
   return {from / "rifecpp.dll", from / "MEMC_RIFE_VK.vpy", from / "rife.lua", fs::u8path(file_of_model(model)), from / "potplayer", rife_version()};
 }
 

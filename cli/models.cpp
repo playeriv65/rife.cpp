@@ -4,7 +4,6 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -13,6 +12,7 @@
 #include <sstream>
 #include <thread>
 
+#include "../src/core/environment.h"
 #include "../src/core/files.h"
 #include "../src/core/levels.h"
 #include "../src/core/model.h"
@@ -35,7 +35,7 @@ constexpr int kPatience = 5, kLastPatience = 30;  // seconds without an answer, 
 constexpr int kSchema = 1;                        // of the catalog. More fields do not change it
 
 fs::path own_models() {
-  if (const char* const given = std::getenv("RIFE_MODELS")) return fs::u8path(given);
+  if (const auto given = environment("RIFE_MODELS")) return fs::u8path(*given);
   return fs::u8path(own_folder()) / "models";
 }
 
@@ -45,13 +45,13 @@ fs::path user_models() {
   // RIFE Kit as a portable folder: this program is in `tools`, and everything that is written goes into `user`
   if (const fs::path portable = fs::u8path(own_folder()).parent_path() / "user"; fs::is_directory(portable, none)) return portable / "models";
 #ifdef _WIN32
-  const wchar_t* const local = _wgetenv(L"LOCALAPPDATA");
+  const auto local = environment("LOCALAPPDATA");
   if (!local) throw Error("output_unwritable", "LOCALAPPDATA is not set");
-  return fs::path(local) / "RIFE Kit" / "models";
+  return fs::u8path(*local) / "RIFE Kit" / "models";
 #else
-  const char *const data = std::getenv("XDG_DATA_HOME"), *const home = std::getenv("HOME");
+  const auto data = environment("XDG_DATA_HOME"), home = environment("HOME");
   if (!data && !home) throw Error("output_unwritable", "neither XDG_DATA_HOME nor HOME is set");
-  return (data ? fs::path(data) : fs::path(home) / ".local/share") / "rife-kit" / "models";
+  return (data ? fs::path(*data) : fs::path(*home) / ".local/share") / "rife-kit" / "models";
 #endif
 }
 
@@ -170,8 +170,7 @@ struct Catalog {
 };
 
 std::vector<std::string> catalogs() {
-  const char* const others = std::getenv("RIFE_CATALOG");
-  std::istringstream text(others ? others : kAddresses);
+  std::istringstream text(environment("RIFE_CATALOG").value_or(kAddresses));
   return {std::istream_iterator<std::string>(text), {}};
 }
 

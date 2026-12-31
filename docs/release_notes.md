@@ -21,7 +21,7 @@ Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-p
 
 - From 24 to 60 frames per second some new frames differed a little from run to run. `rife`, and the mpv filter without `realtime`, now always give the same ones.
 - Android: a film after one from another decoder failed, two films in one `Rife` could mix up their pictures, and some films had wrong colours.
-- Windows: `rife.exe` loads no DLL from the folder that it is started in.
+- Windows: `rife.exe` loads no DLL from the folder that it is started in, and `RIFE_MODELS` may name a folder with letters of any language.
 
 **When you update**
 
@@ -47,7 +47,7 @@ NVIDIA 上每帧用时更短，Android 程序可以使用骁龙的 NPU。用法�
 
 - 24 帧补到 60 帧时，部分新帧每次运行的结果略有不同。现在 `rife` 和不带 `realtime` 的 mpv 滤镜每次结果都相同。
 - Android：换到由另一个解码器解码的影片时会出错；同一个 `Rife` 处理两部影片时画面可能混淆；部分影片颜色不对。
-- Windows：`rife.exe` 不再从启动时所在的文件夹加载 DLL。
+- Windows：`rife.exe` 不再从启动时所在的文件夹加载 DLL；`RIFE_MODELS` 指向的路径可以含中文。
 
 **更新时注意**
 

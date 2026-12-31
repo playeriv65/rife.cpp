@@ -8,6 +8,7 @@
 #include <map>
 #include <sstream>
 
+#include "../src/core/environment.h"
 #include "action.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -22,8 +23,7 @@ namespace {
 #ifdef _WIN32
 const char* const kProgramStart = "";
 const char* const kProgramEnd = ".exe";
-constexpr wchar_t kPathSeparator = L';';
-#define ENVIRONMENT(name) _wgetenv(L##name)
+constexpr char kPathSeparator = ';';
 #else
 #ifdef __ANDROID__  // it unpacks and starts only what is named like a library
 const char* const kProgramStart = "lib";
@@ -33,7 +33,6 @@ const char* const kProgramStart = "";
 const char* const kProgramEnd = "";
 #endif
 constexpr char kPathSeparator = ':';
-#define ENVIRONMENT(name) std::getenv(name)
 #endif
 
 fs::path path_of(const std::string& utf8) { return fs::u8path(utf8); }
@@ -133,12 +132,10 @@ std::string own_folder() { return fs::u8path(own_program()).parent_path().u8stri
 std::string program(const char* name) {
   const std::string file = kProgramStart + std::string(name) + kProgramEnd;
   std::vector<fs::path> folders;
-  if (const auto* given = ENVIRONMENT("RIFE_FFMPEG")) folders.push_back(fs::path(given).parent_path());
+  if (const auto given = environment("RIFE_FFMPEG")) folders.push_back(path_of(*given).parent_path());
   folders.push_back(path_of(own_folder()));
-  if (const auto* list = ENVIRONMENT("PATH")) {
-    std::basic_istringstream<fs::path::value_type> path(list);
-    for (fs::path::string_type folder; std::getline(path, folder, kPathSeparator);) folders.emplace_back(folder);
-  }
+  std::istringstream path(environment("PATH").value_or(""));
+  for (std::string folder; std::getline(path, folder, kPathSeparator);) folders.push_back(path_of(folder));
   std::error_code none;
   for (const fs::path& f : folders)
     if (fs::is_regular_file(f / file, none)) return (f / file).u8string();
