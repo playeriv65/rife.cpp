@@ -91,8 +91,7 @@ NVIDIA RTX 20 系及以后的 GPU 可以用 `backend=cuda`，画面只有舍入�
 
 | 设备 | 和 PyTorch 结果对比 | 日期 |
 |---|---|---|
-| Quadro RTX 6000、A40、L40S、RTX PRO 6000（Blackwell），Linux | 正确 | 2026-12-30 |
-| Tesla V100，Linux | 正确 | 2026-12-28 |
+| Quadro RTX 6000、Tesla V100、A40、L40S、RTX PRO 6000（Blackwell），Linux | 正确 | 2026-12-30 |
 | H100，Linux | 正确 | 2026-12-24 |
 | Radeon 780M，Windows | 正确 | 2026-12-26 |
 | 骁龙 8 Elite Gen 5，Android，单用 GPU、GPU 和 NPU 一起用 | 正确 | 2026-12-30 |

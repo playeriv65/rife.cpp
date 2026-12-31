@@ -92,8 +92,7 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 | device | pictures compared with PyTorch | date |
 |---|---|---|
-| Quadro RTX 6000, A40, L40S, RTX PRO 6000 (Blackwell), Linux | right | 2026-12-30 |
-| Tesla V100, Linux | right | 2026-12-28 |
+| Quadro RTX 6000, Tesla V100, A40, L40S, RTX PRO 6000 (Blackwell), Linux | right | 2026-12-30 |
 | H100, Linux | right | 2026-12-24 |
 | Radeon 780M, Windows | right | 2026-12-26 |
 | Snapdragon 8 Elite Gen 5, Android, its GPU alone and together with its NPU | right | 2026-12-30 |
