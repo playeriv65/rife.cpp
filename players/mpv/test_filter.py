@@ -240,7 +240,7 @@ def test_the_film_goes_on_when_the_gpu_fails(play, film, monkeypatch, smaller):
         ('old', '', {}, 'stub processor', 'no GPU here runs the engine'),
         ('', 'plain=wrong', {}, 'stub processor', 'computes wrong pictures'),
         ('', '', {'gpu': -1}, 'stub processor', None),
-        ('old', '', {'gpu': 0}, None, 'scalarBlockLayout'),  # one that was asked for is not replaced
+        ('old', '', {'gpu': 0}, None, 'storageBuffer16BitAccess'),  # one that was asked for is not replaced
         ('', 'plain=wrong', {'gpu': 0}, None, 'computes wrong pictures'),
     ],
 )

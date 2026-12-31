@@ -723,7 +723,10 @@ def test_a_device_is_described_and_measured(rife):
     assert rates['read_gb_s'] == 100 and 'matrix_tflops' not in rates  # it has none
 
     old = rife('device.describe', device=1)
-    assert (old['runs'], old['missing']) == (False, 'the driver has no scalarBlockLayout; update the graphics driver')
+    assert (old['runs'], old['missing']) == (
+        False,
+        'the driver has no storageBuffer16BitAccess; update the graphics driver',
+    )
     assert rife('device.rates', device=1, status=2) == {'code': 'no_device', 'message': old['missing']}
     assert rife('device.describe', device=2, status=2)['code'] == 'no_device'
 

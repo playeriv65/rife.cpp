@@ -47,7 +47,7 @@ def test_measures_the_device():
 
 OPTIONAL = (
     'VK_KHR_driver_properties VK_KHR_shader_float_controls VK_EXT_subgroup_size_control VK_KHR_buffer_device_address '
-    'VK_KHR_8bit_storage VK_KHR_vulkan_memory_model VK_KHR_maintenance4'
+    'VK_KHR_8bit_storage VK_KHR_vulkan_memory_model VK_KHR_maintenance4 VK_EXT_scalar_block_layout'
 )
 
 
@@ -57,9 +57,11 @@ OPTIONAL = (
     [
         ('1.2', '', None),
         ('1.1', OPTIONAL, None),
-        ('1.1', 'VK_KHR_shader_float16_int8', None),
+        ('1.1', OPTIONAL + ' VK_KHR_shader_float16_int8', None),
+        ('1.2', 'scalarBlockLayout', None),
         ('1.2', 'VK_EXT_scalar_block_layout VK_KHR_16bit_storage', None),  # a part of that version
-        ('1.4', 'storageBuffer16BitAccess scalarBlockLayout', 'storageBuffer16BitAccess, scalarBlockLayout'),
+        ('1.4', 'storageBuffer16BitAccess scalarBlockLayout', 'storageBuffer16BitAccess'),
+        ('1.1', 'shaderStorageImageExtendedFormats', 'shaderStorageImageExtendedFormats'),
         ('1.0', '', 'Vulkan 1.1'),
         ('1.3', 'HOST_CACHED', None),  # Mali-G720, driver r44p1: no memory is both coherent and cached
     ],
@@ -67,6 +69,7 @@ OPTIONAL = (
 def test_runs_where_the_features_are(small_model, version, lacks, missing):
     """Whatever the version of Vulkan. The same words in the description and when it refuses to compute"""
     asks = f"""
+import hashlib
 import sys
 import numpy as np
 sys.path.insert(0, {str(ROOT / 'python')!r})
@@ -78,7 +81,8 @@ films = [[np.uint8(128 + 90 * np.sin((x + 3 * n) / 9) * np.cos(y / 7))] * 3 for 
 try:
     with library.open({str(small_model)!r}, Video(64, 64, 8, 0, 0, 1)) as network:
         made = network.interpolate(*(frame(f, n + 1, full_range=1) for n, f in enumerate(films)), 0.5)
-        print(round(float(np.abs(made[0] - (films[0][0] / 2 + films[1][0] / 2)).mean()), 1), network.kernels())
+        error = round(float(np.abs(made[0] - (films[0][0] / 2 + films[1][0] / 2)).mean()), 1)
+        print(error, hashlib.sha256(b''.join(plane.tobytes() for plane in made)).hexdigest(), network.kernels())
 except RuntimeError as e:
     print(e)
 """
@@ -92,9 +96,10 @@ except RuntimeError as e:
         assert why == f'the driver has no {missing}; update the graphics driver'
         assert last.endswith('cannot run the network: ' + why)
     else:
-        error, kernels = last.split(' ', 1)
-        assert why == '' and said() == ['', f'{error} plain']
-        assert kernels == ('plain fp32' if lacks == 'VK_KHR_shader_float16_int8' else 'plain')
+        error, picture, kernels = last.split(' ', 2)
+        fp32 = 'VK_KHR_shader_float16_int8' in lacks
+        assert kernels == ('plain fp32' if fp32 else 'plain')
+        assert why == '' and said(RIFE_LACKS='shaderFloat16' if fp32 else '') == ['', f'{error} {picture} {kernels}']
 
 
 @pytest.mark.skipif(bool(GPU), reason='a GPU has what it has')

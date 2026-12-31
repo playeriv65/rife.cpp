@@ -18,12 +18,37 @@
   by the interval before, and shares after a cut: on the 90 videos of DAVIS (24 frames per second, 6118 intervals, 8% fast) that is wrong for 2%, half of them fast ones that share a run, with 73 pixels
   in the median.
 - Launches are prepared once per slot, pair of slots and exit. A new time changes 4 bytes of the arguments.
-- Needed: Vulkan 1.1 (the kernels are SPIR-V 1.3) with `storageBuffer16BitAccess`, `scalarBlockLayout` (core in 1.2, before that `VK_EXT_scalar_block_layout`) and `shaderStorageImageExtendedFormats`. The engine asks for features,
-  not for a version, and takes each from the core or from its extension (`Features` in `vulkan.cpp`). Without `shaderFloat16` the kernels compute in fp32 ("Without fp16 arithmetic" below). Matrix steps need
-  a driver with Vulkan 1.3, because Slang writes their kernels only as SPIR-V 1.6, and `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope`, `subgroupSizeControl`, `computeFullSubgroups`. Used where the driver has them: `VK_KHR_cooperative_matrix` with a fp16 step of
-  16 x 16 x 16 (on NVIDIA 16 x 8 x 16 and 16 x 8 x 8 for all but the encoder) or 64 x 64 x 16, the cubic filter and the on-chip memory of Qualcomm. Without the matrix step `plain.slang` computes the convolutions. The encoder and the full-resolution block can each
+- Without the matrix step `plain.slang` computes the convolutions. The encoder and the full-resolution block can each
   use `planes.slang` instead, with their own choice of map layout and strip height (see "Tuning").
 - Which kernels: the fastest that the driver has what is needed for, on every GPU alike. "Is the picture right?" below says what happens where those fail. Right pictures of matrix steps have been seen on NVIDIA, AMD's RDNA 3 and Adreno 8xx.
+
+## What the driver needs
+
+`Features` in `vulkan.cpp` asks the driver for each feature in the core or its extension. No kernel needs `scalarBlockLayout`, including those with pointers and matrix steps.
+
+| Where | Requirement | What uses it |
+|---|---|---|
+| Every run | Vulkan 1.1 | SPIR-V 1.3 and the queries for features |
+| Every run | Compute queue with nonzero `timestampValidBits` | Commands and the engine's timings around dispatches |
+| Every run | `storageBuffer16BitAccess` | Half values in buffers, including in `average_luma` and `input_area` with fp32 arithmetic |
+| Every run | `shaderStorageImageExtendedFormats` | `unpack` and `scale` write R8, the image versions of `coefficients` and the last convolution write half formats |
+| fp16 arithmetic | `shaderFloat16` | Convolutions and per-pixel sums. Without it see "Without fp16 arithmetic" |
+| Matrix steps | Vulkan 1.3 and `VK_KHR_cooperative_matrix` with a supported shape | Slang emits SPIR-V 1.6 for these convolutions and encoders |
+| Matrix steps | `vulkanMemoryModel`, `vulkanMemoryModelDeviceScope` | All matrix kernels declare the memory model. Most, including `conv_shared`, also declare device scope |
+| Matrix steps | `subgroupSizeControl`, `computeFullSubgroups` | The pipelines specify a width and require full subgroups |
+| Pointers | `bufferDeviceAddress` | `plain_*_pointers` and `conv_shared` |
+| 8-bit models | `shaderInt8`, `storageBuffer8BitAccess` and the declared `uniformAndStorageBuffer8BitAccess` | `reduce8`, `input8`, `encoder8` and `conv8` |
+| External images | `shaderStorageImageWriteWithoutFormat` | `texture_out` |
+| Android buffers | Foreign queues, Android hardware buffer import and `samplerYcbcrConversion` | `system_frame` and `system_output` |
+| Shared memory | External memory and semaphores (fd, dma-buf or Win32), timeline semaphores where available | Import and synchronization in `shared.cpp` |
+| Portability drivers | `VK_KHR_portability_subset` when advertised | Device creation |
+| Rounding | Shader float controls | `adapted` requests round-to-nearest for conversions to fp16 where needed |
+| Sampling | `VK_EXT_filter_cubic` | Hardware cubic filtering on request |
+| Tile memory | `VK_QCOM_tile_memory_heap` | Allocating maps on chip |
+| Measurements | Pipeline executable properties and shader clocks | Compiler statistics and the `clock` kernel |
+
+The fp16 matrix shapes in `steps.h` are 64 x 64, 16 x 8, 16 x 16, 8 x 8 and 8 x 16, all with K = 16.
+The 16 x 8 path also needs K = 8 for short channel counts and 16 x 16 x 16 for the encoder.
 
 # Measured
 
