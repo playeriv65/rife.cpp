@@ -35,13 +35,9 @@ The archives have the version in their name only: folders and files in them are 
 An installed RIFE Kit looks once a day for a newer engine in the signed list `updates/engines.json`, on the site and on the main branch, and takes the later of the two; the request has nothing about its user. It takes only an engine with the same first two numbers, because its own mpv is built
 against `include/rife.h`, and because it calls the actions of [cli.md](cli.md): a release that changes either of them gets a new second number. It checks signature and SHA-256, takes no list that was signed before one it has seen, compares the engine with its present one on the computer, and keeps the old one if the new one is wrong or clearly slower. The packages `rife.cpp-<version>-update-<system>` are for that.
 
-There is no key yet, so there is no list, and RIFE Kit without a public key looks for nothing. **you**, once:
+The private key, Ed25519, is the secret `ENGINES_KEY` of the environment `engines`, which only `main` may use; GitHub never shows it again and there is no copy. The public key is the variable `RIFE_ENGINE_KEY` of rife-kit. A new pair: `openssl genpkey -algorithm ed25519 | gh secret set ENGINES_KEY --env engines` with the key in a shell variable, as its public half is needed too: `openssl pkey -pubout -outform DER | tail -c 32 | base64`.
 
-1. On GitHub, Settings, Environments: a new one, `engines`. Required reviewers: yourself. Deployment branches: "Selected branches", only `main`. Without these two every branch can take the key.
-2. On a computer of your own: `openssl genpkey -algorithm ed25519 -out engines.pem`, then `gh secret set ENGINES_KEY --env engines -R playeriv65/rife.cpp < engines.pem`. GitHub never shows it again, so put a copy into your password manager, and delete the file. Whoever has it can give programs to every RIFE Kit.
-3. `openssl pkey -in engines.pem -pubout -outform DER | tail -c 32 | base64` prints the public key for RIFE Kit (its docs/release.md).
-
-After a release is published and tried, **you** start the workflow `engines` with `add` and its version, and confirm it; it signs the list and commits it to main. Then the workflow `site`.
+After a release is published and tried, start the workflow `engines` with `add` and its version; it signs the list and commits it to main. Then the workflow `site`.
 
 An engine that should not have gone out: the workflow `engines` with `remove`, then `site`; nobody gets it from then on. RIFE Kit never goes back, so those who have it need a release with a higher number.
 

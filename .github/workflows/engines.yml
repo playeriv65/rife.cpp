@@ -1,5 +1,5 @@
 # Changes updates/engines.json, the signed list by which every installed RIFE Kit finds a newer engine (docs/release.md, "Updates of RIFE Kit"). Only a person starts it, on main.
-# The key is a secret of the environment `engines`, which only main may use and which waits for a person. The job that has it runs no action and builds nothing, and only its last step sees the
+# The key is a secret of the environment `engines`, which only main may use. The job that has it runs no action and builds nothing, and only its last step sees the
 # key. The job that writes into the repository does not have it.
 name: engines
 on:
