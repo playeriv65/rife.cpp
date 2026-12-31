@@ -28,7 +28,7 @@ struct Engine {
     video.width = kWidth, video.height = kHeight, video.bits = 8, video.subsample_x = video.subsample_y = 1;
     rife = rife_open(&options, &video);
     NEED(rife);
-    level = rife_find_level(rife, "720/4").level;
+    level = rife_find_level(rife, "720-5").level;
     NEED(level >= 0);
     work(0);
   }

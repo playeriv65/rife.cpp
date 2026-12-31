@@ -60,7 +60,7 @@ Measured on the OnePlus 15 on 2026-12-29, level `QUALITY`, the phone not cooled:
 
 ## In an app
 
-An ordinary app may use both the DSP and the limit for the GPU's clock: tried with `bench` as an app (`bench/app`, target 36, no permission) on 2026-12-22. 1080p, 720 lines, block 4, 24 to 60: 9.5 ms per source
+An ordinary app may use both the DSP and the limit for the GPU's clock: tried with `bench` as an app (`bench/app`, target 36, no permission) on 2026-12-22. 1080p, 720-5, 24 to 60: 9.5 ms per source
 frame, of 41.7, 15.9 at 700 MHz, the same pictures as from the shell. SELinux refuses it the device files of the DSP (`/dev/fastrpc-cdsp`); Qualcomm's library then gets them from a service of the system,
 `vendor.qti.hardware.dsp.IDspService`. On a phone without that service, or whose `/vendor/etc/public.libraries.txt` lacks `libcdsprpc.so`, the GPU works alone. The app needs
 
@@ -99,7 +99,7 @@ What `Vulkan::ask_for_clock` (`src/engine/vulkan/android.cpp`) does, once for ea
 `bench/clock` checks it with a second process. The clock can be read without root: `kgsl_buslevel` and `kgsl_pwrlevel` in `/sys/kernel/tracing/events/kgsl` carry the
 level, 0 for 1200 MHz, 5 for 726 and 6 for 646.
 
-In RIFE Kit on 2026-12-29, 1080p from 24 to 60 with 720 lines and block 4 on GPU and DSP, a second program working for half a second at the start of each of 12 films: none ran at 1200 MHz, 14.1 ms per source frame of 41.7 (P95 22.8, P99 33.3, max 51),
+In RIFE Kit on 2026-12-29, 1080p from 24 to 60 with 720-5 on GPU and DSP, a second program working for half a second at the start of each of 12 films: none ran at 1200 MHz, 14.1 ms per source frame of 41.7 (P95 22.8, P99 33.3, max 51),
 3 of 2407 late, 2.53 W for the whole phone (2.38 to 2.99, six films). With the limit alone every one of them ran at 1200 MHz, at 3.24 W. Ten minutes of playback: battery 30.9 to 31.3 C, glass 32 C, no sample above 726 MHz.
 
 RIFE Kit's browser takes the limit for the process with 700 MHz as the lowest and the highest clock (`WebPages.hold`), because WebGPU is late when a page draws and the clock falls. Another program ends that too, until the GPU has slept. If the app's
@@ -107,7 +107,7 @@ player has shown a film before, its limit without a lowest clock stays.
 
 ### Measured
 
-The limit of 700 MHz takes a quarter to a third off the power of the whole phone, 2.1 instead of 2.8 W at 1080p with 720 lines and block 4, and no frame is late: a frame of the film then takes 1.6 times as long, of the 41.7 ms that there are
+The limit of 700 MHz takes a quarter to a third off the power of the whole phone, 2.1 instead of 2.8 W at 1080p with 720-5, and no frame is late: a frame of the film then takes 1.6 times as long, of the 41.7 ms that there are
 (`bench/screen`, 2026-12-23). What playback takes in RIFE Kit is in [its docs](https://github.com/playeriv65/rife-kit/blob/main/docs/android.md#power).
 
 Below 700 MHz little is left to save (500 MHz: 0 to 0.1 W). What the screen can add: all white it takes the phone to 0.7 W at 96 nits and to 1.6 W at 465 nits.
@@ -136,21 +136,21 @@ the first changes nothing, and the second takes 5% longer.
 `bench/lab` on 2026-12-28 and 29, 1080p with 8 bits, the plain kernels. Pictures against PyTorch: every level right (64 dB and more, a wrong one is below 55). Times in ms per new frame, from the submission to the end of the wait for the
 GPU, mean / P99. 24 to 60 frames per second leave 20.8 ms for a new frame:
 
-| device | GPU, driver | | 720/4 | 720/3 | 360/3 |
+| device | GPU, driver | | 720-5 | 720-4 | 360-4 |
 |---|---|---|---:|---:|---:|
 | Galaxy Tab S10+ (MT6989) | Mali-G720-Immortalis MC12, r44p1 | | 13.7 / 15.1 | 9.3 / 10.5 | 5.7 / 6.4 |
 | Lenovo Tab P12 (MT6877) | Mali-G68 MC4, r49p1 | | 89.7 / 91.6 | 56.3 / 57.5 | 26.7 / 27.4 |
 | Galaxy A15 5G | Mali-G57 MC2, r38p1 | the search | 402.5 / 405.6 | | 69.0 / 70.1 |
 | Pixel 10 (Tensor G5) | PowerVR DXT-48-1536, 25.1@6794074 | | 57.5 / 60.5 | 39.3 / 41.4 | 18.6 / 21.1 |
 
-- **Mali: maps and filters through the texture unit** ("Without a matrix unit" in docs/vulkan.md). On the G68 large maps as images with filters in uniform buffers, as on Adreno, take 219.5 ms at 720/4 instead of 89.7. The A15 ran the kernels
+- **Mali: maps and filters through the texture unit** ("Without a matrix unit" in docs/vulkan.md). On the G68 large maps as images with filters in uniform buffers, as on Adreno, take 219.5 ms at 720-5 instead of 89.7. The A15 ran the kernels
   that a search of 20 minutes found; those of the engine have been changed after that run.
 - **PowerVR: large maps as images**, filters in uniform buffers, as on Adreno (timed with `bench --as registers`).
-- **Xclipse 940 (Galaxy S24, Exynos 2400): waves of 32.** The driver computes in waves of 64 lanes unless it is asked for others, which takes more than twice as long. With 32 the GPU takes 213 ms at 720/4 and 150 at 720/3 (`bench --as lanes=32`), and the engine asks for them.
+- **Xclipse 940 (Galaxy S24, Exynos 2400): waves of 32.** The driver computes in waves of 64 lanes unless it is asked for others, which takes more than twice as long. With 32 the GPU takes 213 ms at 720-5 and 150 at 720-4 (`bench --as lanes=32`), and the engine asks for them.
   Images make no difference there. The WebView has no WebGPU adapter.
-- **Under permanent load** the Tab S10+ at 720/4 takes 14.6 / 16.3 ms in the first minute and 16.0 / 17.3 in the seventh, from 21 C on; the Tab P12 keeps its times.
+- **Under permanent load** the Tab S10+ at 720-5 takes 14.6 / 16.3 ms in the first minute and 16.0 / 17.3 in the seventh, from 21 C on; the Tab P12 keeps its times.
 - **How far from the limit.** For 256 multiply-adds a lane loads 12 texels of 16 bytes. `probe` gets 41 billion of those per second on the G720, which is 870 billion multiply-adds: its large layers reach 700 to 900, the small ones of
-  blocks 0 to 2 160 to 370, and all 7.1 billion of a frame at 720/4 would take 8.1 of the 13.7 ms. The G68 has 110 billion multiply-adds per second in `probe`; its layers reach 45 to 65, and at 360/3 the network
+  blocks 0 to 2 160 to 370, and all 7.1 billion of a frame at 720-5 would take 8.1 of the 13.7 ms. The G68 has 110 billion multiply-adds per second in `probe`; its layers reach 45 to 65, and at 360-4 the network
   alone needs 9.3 of the 26.7 ms. A search of 10 minutes for every layer makes whole frames 3 to 4% faster on both, so the engine does not search.
 - Mali, r44p1: no memory is both coherent and cached. And the driver refused `plain.slang` as long as a function in it got an array and changed it; Arm's offline compiler (2026.5) crashed at the same kernels for the G57, G68, G77 and G78.
   It takes a kernel as SPIR-V with its constants (`malioc --vulkan --compute --spirv -c Mali-G68 -S 0=2 ...`), so kernels can be tried for every Mali without one.

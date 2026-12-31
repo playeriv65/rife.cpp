@@ -15,7 +15,7 @@ struct SetupOptions {
   std::string model;                                    // its id
   std::string level;                                    // as rife.lua takes it
   bool start = true;                                    // new frames with every video, or only after the key
-  std::vector<std::pair<std::string, std::string>> of;  // what each preset is on this computer: {"balanced", "1080:720/3,2160:480/3"}
+  std::vector<std::pair<std::string, std::string>> of;  // what each preset is on this computer: {"balanced", "1080:720-4,2160:480-4"}
 };
 
 // What is brought along

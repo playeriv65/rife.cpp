@@ -1,28 +1,28 @@
 # Levels: the speeds of a model
 
-A level is the size of the picture that the network sees together with the block after which it stops. Which ones are worth having was measured on 2026-12-22 with the first weights of `rife-4.25-lite-enhanced`, the
-correction of the flow and the B-spline output, on 13 sets of videos. A level is taken by itself only if no other one is as good for less work. It is written as lines and block: `720/4`, `all/4`.
+A level is the size of the picture that the network sees together with how many of its blocks run. Which ones are worth having was measured on 2026-12-22 with the first weights of `rife-4.25-lite-enhanced`, the
+correction of the flow and the B-spline output, on 13 sets of videos. A level is taken by itself only if no other one is as good for less work. It is written as lines and the number of blocks: `720-5`, `full-5`.
 
-| frames | levels, fastest first (lines of the network's picture / last block) | also there, taken only when it is named |
+| frames | levels, fastest first (lines of the network's picture - blocks that run) | also there, taken only when it is named |
 |---|---|---|
-| up to 1080 lines | 360/3, 480/3, 720/3, 720/4 | all/4 |
-| up to 1440 lines | 480/3, 720/3, 1080/3, 1080/4 | all/4 |
-| more | 480/3, 720/3, 1080/3, 1080/4 | all/4 |
+| up to 1080 lines | 360-4, 480-4, 720-4, 720-5 | full-5 |
+| up to 1440 lines | 480-4, 720-4, 1080-4, 1080-5 | full-5 |
+| more | 480-4, 720-4, 1080-4, 1080-5 | full-5 |
 
 All levels are there for playback and for files alike. Those of the second column are taken without being asked for, because each looks better than the one before it; the table `worth()` in `src/core/levels.h` holds them.
-The model file of 2026-12-23 has no 1080/4 for frames of more than 1440 lines; there 1080/3 is its last one.
+The model file of 2026-12-23 has no 1080-5 for frames of more than 1440 lines; there 1080-4 is its last one.
 
 - **1080p**: by LPIPS the whole picture is no better than 720 lines. It takes 11.1 instead of 6.2 ms for one new frame on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
   better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
-- **4K**: the same with 1080 lines, on 1000 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against all/4, in percent with the standard error, + is worse:
+- **4K**: the same with 1080 lines, on 1000 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against full-5, in percent with the standard error, + is worse:
 
 | 4K | LPIPS | FloLPIPS |
 |---|---:|---:|
-| 480/3 | +3.0 ± 0.5 | -0.4 ± 0.9 |
-| 720/3 | +1.3 ± 0.4 | -2.4 ± 0.8 |
-| 720/4 | +0.7 ± 0.5 | -3.3 ± 0.8 |
-| 1080/3 | +0.3 ± 0.3 | -3.1 ± 0.9 |
-| 1080/4 | -0.4 ± 0.3 | -3.7 ± 0.9 |
+| 480-4 | +3.0 ± 0.5 | -0.4 ± 0.9 |
+| 720-4 | +1.3 ± 0.4 | -2.4 ± 0.8 |
+| 720-5 | +0.7 ± 0.5 | -3.3 ± 0.8 |
+| 1080-4 | +0.3 ± 0.3 | -3.1 ± 0.9 |
+| 1080-5 | -0.4 ± 0.3 | -3.7 ± 0.9 |
 
 ## The three presets
 
@@ -39,12 +39,12 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
 - `rife device.presets` measures it ([cli.md](cli.md)). The fastest level of 1080p is always timed. A better level takes longer, so it searches: the middle level first, then the ones above or below it, until each limit lies between two levels. 4K begins with the level at
   which the size before ended, and a time within 15% of a limit gets a longer look. A level that takes longer than a better one was disturbed and is timed up to three times. Where that stays so, `smooth` is the level with the shortest time, so no preset is slower than a better one.
 - RIFE Kit measures kept times again, once, in which a level takes over 10% longer than a better one.
-- Without such a test, as with files, a preset has a fixed meaning: `quality` is the last level of the second column (720/4, 1080/4), `balanced` 720/3, `smooth` the first one.
-- In playback a preset moves to a faster level while the GPU does not keep up. In a browser that is also when more than one in ten pictures come too late while the times of the network are short, because the page and other programs use the same GPU. A level that is named, such as `all/4`, stays: if it takes too long, some new frames are left out.
+- Without such a test, as with files, a preset has a fixed meaning: `quality` is the last level of the second column (720-5, 1080-5), `balanced` 720-4, `smooth` the first one.
+- In playback a preset moves to a faster level while the GPU does not keep up. In a browser that is also when more than one in ten pictures come too late while the times of the network are short, because the page and other programs use the same GPU. A level that is named, such as `full-5`, stays: if it takes too long, some new frames are left out.
 - Only levels that are asked for become ready, the wanted one first and then the faster ones that a preset may fall back to (docs/vulkan.md, "The first start").
 - While a film plays the level of a preset is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.
-- Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: the work between two frames of the film, about two new frames, takes a Radeon 780M 11.4 ms in a benchmark (4K, 720 lines, block 3, 24 to 60 fps) and keeps it
+- Times of a benchmark are those of full load. At the pace of a film a GPU lowers its clock: the work between two frames of the film, about two new frames, takes a Radeon 780M 11.4 ms in a benchmark (4K, 720-4, 24 to 60 fps) and keeps it
   busy for 24 to 29 of the 41.7 ms when the film plays. One new frame of it alone takes 9.1 ms in a benchmark. So in playback the choice uses only times that were measured while the film plays.
 
 ## When new frames are missing
@@ -57,9 +57,9 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
 
 The engine does more than the network alone. Every part can be turned off on its own (`rife_options.off` and `output_filter` in `include/rife.h`, `off` and `output_filter` of the program, the plugin and the Python package, `--off` and `--filter` of bench); with all of them
 off it computes what PyTorch does from the same weights. The table says what changes when a part is off, at 1080p; the 780M at 1.4 to 1.5 GHz, 2026-12-22. ms: for one new frame / for the two between two source frames, 24 to 60 fps. LPIPS:
-over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is worse.
+over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480-4 / 720-4; + is worse.
 
-| off | Radeon 780M, 480 lines, block 3 | 780M, 720 lines, block 4 | Quadro RTX 6000, 480 lines, block 3 | Quadro, 720 lines, block 4 | LPIPS |
+| off | Radeon 780M, 480-4 | 780M, 720-5 | Quadro RTX 6000, 480-4 | Quadro, 720-5 | LPIPS |
 |---|---:|---:|---:|---:|---:|
 | `shared_run` | 0 / +1.34 | 0 / +5.18 | 0 / +0.44 | 0 / +1.14 | +0.1 / -0.2% |
 | `local_correction` | +0.09 / +0.13 | +0.10 / +0.10 | +0.01 / +0.01 | +0.02 / +0.02 | -0.6 / -0.4% |
@@ -72,7 +72,7 @@ over 115 pairs of X4K1000FPS, Inter4K and UVG, at 480 / 720 lines, block 3; + is
 - `local_correction`: in the clip of the table half of the picture gets the last step. Over the 115 pairs it is 35% (P95 75%); the step then takes 0.10 instead of 0.21 ms on the 780M, and in full motion as long
   as before.
 
-- `sparse_motion` is a part of the engine for the processor alone, where it saves 30 of 156 ms on one core for two frames (`480/3`, 1080p, Xeon Gold 5218); what it does to the picture is in [cpu.md](cpu.md#pictures).
+- `sparse_motion` is a part of the engine for the processor alone, where it saves 30 of 156 ms on one core for two frames (`480-4`, 1080p, Xeon Gold 5218); what it does to the picture is in [cpu.md](cpu.md#pictures).
 
 ### In 8 bit
 

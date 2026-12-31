@@ -45,7 +45,7 @@ Use `rife.lua` in place of step 4: put `mpv-lazy/rife.lua` of the download into 
 TAB  script-binding rife/switch  #! VF 滤镜 > 开/关 RIFE 补帧
 Shift+TAB  script-binding rife/status  #! VF 滤镜 > RIFE 状态文字
 F6  script-binding rife/rate  #! VF 滤镜 > RIFE 补到 60 / 120 帧
-F7  script-message-to rife level smooth  # also balanced, quality, or one level: 720/4, all/4
+F7  script-message-to rife level smooth  # also balanced, quality, or one level: 720-5, full-5
 ```
 
 While `rife.lua` is on, other interpolation scripts are off. Options: `portable_config/script-opts/rife.conf`, see the top of the script.

@@ -27,7 +27,7 @@ const programs =
   ].flatMap(({ text, file }) => (file ? [{ text, file }] : []));
 const megabytes = ({ bytes }: File) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 const LONGEST = Math.max(...compared.others.map(({ ms }) => ms)); // both charts have one scale
-const cut = (preset: number) => t.cut(presets[preset]!.lines, presets[preset]!.block + 1);
+const cut = (preset: number) => t.cut(presets[preset]!.lines, presets[preset]!.runs);
 const title = `rife.cpp: ${t.headline}`;
 const charts = [
   {

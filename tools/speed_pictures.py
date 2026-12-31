@@ -37,7 +37,7 @@ def bars(same):
         for r in rows('Beside other engines')
     ]
     ours = next(r for r in rows('One new 1080p frame') if r['device'] == f'{CARD}, Vulkan')
-    own = [('original weights', same), ('`720/4`', '720/4'), ('`720/3`', '720/3')]
+    own = [('original weights', same), ('`720-5`', '720-5'), ('`720-4`', '720-4')]
     return sorted(others, key=lambda b: -b[2]) + [('rife.cpp', label, mean(ours[c]), True) for c, label in own]
 
 

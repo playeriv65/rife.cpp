@@ -182,8 +182,8 @@ RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
 RIFE_API void rife_close(rife* r);
 
 // The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Levels
-// are the speeds of a model for this size of video, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and after which
-// block it stops.
+// are the speeds of a model for this size of video, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and how many of
+// its blocks run.
 //
 // May be called from several threads at once; the calls then overlap their copying and computing.
 RIFE_API rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, rife_output* out);
@@ -232,7 +232,7 @@ RIFE_API rife_status rife_interpolate_beside(rife* r, const rife_frame* a, const
 RIFE_API rife_status rife_pass(rife* r, const rife_frame* a, rife_output* out);
 
 RIFE_API int rife_levels(const rife* r);
-RIFE_API const char* rife_level_name(const rife* r, int level);  // lines of the network's picture and its last block: "720/4", "all/4"
+RIFE_API const char* rife_level_name(const rife* r, int level);  // lines of the network's picture and how many of its blocks run: "720-5", "full-5"
 
 // The level that a person or a program asks for by name
 typedef struct rife_wish {
@@ -241,7 +241,7 @@ typedef struct rife_wish {
 } rife_wish;
 // Without a network only whether the name is one: level 0 if so.
 // "smooth", "balanced" or "quality": what docs/levels.md says for this size of video, and faster ones while a film plays and the GPU does not keep up.
-// "max-720/4": the same from this level down, for programs that have timed the GPU. "720/4": this one and no other; if this size of video does not have it, the
+// "max-720-5": the same from this level down, for programs that have timed the GPU. "720-5": this one and no other; if this size of video does not have it, the
 // best one that is no larger
 RIFE_API rife_wish rife_find_level(const rife* r, const char* name);
 // What it computes with, as rife_gpu_kernels says it: slower ones where the fastest failed the check. With the DSP of a Snapdragon beside the GPU
@@ -366,7 +366,7 @@ RIFE_API rife_status rife_try_kernels(const rife_options* options);
 // How long a new frame of a level takes on the GPU, without copies: as it is, and with what rife_tune has found, the same if that gains nothing there
 typedef struct rife_gain {
   int width, height;
-  int lines, block;  // the level: rife_level_name
+  int lines, blocks;  // the level: rife_level_name
   double before_ms, after_ms;
 } rife_gain;
 // Times other ways to cut the layers of the network into waves on this very GPU, inside of whole frames of these kinds of video, and remembers in the folder

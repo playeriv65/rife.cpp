@@ -33,7 +33,7 @@ rife device.benchmark backend=vulkan
 
 One new frame in ms, mean / P99, on a virtual Mac of GitHub (M1, macOS 26, 2026-12-30), from [numbers.md](numbers.md#metal-and-vulkan-on-a-mac-ms):
 
-| 1080p | `all/4` | `720/4` | `720/3` | `480/3` | `360/3` |
+| 1080p | `full-5` | `720-5` | `720-4` | `480-4` | `360-4` |
 |---|---:|---:|---:|---:|---:|
 | Metal | 27.7 / 28.6 | 14.8 / 15.6 | 10.5 / 11.6 | 8.8 / 10.3 | 7.4 / 11.7 |
 | Vulkan, MoltenVK 1.4.2 | 30.3 / 31.2 | 15.2 / 16.3 | 10.2 / 13.6 | 6.4 / 8.3 | 5.3 / 6.9 |

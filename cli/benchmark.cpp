@@ -247,9 +247,12 @@ Json presets_of(const std::string& model, const std::string& sizes) {
     const int lines = static_cast<int>(size["lines"].integer());
     const Levels levels(file.levels_for(lines * 16 / 9, lines));
     PresetSearch search(levels, -1);
-    for (const int level : levels.automatic)
-      for (const Json& item : size["items"].array())
-        if (item["level"].string() == name_of(levels.all[level])) search.took(level, item["gpu_p99_ms"].number());
+    for (const Json& item : size["items"].array()) {
+      const std::string name = item["level"].string();
+      if (name.find('/') != std::string::npos) throw std::runtime_error(no_level(name));
+      for (const int level : levels.automatic)
+        if (name == name_of(levels.all[level])) search.took(level, item["gpu_p99_ms"].number());
+    }
     Json::Array presets;
     for (const int fps : PresetSearch::kRates) {
       Json one = Json().add("fps", fps);

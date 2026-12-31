@@ -20,7 +20,7 @@ resolution after the step of the correction at 1 / 2. Here it is kept at the pla
 One thing is an approximation, and has a name in `off` ([levels.md](levels.md#what-each-part-of-the-engine-is-worth)): `sparse_motion`. For an output at another time than that of the run, such as 0.4 with a run at 0.5, the motion
 has to be looked up once more, at the place that the first look gives. That is done for every second pixel of every second row, and is linear between them. Everything else is the arithmetic of the reference but for rounding.
 
-Against the reference on 161 pictures of films in 1080p, 24 to 60 frames per second, `480/3`, of which the true picture is known, 2026-12-27:
+Against the reference on 161 pictures of films in 1080p, 24 to 60 frames per second, `480-4`, of which the true picture is known, 2026-12-27:
 
 | | luma, dB: mean, P5, P1, least | pixels off by more than 4 of 255: mean, most of a picture | LPIPS against the true picture, change |
 |---|---:|---:|---:|
@@ -34,24 +34,24 @@ many cores, and of 4 and more it leaves one free.
 
 | `level` | cores | mean | P90 | P95 | P99 | most |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `360/3` | 1 | 107.0 | 110.3 | 114.8 | 149.0 | 151.6 |
+| `360-4` | 1 | 107.0 | 110.3 | 114.8 | 149.0 | 151.6 |
 |  | 4 | 39.1 | 41.9 | 43.0 | 45.5 | 51.3 |
 |  | 8 | 19.5 | 20.5 | 21.1 | 25.4 | 27.8 |
-| `480/3` | 1 | 126.3 | 131.0 | 134.4 | 140.3 | 156.1 |
+| `480-4` | 1 | 126.3 | 131.0 | 134.4 | 140.3 | 156.1 |
 |  | 4 | 46.7 | 49.5 | 50.1 | 55.9 | 61.8 |
 |  | 5 | 36.3 | 38.6 | 39.6 | 44.1 | 51.8 |
 |  | 8 | 23.2 | 24.2 | 25.2 | 27.1 | 30.8 |
-| `720/3` | 8 | 31.8 | 33.2 | 33.7 | 38.2 | 41.5 |
-| `720/4` | 8 | 55.9 | 59.1 | 60.6 | 64.8 | 66.5 |
+| `720-4` | 8 | 31.8 | 33.2 | 33.7 | 38.2 | 41.5 |
+| `720-5` | 8 | 55.9 | 59.1 | 60.6 | 64.8 | 66.5 |
 
 On ARM, Neoverse-N1 (2019), measured alike with a clip of Tears of Steel, 2026-12-28:
 
 | `level` | cores | mean | P90 | P95 | P99 | most |
 |---|---:|---:|---:|---:|---:|---:|
-| `360/3` | 2 | 107.3 | 110.1 | 110.5 | 111.2 | 111.8 |
-| `480/3` | 2 | 124.3 | 127.0 | 128.3 | 130.0 | 132.9 |
+| `360-4` | 2 | 107.3 | 110.1 | 110.5 | 111.2 | 111.8 |
+| `480-4` | 2 | 124.3 | 127.0 | 128.3 | 130.0 | 132.9 |
 
-Where the motion is so fast that every new frame needs a run of its own, a frame of the film takes 215 to 280 ms there with `480/3`, in place of about 130.
+Where the motion is so fast that every new frame needs a run of its own, a frame of the film takes 215 to 280 ms there with `480-4`, in place of about 130.
 
 `rife device.presets device=cpu` finds the presets, as for a GPU; in playback the levels are timed like those of a GPU, and a film that is too much for the processor gets fewer new frames.
 
@@ -72,5 +72,5 @@ Where the time goes, and what was done about it:
 
 oneDNN was tried for the convolutions: with everything left out but what this network needs, it adds 9.8 MB, and its loops were not needed to reach these times.
 
-The 16-bit arithmetic of newer processors of ARM is not used. It could make the convolutions up to twice as fast, and they are a quarter of the time on Neoverse-N1 (`480/3`, one core): at most 12% of the whole, for a second
+The 16-bit arithmetic of newer processors of ARM is not used. It could make the convolutions up to twice as fast, and they are a quarter of the time on Neoverse-N1 (`480-4`, one core): at most 12% of the whole, for a second
 form of the filters and less exact sums. Their products of 8-bit numbers have no use here, as nothing is computed with 8 bits.

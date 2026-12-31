@@ -167,7 +167,7 @@ A OnePlus 15 on the charger, the whole network at 1080p without a pause, takes 1
 ## Networks that move less memory
 
 A new frame waits for memory more than for arithmetic, so the bundled model has features with half the width and height of the picture, and its block 4 computes on a quarter of it (`rife.feature_stride` 2, `rife.block.image_stem`, `rife.block.output_stride` 4 in
-[model_file.md](model_file.md)). At 1080p 100 MB go through memory for one new frame at 720 lines and block 3, 181 with block 4 and 348 at all lines (`bench/budget.py` for the 780M's cache). With features of full size it would be 123, 250 and 503, and with block 4 a fifth more time.
+[model_file.md](model_file.md)). At 1080p 100 MB go through memory for one new frame at 720-4, 181 at 720-5 and 348 at full-5 (`bench/budget.py` for the 780M's cache). With features of full size it would be 123, 250 and 503, and at 720-5 a fifth more time.
 
 A network with `rife.area_inputs` reads means over the pixels of a block's grid. `average.slang` makes them once per new frame, for all grids at once, in one launch for the luma
 and one for the features, and they stay with the frame: 0.8 bytes per pixel of the network's picture. A block then takes one sample of each map instead of four (`input.slang`, `AREA`). It also stores the
@@ -197,7 +197,7 @@ All of it runs through the processor: beside other work on half of its threads t
   takes the one below for 3% of random samples when it writes them into an image, which changes a noisy picture by up to 0.0012 of the range, as the network amplifies a change of one code.
 - Huge pages (`madvise`) for the output save a third of the page faults where memory is free, and take over a second per picture where it is not. Not used.
 
-On a Radeon 780M, whose memory is that of the processor, copies matter less than its clock. With pauses the same GPU takes longer for the same work: at 720/3 a new frame takes 5.2 ms of it flat out, at 2.6 GHz, and
+On a Radeon 780M, whose memory is that of the processor, copies matter less than its clock. With pauses the same GPU takes longer for the same work: at 720-4 a new frame takes 5.2 ms of it flat out, at 2.6 GHz, and
 10.1 with 30 calls per second. Unpacking, packing and copies are 0.8 and 1.1 of that. The kernels that calculate most take three times as long, those that wait for memory 1.0 to 1.4 times, so it is the core clock, which falls in the pauses. A Quadro RTX 6000
 does the same: 2.1 and 5.4 ms.
 
@@ -225,13 +225,13 @@ Older NVIDIA and AMD GPUs, Intel, later browsers and Metal: `plain.slang`. Tesla
 
 | one new frame | mean | P90 | P95 | P99 | max | memory | arithmetic |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 360 lines, block 3 | 0.90 | 0.91 | 0.91 | 0.92 | 0.92 |  |  |
-| 480 lines, block 3 | 1.00 | 1.00 | 1.01 | 1.01 | 1.04 | 9% | 18% |
-| 720 lines, block 3 | 1.19 | 1.21 | 1.21 | 1.22 | 1.22 | 10% | 32% |
-| 720 lines, block 4 | 1.65 | 1.70 | 1.70 | 1.71 | 1.72 | 10% | 46% |
-| all lines, block 4 | 2.74 | 2.80 | 2.80 | 2.81 | 2.82 | 15% | 63% |
+| 360-4 | 0.90 | 0.91 | 0.91 | 0.92 | 0.92 |  |  |
+| 480-4 | 1.00 | 1.00 | 1.01 | 1.01 | 1.04 | 9% | 18% |
+| 720-4 | 1.19 | 1.21 | 1.21 | 1.22 | 1.22 | 10% | 32% |
+| 720-5 | 1.65 | 1.70 | 1.70 | 1.71 | 1.72 | 10% | 46% |
+| full-5 | 2.74 | 2.80 | 2.80 | 2.81 | 2.82 | 15% | 63% |
 
-Shares: of 900 GB/s and of the 28.3 TFLOPS that its 80 processors have in fp16. With its matrix steps left out (`bench --plain`), 720 lines, block 3 / 4: Adreno 840 5.5 / 7.6 (with them 4.2 / 6.2), NVIDIA A40 0.94 / 1.32
+Shares: of 900 GB/s and of the 28.3 TFLOPS that its 80 processors have in fp16. With its matrix steps left out (`bench --plain`), 720-4 / 720-5: Adreno 840 5.5 / 7.6 (with them 4.2 / 6.2), NVIDIA A40 0.94 / 1.32
 (0.74 / 1.10), Quadro RTX 6000 1.08 / 1.52 (0.88 / 1.42).
 
 - **Tiles of registers.** If a lane computed all outputs of one pixel, block 0 would have 60 lanes for a GPU that holds 160,000, each with 108 loads one after the other, and load every value of a filter for a single
@@ -253,13 +253,13 @@ The plain kernels on a Radeon 780M, driver 26.12.1 on Windows, 2026-12-26, 1080p
 
 | | |
 | --- | ---: |
-| 360 lines, block 3 | 1.93 / 2.00 / 2.01 / 2.03 / 2.08 |
-| 480 lines, block 3 | 2.63 / 2.80 / 2.93 / 3.09 / 4.42 |
-| 720 lines, block 3 | 4.16 / 4.31 / 4.38 / 4.55 / 4.55 |
-| 720 lines, block 4 | 5.64 / 5.84 / 5.88 / 5.95 / 6.07 |
-| all lines, block 4 | 11.07 / 11.47 / 11.64 / 11.84 / 11.90 |
+| 360-4 | 1.93 / 2.00 / 2.01 / 2.03 / 2.08 |
+| 480-4 | 2.63 / 2.80 / 2.93 / 3.09 / 4.42 |
+| 720-4 | 4.16 / 4.31 / 4.38 / 4.55 / 4.55 |
+| 720-5 | 5.64 / 5.84 / 5.88 / 5.95 / 6.07 |
+| full-5 | 11.07 / 11.47 / 11.64 / 11.84 / 11.90 |
 
-The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720 lines take 3.0 ms with block 3 and 4.3 with block 4. On a Quadro RTX 6000 the plain kernels take 1.2 to 1.5 times as long as those with matrix steps (next table and "Matrix steps as NVIDIA's lanes hold them").
+The pictures are the same, 64.9 dB and more to PyTorch at 720 and all lines. With matrix steps 720-4 takes 3.0 ms and 720-5 4.3. On a Quadro RTX 6000 the plain kernels take 1.2 to 1.5 times as long as those with matrix steps (next table and "Matrix steps as NVIDIA's lanes hold them").
 
 ### On a Mac, through MoltenVK
 
@@ -275,14 +275,14 @@ Quadro RTX 6000, driver 550.120, 2026-12-26, plain kernels, 1080p, one new frame
 
 | | fp16 | fp32 |
 |---|---:|---:|
-| 360 lines, block 3 | 0.66 / 0.66 / 0.67 | 0.74 / 0.74 / 0.74 |
-| 480 lines, block 3 | 0.78 / 0.79 / 0.79 | 0.92 / 0.93 / 0.93 |
-| 720 lines, block 3 | 1.12 / 1.15 / 1.16 | 1.30 / 1.34 / 1.34 |
-| 720 lines, block 4 | 1.40 / 1.44 / 1.44 | 1.73 / 1.75 / 1.76 |
-| all lines, block 4 | 2.66 / 2.73 / 2.74 | 3.24 / 3.32 / 3.33 |
+| 360-4 | 0.66 / 0.66 / 0.67 | 0.74 / 0.74 / 0.74 |
+| 480-4 | 0.78 / 0.79 / 0.79 | 0.92 / 0.93 / 0.93 |
+| 720-4 | 1.12 / 1.15 / 1.16 | 1.30 / 1.34 / 1.34 |
+| 720-5 | 1.40 / 1.44 / 1.44 | 1.73 / 1.75 / 1.76 |
+| full-5 | 2.66 / 2.73 / 2.74 | 3.24 / 3.32 / 3.33 |
 
-At 720 lines, block 4, a frame uses 11% of the memory's bandwidth and 7% of the arithmetic, with fp16 13% and 8%: as above, most of the time is waiting for loads and for the sums of others. Of the 0.32 ms more, the ResConvs of block 4
-take 0.12. A Radeon 780M (driver 26.12.1, Windows) needs 6 to 11% more than with fp16: 2.07 instead of 1.93 ms at 360 lines, block 3, 6.06 instead of 5.59 at 720 lines, block 4.
+At 720-5, a frame uses 11% of the memory's bandwidth and 7% of the arithmetic, with fp16 13% and 8%: as above, most of the time is waiting for loads and for the sums of others. Of the 0.32 ms more, the ResConvs of block 4
+take 0.12. A Radeon 780M (driver 26.12.1, Windows) needs 6 to 11% more than with fp16: 2.07 instead of 1.93 ms at 360-4, 6.06 instead of 5.59 at 720-5.
 
 Against PyTorch the fp32 kernels had 61.7 dB and more on the Quadro, 1080p and 4K, 8 and 10 bits, with fp16 60.0 and more. `RIFE_LACKS=shaderFloat16` hides the feature in a build with `-DCMAKE_CXX_FLAGS=-DRIFE_FAULTS`; the names of
 other features and of extensions work too, and `RIFE_VULKAN=1.1` makes the driver one of that version.
@@ -344,9 +344,9 @@ At full resolution, with pictures in RGB, the group computes that window itself,
 | `last` of 24 channels, 272 x 480 | 212 | 76 | 218 | 65 |
 | input and first convolution, 1088 x 1920, RGB | 554 | 340 | 401 | 230 |
 
-Whole frames at 1080p in 4:2:0 on an A40 take 23% less with the original weights and 11% less with all lines and block 4, on an L40S 21 and 13%. At 360 lines nothing changes, and no level got slower.
+Whole frames at 1080p in 4:2:0 on an A40 take 23% less with the original weights and 11% less with full-5, on an L40S 21 and 13%. At 360 lines nothing changes, and no level got slower.
 
-- A frame at 720 lines and block 4 used 55% of the cache's bandwidth and now 25%, that of all lines 68 and 30%; memory (21 and 31%) and arithmetic (13 and 17%) stay as they were.
+- A frame at 720-5 used 55% of the cache's bandwidth and now 25%, that of all lines 68 and 30%; memory (21 and 31%) and arithmetic (13 and 17%) stay as they were.
 - Smaller layers stay with `conv.slang`: below two to five tiles of 16 pixels and 8 channels per `Device::busy`, by the number of channels (ten for a `last`), this way takes up to 2.2 times as long, because too few groups are left for the card.
 - What NVIDIA's compiler needs: the copy loads everything before it stores the first value (58 -> 47 us for one ResConv), no load stands behind a condition, and the lanes fill the matrices themselves, as the driver takes them from group memory value by value.
 - For steps of 16 x 8 on 32 lanes, which are NVIDIA's. The GPU says which places of the filter and of the inputs its lanes hold (`places.slang`), and the filter lies in that order: Turing and Ampere differ there.
@@ -360,7 +360,7 @@ A new GPU could time the candidates by itself and keep the fastest, instead of f
 | | Quadro RTX 6000, 550.120 | A40, 580.196.11 | L40S, 580.196.11 |
 |---|---|---|---|
 | rules for waves and tiles: gain of the best other one, over all levels | 0 to 1.1% | 0 to 1.4% | 0 to 2.4% |
-| loss with the worst one, all lines of 4K, block 4 | 33% | 34% | 10% |
+| loss with the worst one, full-5 at 4K | 33% | 34% | 10% |
 | plain kernels with bound buffers instead of pointers | 1.8% faster to 4.6% slower | 2 to 6% slower | 2 to 9% slower |
 | leaves the present choice, quiet GPU (matrix and plain kernels) | 0 of 440 | 0 of 440 | 0 of 440 |
 | the same right after a pause of the GPU, matrix kernels | 39 of 60 | 3 of 30 | 29 of 30 |
@@ -485,7 +485,7 @@ One 3 x 3 ResConv alone in a kernel, us, 500 to 1000 runs, for each cut the best
 
 The engine computes on a queue of its own, for GPUs that have one, so nothing waits for a whole frame of it. But both share the processors, and nothing gives the picture of a player or of the desktop the
 first turn. `rife_set_gap` makes room: the work goes to the GPU in pieces of 1.5 ms, each when the one before is done and a pause is over, `gap` times as long as the piece. Radeon 780M on Windows, a
-film of 4K and 10 bit from 24 to 60 fps at 720 lines, block 3. Beside it another program draws a 4K picture with tone mapping (3.7 ms when it is alone) or a panel of 1200 x 800 (0.6 ms), one of them
+film of 4K and 10 bit from 24 to 60 fps at 720-4. Beside it another program draws a 4K picture with tone mapping (3.7 ms when it is alone) or a panel of 1200 x 800 (0.6 ms), one of them
 every 8 ms; ms from its call to the end, mean / P95 / P99 / largest of two rounds:
 
 | | 4K picture | panel | new frames of an interval of 41.7 ms, mean / P95 |
@@ -496,7 +496,7 @@ every 8 ms; ms from its call to the end, mean / P95 / P99 / largest of two round
 | engine on the queue that draws, full load | 12.3 / 13.0 / 13.2 / 13.2 | 11.3 / 11.8 / 12.1 / 13.9 | |
 
 - Pieces alone cost 9% at the pace of a film and 16% under full load, a gap of 0.4 costs 42% and 137%. So it is for the moments when something else needs the GPU, a window that is resized for example.
-- On a Quadro RTX 6000 with Linux there is less to win. All lines and block 4, a 4K picture that takes 2.8 ms alone: 3.8 / 5.1 / 5.3 / 5.4 ms without a gap, 3.4 / 4.4 / 5.0 / 5.2 with 0.4, and new frames
+- On a Quadro RTX 6000 with Linux there is less to win. At full-5, a 4K picture that takes 2.8 ms alone: 3.8 / 5.1 / 5.3 / 5.4 ms without a gap, 3.4 / 4.4 / 5.0 / 5.2 with 0.4, and new frames
   take 34% longer.
 - Tried without effect: `VK_KHR_global_priority` with LOW, which the driver accepts; pieces that are submitted one behind the other without waiting. The driver tells Windows that it can stop computing at
   the end of a submission only.
@@ -511,7 +511,7 @@ Shares of whole frames are in [cuda.md](cuda.md#speed).
   A loaded tile of the map serves two steps, one of the filter a single one.
 - **Small convolutions wait for themselves.** With one wave per tile, block 0 at 480 lines has 24 waves for 72 processors with room for 2304, and each loads 27 times, one load after the other; so up to eight waves share a tile ("How small layers fill a large GPU"). A launch with its barrier alone
   takes 1.0 us of the 12 that such a layer takes.
-- **The planes of the output frame take turns**, 64 rows at a time, so that the second one finds flow and mask in the cache: 20 instead of 25 MB with block 3, 30 instead of 45 with block 4, by the count
+- **The planes of the output frame take turns**, 64 rows at a time, so that the second one finds flow and mask in the cache: 20 instead of 25 MB with four blocks, 30 instead of 45 with five, by the count
   of `budget.py`. The kernel is up to 5% faster here, whole frames on a Radeon 780M 0.3 to 2.1%.
 - Tried without gain: more waves in a group of the encoder (8 instead of 4: 7 to 9% slower, 16: 40%); the coefficients of the output's filter in strips beside the small convolutions, which leave most
   of the card idle (at most 0.7% of a frame, on the 780M nothing).

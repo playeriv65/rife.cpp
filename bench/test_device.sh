@@ -2,7 +2,7 @@
 # Tries a phone or tablet that nobody has tried yet: its GPU at every level of 1080p and 4K, from 24 to 60 frames per second, with power and temperature, and the
 # Hexagon DSP beside it if it can be used (docs/hexagon.md). No root; nothing stays on the device.
 #   test_device.sh pack <build directory for the phone> <model.gguf> <1080p.bin> <4K.bin> <folder>   everything a tester needs, this script included. The clips
-#                                                                                                    come from bench/clip.py; 1080p.bin with --lines 480 --blocks 3
+#                                                                                                    come from bench/clip.py; 1080p.bin with --lines 480 --blocks 4
 #   ./test_device.sh                in that folder, with adb and the device connected and unlocked: 3 minutes with the cable, then 6 without it
 # Send back result.txt. Right is `y_db` above 55 in every line with "check".
 set -euo pipefail
@@ -40,9 +40,9 @@ fi
 
 : > cases.txt
 add() { echo "$1|./bench model.gguf $2 --play 24 --seconds \$seconds" >> cases.txt; }
-for level in 360:3 480:3 720:3 720:4 0:4; do add "1080p_${level/:/_B}_gpu" "1080p.bin --lines ${level%:*} --block ${level#*:} --gpu-only"; done
-[ $dsp = no ] || for level in 360:3 480:3; do add "1080p_${level/:/_B}_dsp" "1080p.bin --lines ${level%:*} --block ${level#*:} --untested-dsp"; done
-for level in 480:3 720:3 1080:3 1080:4; do add "4K_${level/:/_B}_gpu" "4K.bin --lines ${level%:*} --block ${level#*:} --gpu-only"; done
+for level in 360-4 480-4 720-4 720-5 full-5; do add "1080p_${level}_gpu" "1080p.bin --level $level --gpu-only"; done
+[ $dsp = no ] || for level in 360-4 480-4; do add "1080p_${level}_dsp" "1080p.bin --level $level --untested-dsp"; done
+for level in 480-4 720-4 1080-4 1080-5; do add "4K_${level}_gpu" "4K.bin --level $level --gpu-only"; done
 "$ADB" push cases.txt "$DIR/" > /dev/null
 echo "== every level once, which compiles its kernels"
 sed 's/^[^|]*|//' cases.txt | while read -r command; do "$ADB" shell "cd $DIR && seconds=0.5 && $command 2>&1" < /dev/null | grep -E 'rror|room|cannot' || true; done

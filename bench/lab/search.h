@@ -314,8 +314,8 @@ class Search {
     for (size_t i = 0; i < shown[0].size(); ++i) sum += std::pow(shown[0][i] - shown[1][i], 2);
     const double db = 20 * std::log10(255.) - 10 * std::log10(std::max(sum / static_cast<double>(shown[0].size()), 1e-9));
     const std::vector<double> ms = in_turn(all, 9);
-    say("{\"compared\": \"%d/%d\", \"usual_ms\": %.3f, \"found_ms\": %.3f, \"db_to_usual\": %.1f, \"tried\": %d, \"pauses_s\": %.0f}", lines, block, ms[0],
-        ms[1], db, tried, paused / 1e3);
+    say("{\"compared\": \"%s\", \"usual_ms\": %.3f, \"found_ms\": %.3f, \"db_to_usual\": %.1f, \"tried\": %d, \"pauses_s\": %.0f}",
+        name_of({0, lines, block}).c_str(), ms[0], ms[1], db, tried, paused / 1e3);
     if (db < 50) throw std::runtime_error("what was found makes another picture");
   }
 

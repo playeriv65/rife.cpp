@@ -412,7 +412,7 @@ bool has_ours(const Settings& s) {
   return !text.is_null() && text.text().find(kMark) != std::string::npos;
 }
 
-// "720/3", or by the lines of the film where the presets were timed: {"1080": "720/3", "2160": "480/3"}
+// "720-4", or by the lines of the film where the presets were timed: {"1080": "720-4", "2160": "480-4"}
 Json level_of(const SetupOptions& o) {
   const auto known = std::find_if(o.of.begin(), o.of.end(), [&](const auto& p) { return p.first == o.level; });
   if (known == o.of.end()) return o.level;

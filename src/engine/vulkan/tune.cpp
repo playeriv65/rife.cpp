@@ -156,7 +156,7 @@ class Tuner {
         const auto [ms, shares] = compare(before, after);
         const double middle = at_share(shares, 0.5);
         const bool same = middle == 1, right = same || same_picture(*l.frames, before, after), won = right && faster(shares, 0.01);
-        t.gains.push_back({l.video.width, l.video.height, l.lines, l.block, ms, won ? ms * middle : ms});
+        t.gains.push_back({l.video.width, l.video.height, l.lines, l.block + 1, ms, won ? ms * middle : ms});
         gains |= won;
         if (!same && (!right || middle > 1)) {
           for (const Launch& x : after)

@@ -22,7 +22,7 @@ def device(backend):
 
 
 # The presets and every level of docs/levels.md
-LEVELS = ['smooth', 'balanced', 'quality', '360/3', '480/3', '720/3', '720/4', '1080/3', '1080/4', 'all/4']
+LEVELS = ['smooth', 'balanced', 'quality', '360-4', '480-4', '720-4', '720-5', '1080-4', '1080-5', 'full-5']
 
 
 class RifeCpp:
@@ -50,7 +50,7 @@ class RifeCpp:
                     LEVELS,
                     {
                         'default': 'quality',
-                        'tooltip': 'smooth and balanced are faster. 720/4: the network sees at most 720 lines and stops after block 4.',
+                        'tooltip': 'smooth and balanced are faster. 720-5: the network sees at most 720 lines and stops after 5 blocks.',
                     },
                 ),
                 'keep_cuts': (

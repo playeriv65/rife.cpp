@@ -240,7 +240,7 @@ struct FreeFrame {
 using Frame = std::unique_ptr<const VSFrame, FreeFrame>;
 
 // The player and its window know what the plugin does not: that pictures come late to the screen, or that somebody drags the window. The file holds the name of
-// the level for now (rife_find_level), or "none" for no new frames and maybe a number for rife_set_gap, "max-720/4 0.4". A look takes less time than a frame by
+// the level for now (rife_find_level), or "none" for no new frames and maybe a number for rife_set_gap, "max-720-5 0.4". A look takes less time than a frame by
 // far
 void heed(Filter& d, VSCore* core, const VSAPI* api) {
   if (d.limit.empty()) return;
@@ -261,7 +261,8 @@ void heed(Filter& d, VSCore* core, const VSAPI* api) {
   const float gap = std::strtof(line.c_str() + end, nullptr);
   const bool known = wish.level >= 0 || level == "none";
   if (!known || (gap != d.gap && rife_set_gap(d.network->get(), gap))) {
-    api->logMessage(mtWarning, ("RIFE: " + d.limit + " says \"" + line + "\", which is not a level and a gap from 0 to 10").c_str(), core);
+    const std::string why = known ? "which is not a level and a gap from 0 to 10" : rife_error();
+    api->logMessage(mtWarning, ("RIFE: " + d.limit + " says \"" + line + "\": " + why).c_str(), core);
     return;
   }
   d.now = wish;

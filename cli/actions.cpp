@@ -106,7 +106,7 @@ Json::Array gain_items(const rife_gain* gains, int count) {
     items.push_back(Json()
                         .add("width", g.width)
                         .add("height", g.height)
-                        .add("level", name_of({0, g.lines, g.block}))
+                        .add("level", name_of({0, g.lines, g.blocks - 1}))
                         .add("before_ms", g.before_ms)
                         .add("after_ms", g.after_ms));
   }
@@ -253,7 +253,7 @@ Computing computing_of(const Arguments& a) {
   }
   const auto given = [&](const char* name) { return a.has(name) ? a.text(name) : std::string(); };
   const std::string level = a.has("level") ? a.text("level") : kPresets[QUALITY];
-  if (Levels(std::vector<Level>(1)).find(level).level < 0) throw Error("bad_argument", "level=" + level + " is not " + kLevelHelp, kNotRun);
+  if (Levels(std::vector<Level>(1)).find(level).level < 0) throw Error("bad_argument", no_level(level), kNotRun);
   return {file_of_model(a.text("model")),
           gpu_of(a),
           a.given("device") || a.text("backend") != kBackendHere,
@@ -491,16 +491,15 @@ Json video_frames(const Arguments& a, const Run& run) {
 const Parameter kInput{"input", Parameter::kString, "video file", {}, true, {}, {}, ""};
 const Parameter kOutput{"output", Parameter::kString, "file to write; default: beside the input, with an addition to its name", {}, false, {}, {}, ""};
 const Parameter kModel{"model", Parameter::kString, "network that makes the frames", kDefaultModel, false, {}, {}, "model.list"};
-const Parameter kLevel{
-    "level",
-    Parameter::kString,
-    "speed or quality: a preset, or the most lines that the network sees and the block after which it stops, such as 720/4 or all/4; a size of "
-    "video without that one takes the best one that is no larger",
-    kPresets[QUALITY],
-    false,
-    {},
-    {"smooth", "balanced", "quality", "720/4", "all/4"},
-    ""};
+const Parameter kLevel{"level",
+                       Parameter::kString,
+                       "speed or quality: a preset, or the most lines that the network sees and how many of its blocks run, such as 720-5 or full-5; a size of "
+                       "video without that one takes the best one that is no larger",
+                       kPresets[QUALITY],
+                       false,
+                       {},
+                       {"smooth", "balanced", "quality", "720-5", "full-5"},
+                       ""};
 const Parameter kDevice{"device", Parameter::kString, "GPU, or cpu for the processor; without a choice the first of device.list", "0", false, {},
                         {},       "device.list"};
 const Parameter kClock{

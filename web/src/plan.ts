@@ -38,11 +38,11 @@ export interface Plane {
   words: number;
 }
 export interface Level {
-  name: string; // 720/4, as rife_level_name of include/rife.h
+  name: string; // 720-5, as rife_level_name of include/rife.h
   automatic: boolean; // worth its time: `pick` may choose it
   height: number; // of the network's picture
   width: number;
-  block: number; // the last one that runs
+  blocks: number; // how many run
 }
 export interface Wish {
   level: number;
@@ -252,7 +252,7 @@ export class Plan {
     for (let i = 26; i < v.length; i += 3) {
       const n = levels.length;
       const name = text(this.wasm.memory, this.wasm.rife_web_level_name(n));
-      levels.push({ name, automatic: !!this.wasm.rife_web_automatic(n), height: v[i], width: v[i + 1], block: v[i + 2] });
+      levels.push({ name, automatic: !!this.wasm.rife_web_automatic(n), height: v[i], width: v[i + 1], blocks: v[i + 2] + 1 });
     }
     return { slots: [0, 1, 2].map((s) => [...v.slice(1 + 3 * s, 4 + 3 * s)]), output: v[10], motion: v[11], cells: v[12], cellBytes: v[13], planes, levels };
   }
@@ -301,7 +301,7 @@ export class Plan {
     return (['follows', 'cut', 'same'] as const)[kind];
   }
 
-  // The level that a person or a program asks for: a preset, `720/4`, or `max-720/4` (rife_find_level of include/rife.h)
+  // The level that a person or a program asks for: a preset, `720-5`, or `max-720-5` (rife_find_level of include/rife.h)
   find(name: string): Wish {
     const at = this.copied(new TextEncoder().encode(`${name}\0`));
     const level = this.wasm.rife_web_find_level(at, this.cell);

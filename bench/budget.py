@@ -271,12 +271,12 @@ def measured(path):
             if 'device' in d:
                 head = d
             elif 'role' in d:
-                role, of_block = d['role'].split(',')[0], roles.setdefault(d['block'], {})
+                role, of_block = d['role'].split(',')[0], roles.setdefault(d['blocks'] - 1, {})
                 if role in of_block:  # another kernel of it
                     d['us'] += of_block[role]['us']
                 of_block[role] = d
             elif d.get('frame') == 'new frame + output':
-                ms[d['block']] = d['gpu_ms'], d['mhz']
+                ms[d['blocks'] - 1] = d['gpu_ms'], d['mhz']
     return head, roles, ms
 
 
@@ -302,7 +302,9 @@ def report(head, block, roles, ms, rate, cache, time):
     )
     narrow = 'CUDA' in head['driver'] or head['matrix_step'].startswith('16 x 8')
     frame = Frame(h, w, lines, block, time, int(head['matrix_step'].split()[0]), narrow, structure)
-    print(f'\n{head["device"]}, {head["frame"]}, network {frame.H} x {frame.W}, block {block}: {ms:.3f} ms per frame')
+    print(
+        f'\n{head["device"]}, {head["frame"]}, network {frame.H} x {frame.W}, {block + 1} blocks: {ms:.3f} ms per frame'
+    )
     print(
         f'{"":24s} launches  waves      us      MB    GMAC  Msamples'
         + ''.join(f'{s:>8s}' for s in SHARES)

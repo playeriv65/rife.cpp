@@ -196,7 +196,7 @@ def test_options_from_the_program_that_starts_mpv(clips, small_model, tmp_path):
         given = {'file': str(file), 'user-data': json.dumps(options), 'concurrent-frames': '6'}
         player.command('set_property', 'vf', [{'name': 'vapoursynth', 'params': given}])
 
-    for level, used in (('quality', 'all/1'), ('smooth', 'all/0')):  # two levels
+    for level, used in (('quality', 'full-2'), ('smooth', 'full-1')):  # two levels
         use(Level=level, Status=str(status))
         eventually(lambda: status.exists() and json.loads(status.read_text())['level'] == used)  # noqa: B023
     use(Screen_W=800, Screen_H=300)
