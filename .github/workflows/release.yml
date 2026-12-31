@@ -8,7 +8,7 @@
 #   rife-android.aar, .pom, -sources.jar  the library for apps on Android; JitPack takes it from here (android/jitpack.sh)
 #   rife.cpp-<version>-program-android-arm64  the program and the C library for Android, with the DSP of a Snapdragon (android/program.sh)
 #   rife.cpp-<version>-npm.tgz           the package for browsers (web/npm)
-# and sha256sum.txt over all of them.
+# and sha256sum.txt over all of them. With `draft` every one of these files is also attested: where it was built, and what is in it (docs/release.md).
 # When the release is published, its Python packages go to PyPI as they are, by trusted publishing: no secret in this repository.
 name: release
 on:
@@ -54,7 +54,9 @@ jobs:
             for end in .aar .pom -sources.jar; do cp build/maven/com/playeriv65/$name/*/$name-*[0-9]$end files/$name$end; done
           done
       - run: (cd .. && mkdir -p models && python3 tools/package.py model models) && gradle assembleDebugAndroidTest -Pmodel="$(ls "$PWD"/../models/*.gguf)"
-      - run: python3 ../tools/package.py pages files/rife-android.aar build/outputs/apk/androidTest/debug/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      # An app that takes both AARs as its own, shrunk by R8 with one signed APK for each processor, which is what reaches a phone (android/consumer)
+      - run: gradle -p consumer assembleRelease -Pmodel="$(ls "$PWD"/../models/*.gguf)"
+      - run: python3 ../tools/package.py pages files/rife-android.aar build/outputs/apk/androidTest/debug/*.apk consumer/build/outputs/apk/release/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
       - name: On emulators with x86-64, of Android 7 and of one with memory pages of 16 KB, whose GPU is Mesa's Vulkan for the processor
         timeout-minutes: 30
         run: |
@@ -69,6 +71,10 @@ jobs:
             env -u VK_ICD_FILENAMES "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu lavapipe -qemu -cpu android64,+xsave,+avx,+avx2,+fma,+f16c > emulator.log 2>&1 & # the processor of its own has no AVX2; with `host` Android 7 does not boot
             timeout 600 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done; getprop ro.build.version.sdk; getconf PAGE_SIZE || true' || { tail -50 emulator.log; exit 1; }
             gradle connectedDebugAndroidTest -Pmodel="$(ls "$PWD"/../models/*.gguf)" || status=1
+            "$adb" install -r consumer/build/outputs/apk/release/consumer-x86_64-release.apk
+            said=$(timeout 600 "$adb" shell am instrument -w com.playeriv65.rife.consumer/.Check) || status=1
+            echo "$said"
+            grep -q "rife: right pictures" <<< "$said" || status=1 # am itself says nothing by its status
             "$adb" logcat -d -s rife AndroidRuntime DEBUG
             "$adb" emu kill; wait
           done
@@ -246,9 +252,72 @@ jobs:
       - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install -q vulkan-loader molten-vk > /dev/null
       - run: unset VK_ICD_FILENAMES && tools/try_mac.sh packages vulkan # this time the driver is wanted
 
+  # What every file of the release holds (tools/sbom.py), also without `draft`
+  sbom:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [packages, android, web]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      files: ${{ steps.files.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{packages,android,web}'
+          merge-multiple: true
+          path: files
+      - id: files
+        run: |
+          (cd files && sha256sum -- * > ../sha256sum.txt) && mv sha256sum.txt files/
+          python3 tools/sbom.py files sboms | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "files=$(ls files | jq -Rsc 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sboms
+          path: sboms
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checksums
+          path: files/sha256sum.txt
+          if-no-files-found: error
+
+  # Signed statements about each file, which `gh attestation verify` checks: provenance, and the list of what is in it. Public at once, also for a draft
+  attest:
+    if: inputs.draft
+    needs: [sbom, linux-clean, windows-clean, macos-clean]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        file: ${{ fromJSON(needs.sbom.outputs.files) }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{packages,android,web,checksums}'
+          merge-multiple: true
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sboms
+          path: sboms
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/${{ matrix.file }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/${{ matrix.file }}
+          sbom-path: sboms/${{ matrix.file }}.spdx.json
+
   draft:
     if: inputs.draft
-    needs: [packages, android, web, linux-clean, windows-clean, macos-clean]
+    needs: [packages, android, web, linux-clean, windows-clean, macos-clean, attest]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -256,7 +325,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: '{packages,android,web}'
+          pattern: '{packages,android,web,checksums}'
           merge-multiple: true
           path: files
       - name: The draft, in place of an earlier one
@@ -268,7 +337,6 @@ jobs:
           # Every link of the notes has to lead to a file
           sed "s/{version}/${tag#v}/g" docs/release_notes.md > notes.md
           grep -o "releases/download/[^)]*" notes.md | sort -u | while read -r link; do ls "files/${link#releases/download/$tag/}"; done
-          (cd files && sha256sum -- * > ../sha256sum.txt) && mv sha256sum.txt files/
           gh release create "$tag" files/* --draft --target "$GITHUB_SHA" --title "rife.cpp ${tag#*v}" --notes-file notes.md
           # Only now, when the new one is complete
           for id in $earlier; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
