@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="consumer" />
+    <!-- The check runs inside the shrunk app itself: a test APK beside it would look for names that R8 has changed -->
+    <instrumentation android:name=".Check" android:targetPackage="com.playeriv65.rife.consumer" />
+</manifest>

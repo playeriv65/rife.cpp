@@ -29,7 +29,8 @@ jobs:
           path: |
             build-swift/CRife.xcframework
             build-swift/CRife.xcframework.zip
-          key: engine-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'src/**', 'include/**', 'swift/build.sh') }}
+          # Started by hand, for a release: built from this commit, as its provenance says, and not taken from an earlier run
+          key: engine-${{ github.event_name == 'workflow_dispatch' && format('{0}-', github.run_id) || '' }}${{ hashFiles('CMakeLists.txt', 'cmake/**', 'src/**', 'include/**', 'swift/build.sh') }}
       - if: steps.engine.outputs.cache-hit != 'true'
         run: |
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
@@ -95,3 +96,26 @@ jobs:
       - name: Format
         if: ${{ !cancelled() }}
         run: swift --version && swift format lint --strict -r --configuration swift/.swift-format Package.swift swift
+
+  attest: # the file that goes into a release for Package.swift: where it was built, and what is in it (docs/release.md)
+    if: github.event_name == 'workflow_dispatch'
+    needs: swift
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: CRife.xcframework
+          path: files
+      - run: python3 tools/sbom.py files sboms
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/CRife.xcframework.zip
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/CRife.xcframework.zip
+          sbom-path: sboms/CRife.xcframework.zip.spdx.json

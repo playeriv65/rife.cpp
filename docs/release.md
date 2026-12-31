@@ -30,6 +30,17 @@ The archives have the version in their name only: folders and files in them are 
 - `rife.cpp-<version>-npm.tgz` is the package for browsers, `web/npm`. Nobody has sent it to the registry of npm yet.
 - No release publishes the site: start the workflow `site` afterwards.
 
+## Where a file comes from
+
+A run with `draft` signs two statements about every file of the draft with `actions/attest`: the workflow and commit that built it, and its SPDX list of what was linked into it (`tools/sbom.py`, names as in `NOTICE`; the lists are also the artifact `sboms` of every run). The workflow `swift`, started by hand, does the same for `CRife.xcframework.zip`, which it then builds anew. Sigstore's public log has them at once, also before the draft is published.
+
+```
+gh attestation verify <file> -R playeriv65/rife.cpp
+gh attestation verify <file> -R playeriv65/rife.cpp --predicate-type https://spdx.dev/Document/v2.3
+```
+
+What is built in against a changed return address or jump: the libraries and programs for Android on ARM64 check both (PAC, BTI; `tools/package.py` refuses a file without the mark), those for Linux and Windows on ARM64 sign return addresses (PAC). Linux has no BTI, as zig's runtime of C++ is built without; on Apple's systems signatures are only checked in arm64e, which programs of others cannot use.
+
 ## Updates of RIFE Kit
 
 An installed RIFE Kit looks once a day for a newer engine in the signed list `updates/engines.json`, on the site and on the main branch, and takes the later of the two; the request has nothing about its user. It takes only an engine with the same first two numbers, because its own mpv is built
@@ -54,7 +65,7 @@ commit that is released:
 - The same on one card of every NVIDIA generation, rented where there is none at hand: Volta (V100), Ampere (A40 or A100), Ada (L40S or RTX 40), Hopper (H100); Turing and Blackwell likewise. Look at the
   pictures and not only at the times: H100 and L40S were fast and wrong. On each card, with a new `--cache` folder, for clips of 1080p with 480 and 720 lines and of 4K: `bench model.gguf clip.bin --seconds 0`
   twice (kernels compiled, kernels from the cache), and both again with `--plain`. A job that stops at the first error is right when it is completed.
-- The library for apps on Android, on a phone with 64 bits and on one with 32: `gradle connectedDebugAndroidTest` (`android/README.md`). The workflow runs it on emulators with x86-64, of Android 7 and of one with pages of 16 KB, and checks that all libraries fit such pages.
+- The library for apps on Android, on a phone with 64 bits and on one with 32: `gradle connectedDebugAndroidTest` (`android/README.md`). The workflow runs it on emulators with x86-64, of Android 7 and of one with pages of 16 KB, installs on each an app that R8 has shrunk (`android/consumer`), and checks that all libraries fit such pages.
 - After a change of the kernels for browsers or of Slang: the workflow `webkit` of RIFE Kit with this engine, because Safari refuses WGSL that Chrome takes.
 
 What no test shows:

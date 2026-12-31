@@ -59,6 +59,8 @@ uv build --wheel python                   # the Python package; takes the defaul
 - `tools/ci.sh` holds the checks of the workflows; run them on a computer of your own while working. GitHub runs on main, pull requests and by hand, and computes no network: the tests marked `engine` run only with
   `tools/ci.sh engine`, on a computer with many processors or a GPU (`docs/release.md`). Exceptions: `arm` (Linux on ARM) runs the cases on the processor and on Mesa's Vulkan, `web` in Chrome, `metal` on a Mac.
 
+- `tools/ci.sh sanitize` runs the tests without a GPU and the engine on the processor with ASan and UBSan; run it after a change of the C++ (GitHub does too).
+- What is linked into a released file has its line in `NOTICE` and in `tools/sbom.py`, which finds it in the file.
 - What deserves a test: right pictures against the reference; what a user of C, Python, the command line or a player relies on; what lost data, crashed or stopped playback;
   downloads and signatures. Before writing one, name the fault that no other test finds. Not: texts, colours, sizes, positions, the order of calls, the stand-ins themselves.
 - What the network computes is tested by one list for all engines, `CASES` in `tests/cases.py`, against `tests/reference.py`: a new kind of network, size or part of the engine becomes a case there and never a test of one engine.
