@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface afe20e44f1da99b1
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 24e896921d5089be
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -79,7 +79,7 @@ RifeStatus rife_error_code() {
 
 /// Without a network only whether the name is one: level 0 if so.
 /// "smooth", "balanced" or "quality": what docs/levels.md says for this size of video, and faster ones while a film plays and the GPU does not keep up.
-/// "max-720/4": the same from this level down, for programs that have timed the GPU. "720/4": this one and no other; if this size of video does not have it, the
+/// "max-720-5": the same from this level down, for programs that have timed the GPU. "720-5": this one and no other; if this size of video does not have it, the
 /// best one that is no larger
 @ffi.Native<rife_wish Function(ffi.Pointer<rife>, ffi.Pointer<ffi.Char>)>()
 external rife_wish rife_find_level(ffi.Pointer<rife> r, ffi.Pointer<ffi.Char> name);
@@ -122,8 +122,8 @@ external int rife_gpu_of_adapter(ffi.Pointer<ffi.Void> luid);
 external ffi.Pointer<rife_memory> rife_import_memory(ffi.Pointer<rife> r, ffi.Pointer<rife_memory_info> info);
 
 /// The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Levels
-/// are the speeds of a model for this size of video, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and after which
-/// block it stops.
+/// are the speeds of a model for this size of video, 0 is the fastest and rife_levels() - 1 the best one: how large the network's picture is and how many of
+/// its blocks run.
 ///
 /// May be called from several threads at once; the calls then overlap their copying and computing.
 @ffi.Native<
@@ -757,7 +757,7 @@ final class rife_gain extends ffi.Struct {
   external int lines;
 
   @ffi.Int()
-  external int block;
+  external int blocks;
 
   @ffi.Double()
   external double before_ms;
@@ -770,14 +770,14 @@ final class rife_gain extends ffi.Struct {
     required int width,
     required int height,
     required int lines,
-    required int block,
+    required int blocks,
     required double before_ms,
     required double after_ms,
   }) => $allocator<rife_gain>()
     ..ref.width = width
     ..ref.height = height
     ..ref.lines = lines
-    ..ref.block = block
+    ..ref.blocks = blocks
     ..ref.before_ms = before_ms
     ..ref.after_ms = after_ms;
 }

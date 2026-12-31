@@ -103,7 +103,7 @@ def test_the_result_may_replace_a_picture(between, dtype):
 def test_level(library, small_model, monkeypatch, tmp_path):
     monkeypatch.setattr(rife, 'loaded', lambda backend: library)
     monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
-    for level in ('smooth', 'balanced', 'quality', 'all/0', 'all/4'):
+    for level in ('smooth', 'balanced', 'quality', 'full-1', 'full-5'):
         rife.Interpolator(small_model, level)(picture(0), picture(1))
     levels = [line.split()[6] for line in (tmp_path / 'log').read_text().splitlines() if line.startswith('frame')]
     assert levels == ['0', '0', '1', '0', '1']

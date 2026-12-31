@@ -255,7 +255,7 @@ class Memory:
 
 class Interpolator:
     """`model`: a GGUF file for rife.cpp. `level`: "smooth", "balanced" or "quality", or the most lines that the network sees and the block after
-    which it stops, such as "720/4" or "all/4". `device`: a place in devices(), -1 for the processor. The network is loaded for the size and type of the first pictures, and
+    which it stops, such as "720-5" or "full-5". `device`: a place in devices(), -1 for the processor. The network is loaded for the size and type of the first pictures, and
     again when they change. Several threads may use one Interpolator.
 
     `backend`: "vulkan", or "cuda" for NVIDIA GPUs from the generation Turing on, where the package has the file for it (docs/cuda.md). On a Mac "metal", or "vulkan" with a layer over

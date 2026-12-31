@@ -502,7 +502,7 @@ rife_wish rife_find_level(const rife* r, const char* name) {
       [&] {
         require(name, "an argument is NULL");
         const Levels::Wish wish = (r ? r->levels : Levels(std::vector<Level>(1))).find(name);
-        require(wish.level >= 0, "\"" + std::string(name) + "\" is no level: " + kLevelHelp);
+        require(wish.level >= 0, no_level(name));
         return rife_wish{wish.level, wish.stays};
       },
       rife_wish{-1, 0});

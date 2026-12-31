@@ -38,8 +38,28 @@ inline const std::vector<Worth>& worth() {
   return all;
 }
 
-// "720/4": lines of the network's picture and the last block; "all/4": all lines
-inline std::string name_of(const Level& l) { return (l.lines ? std::to_string(l.lines) : "all") + "/" + std::to_string(l.block); }
+// "720-5": lines of the network's picture and how many of its blocks run; "full-5": all lines
+inline std::string name_of(const Level& l) { return (l.lines ? std::to_string(l.lines) : "full") + "-" + std::to_string(l.block + 1); }
+
+// The two numbers of "720-5", with `between` in place of '-': lines, INT_MAX where `whole` stands, and what follows; -1: no such number
+inline std::pair<int, int> numbers_of(const std::string& text, char between, const char* whole) {
+  const auto number = [](const std::string& s) {
+    return s.empty() || s.size() > 5 || s.find_first_not_of("0123456789") != std::string::npos ? -1 : std::stoi(s);
+  };
+  const size_t at = text.find(between);
+  if (at == std::string::npos) return {-1, -1};
+  return {text.substr(0, at) == whole ? INT_MAX : number(text.substr(0, at)), number(text.substr(at + 1))};
+}
+
+constexpr const char* kLevelHelp = "smooth, balanced or quality, or the lines of the network's picture and how many of its blocks run, such as 720-5 or full-5";
+
+// Why `name` is no level. Up to 0.2.3 one was written with a slash and the index of the last block: such a name gets the new one
+inline std::string no_level(const std::string& name) {
+  const std::string most = name.rfind("max-", 0) == 0 ? "max-" : "";
+  const auto [lines, last] = numbers_of(name.substr(most.size()), '/', "all");
+  if (lines < 1 || last < 0) return "\"" + name + "\" is no level: " + kLevelHelp;
+  return name + " is now written " + most + (lines == INT_MAX ? "full" : std::to_string(lines)) + "-" + std::to_string(last + 1);
+}
 
 class Levels {
  public:
@@ -66,8 +86,8 @@ class Levels {
   int size() const { return static_cast<int>(all.size()); }
   // Where nobody has timed the GPU
   int of(Preset p) const { return p == SMOOTH ? automatic.front() : p == BALANCED ? balanced_ : automatic.back(); }
-  // What a program asks for: a preset, which gets faster while the GPU does not keep up; "max-720/4", which does so too, from this level on, for programs that
-  // know the GPU; or "720/4", which stays. A size of video without that level takes the best one that is no larger. level -1: it is none of these
+  // What a program asks for: a preset, which gets faster while the GPU does not keep up; "max-720-5", which does so too, from this level on, for programs that
+  // know the GPU; or "720-5", which stays. A size of video without that level takes the best one that is no larger. level -1: it is none of these
   struct Wish {
     int level;
     bool stays;
@@ -76,18 +96,12 @@ class Levels {
     for (const Preset p : {SMOOTH, BALANCED, QUALITY})
       if (name == kPresets[p]) return {of(p), false};
     const bool most = name.rfind("max-", 0) == 0;
-    const std::string level = name.substr(most ? 4 : 0);
-    const size_t slash = level.find('/');
-    const auto number = [](const std::string& s) {
-      return s.empty() || s.size() > 5 || s.find_first_not_of("0123456789") != std::string::npos ? -1 : std::stoi(s);
-    };
-    if (slash == std::string::npos) return {-1, false};
-    const int lines = level.substr(0, slash) == "all" ? INT_MAX : number(level.substr(0, slash)), block = number(level.substr(slash + 1));
-    if (lines < 1 || block < 0) return {-1, false};
+    const auto [lines, blocks] = numbers_of(name.substr(most ? 4 : 0), '-', "full");
+    if (lines < 1 || blocks < 1) return {-1, false};
     int found = 0;
     const int frame = all[0].frame ? all[0].frame : INT_MAX;
     for (int l = 0; l < size(); ++l)
-      if ((all[l].lines ? all[l].lines : frame) <= lines && all[l].block <= block) found = l;
+      if ((all[l].lines ? all[l].lines : frame) <= lines && all[l].block < blocks) found = l;
     return {found, !most};
   }
 
@@ -185,5 +199,3 @@ class PresetSearch {
   std::vector<int> looks_;
   int hint_;
 };
-
-constexpr const char* kLevelHelp = "smooth, balanced or quality, or the lines of the network's picture and its last block, such as 720/4 or all/4";

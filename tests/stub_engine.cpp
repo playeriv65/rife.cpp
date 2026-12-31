@@ -298,7 +298,7 @@ Tuning Engine::tune(const Model& model, const rife_options&, const std::string&,
   Tuning t;
   t.cuts.layers["res 24 24"][1000] = {1, 8, 1};
   for (const rife_video& v : videos)
-    for (const Level& l : model.levels_for(v.width, v.height)) t.gains.push_back({v.width, v.height, l.lines, l.block, 2, 1.9});
+    for (const Level& l : model.levels_for(v.width, v.height)) t.gains.push_back({v.width, v.height, l.lines, l.block + 1, 2, 1.9});
   return t;
 }
 

@@ -18,7 +18,7 @@ LUA, SCRIPT = (ROOT / 'players/mpv-lazy' / name for name in ('rife.lua', 'MEMC_R
 KEYS = 'portable_config/input_uosc.conf'
 RUNTIME = 'VSScript.dll', 'python.exe', 'Lib/site-packages/vapoursynth.pyd', 'rife-kit/licenses/python.txt'
 SIZES = [
-    {'lines': lines, 'items': [{'level': 'all/0', 'gpu_p99_ms': 1.0}, {'level': 'all/1', 'gpu_p99_ms': slow}]}
+    {'lines': lines, 'items': [{'level': 'full-1', 'gpu_p99_ms': 1.0}, {'level': 'full-2', 'gpu_p99_ms': slow}]}
     for lines, slow in ((1080, 2.0), (2160, 50.0))
 ]
 
@@ -289,9 +289,14 @@ def test_the_presets_are_those_that_were_measured(kit):
     player = kit.lazy()
     kit('player.setup', player=player, level='balanced', known=json.dumps(SIZES))
     text = (player / 'portable_config/script-opts/rife.conf').read_text()
-    assert 'level=balanced\n' in text and 'smooth=1080:all/0,2160:all/0\n' in text
-    assert 'quality=1080:all/1,2160:all/0\n' in text
+    assert 'level=balanced\n' in text and 'smooth=1080:full-1,2160:full-1\n' in text
+    assert 'quality=1080:full-2,2160:full-1\n' in text
     assert kit('player.setup', player=player, known='[{}]', status=2) == 'bad_argument'
+
+
+def test_a_level_written_the_old_way_is_not_put_into_a_player(kit):
+    player = kit.lazy()
+    assert kit('player.setup', player=player, level='720/4', status=2) == 'bad_argument'
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='starts a copy of `sleep`')
@@ -492,7 +497,7 @@ def test_potplayers_frames_get_the_rate_of_the_film(kit):
     seen, _ = run_as_potplayer(text, player, 24000 / 1001)
     assert seen['rate'] == 24000 / 1001 or seen['rate'].numerator == 24000
     assert (seen['first'], seen['fps_num'], seen['fps_den']) == (1001, 60000, 1001)
-    assert seen['level'] == 'all/1' or seen['level'].startswith('all/')
+    assert seen['level'] == 'full-2' or seen['level'].startswith('all/')
     seen, out = run_as_potplayer(text, player, 0.0)  # a rate that PotPlayer does not know: the film as it is
     assert not seen and not out.fps
 
