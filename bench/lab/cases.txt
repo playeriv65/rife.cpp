@@ -17,12 +17,12 @@ picture_720_off| 120 |  0 |       | bench model.gguf hd720_off.bin --plain --gpu
 picture_360_off| 120 |  0 |       | bench model.gguf hd360_off.bin --plain --gpu-only --seconds 0 --off correction {way}
 
 # A new frame from its submission to the end of the wait
-time_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --lines 720 --block 4 {way}
-time_720_3     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --lines 720 --block 3 {way}
-time_360_3     | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 40 --lines 360 --block 3 {way}
-time_720_4_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 4 --off correction {way}
-time_720_3_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 3 --off correction {way}
-time_360_3_off | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --lines 360 --block 3 --off correction {way}
+time_720_5     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --level 720-5 {way}
+time_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --level 720-4 {way}
+time_360_4     | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 40 --level 360-4 {way}
+time_720_5_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-5 --off correction {way}
+time_720_4_off | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-4 --off correction {way}
+time_360_4_off | 100 | 30 |       | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --level 360-4 --off correction {way}
 
 # If the usual way fails: which kernel, and do the other ways of computing it help
 steps_720      | 240 |  0 | !usual | bench model.gguf hd720.bin --plain --one-by-one --cache {out}
@@ -39,7 +39,7 @@ wrong_catmull  | 150 |  0 | !usual | bench model.gguf hd360.bin --plain --gpu-on
 
 # The matrix units, where the driver has them
 matrix         | 240 | 10 | facts~"matrix" | bench model.gguf hd720.bin --gpu-only --seconds 2
-matrix_time    | 100 | 15 | matrix | bench model.gguf hd720.bin --end-to-end 1000 --at-most 25 --lines 720 --block 4
+matrix_time    | 100 | 15 | matrix | bench model.gguf hd720.bin --end-to-end 1000 --at-most 25 --level 720-5
 matrix_steps   | 240 |  0 | facts~"matrix", !matrix | bench model.gguf hd360.bin --one-by-one --cache {out}
 
 # WebGPU in a WebView: the adapter, a computation, a picture; then the engine of web/, where the folder has web/dist
@@ -48,7 +48,7 @@ webview_speed  | 150 | 15 | webview~"computes":true | webview webgpu.html?speed
 
 # What the GPU can do, and where the time goes
 probe          | 150 | 15 |       | probe
-layers         | 120 | 30 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 1 --kernels --block 4 {way}
+layers         | 120 | 30 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 1 --kernels --level 720-5 {way}
 # Frames of the decoder and of the screen without a copy (docs/android.md)
 buffers        | 200 |  5 |       | buffers model.gguf
 
@@ -64,10 +64,10 @@ checks         |  60 |  0 |       | rife device.describe device=0
 way_fp32       | 120 | 10 |       | bench model.gguf hd720.bin --gpu-only --as {way,}fp32
 way_sums       | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}fp32_sums
 way_images     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}registers
-layers_images  | 120 | 10 | way_images  | bench model.gguf hd720.bin --plain --gpu-only --as {way,}registers --seconds 0 --kernels --block 4
-time_720_4_images |  60 | 30 | way_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 4 --as {way,}registers
-time_720_3_images |  60 | 30 | way_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 720 --block 3 --as {way,}registers
-time_360_3_images |  60 | 30 | way_images | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --lines 360 --block 3 --as {way,}registers
+layers_images  | 120 | 10 | way_images  | bench model.gguf hd720.bin --plain --gpu-only --as {way,}registers --seconds 0 --kernels --level 720-5
+time_720_5_images |  60 | 30 | way_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-5 --as {way,}registers
+time_720_4_images |  60 | 30 | way_images | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 720-4 --as {way,}registers
+time_360_4_images |  60 | 30 | way_images | bench model.gguf hd360.bin --plain --end-to-end 1000 --at-most 25 --level 360-4 --as {way,}registers
 way_sums_full  | 120 | 10 | usual | bench model.gguf hd720.bin --plain --gpu-only --as {way,}sums
 way_no_rows    | 120 | 10 | usual | bench model.gguf hd720.bin --plain --gpu-only --as {way,}no_rows
 way_parts      | 120 | 10 | usual | bench model.gguf hd720.bin --plain --gpu-only --as {way,}parts
@@ -78,17 +78,17 @@ way_wave16     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-onl
 way_wave32     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}lanes=32
 way_wave64     | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}lanes=64
 way_wave128    | 120 | 10 |       | bench model.gguf hd720.bin --plain --gpu-only --as {way,}lanes=128
-way_4_submits  |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --submissions 4 {way}
-way_16_submits |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --submissions 16 {way}
-way_catmull    |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --filter catmull_rom {way}
-way_bilinear   |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --lines 720 --block 4 --filter bilinear {way}
-tune           | 300 | 30 | picture | bench model.gguf hd720.bin --plain --gpu-only --tune --block 4 {way}
+way_4_submits  |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --level 720-5 --submissions 4 {way}
+way_16_submits |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --level 720-5 --submissions 16 {way}
+way_catmull    |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --level 720-5 --filter catmull_rom {way}
+way_bilinear   |  80 | 10 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 15 --level 720-5 --filter bilinear {way}
+tune           | 300 | 30 | picture | bench model.gguf hd720.bin --plain --gpu-only --tune --level 720-5 {way}
 
 # As in a film, then the first times once more, then without a pause until the end
-compiler       | 120 |  0 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --block 4 --statistics {way}
-time_480_3     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 480 --block 3 {way}
-time_all_4     | 150 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --lines 0 --block 4 {way}
-film_720_3     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --block 3 {way}
-film_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --block 4 {way}
-again_720_4    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --lines 720 --block 4 {way}
-steady_720_4   |   0 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --block 4 --sustained {left} {way}
+compiler       | 120 |  0 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --level 720-5 --statistics {way}
+time_480_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 480-4 {way}
+time_full_5     | 150 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level full-5 {way}
+film_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --level 720-4 {way}
+film_720_5     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --level 720-5 {way}
+again_720_5    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --level 720-5 {way}
+steady_720_5   |   0 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --level 720-5 --sustained {left} {way}

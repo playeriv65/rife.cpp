@@ -36,9 +36,9 @@ jobs:
           uv venv -q --python 3.12 && uv pip install -q numpy==2.5.5 gguf==0.19.0 torch==2.13.0
           mkdir clips && gh release download models-20261230 -D clips -p rife-4.25-lite-enhanced-20261223.gguf && gh release download models-20261223 -D clips -p tears-of-steel.mp4
           clip() { .venv/bin/python bench/clip.py clips/rife-4.25-lite-enhanced-20261223.gguf clips/tears-of-steel.mp4 --lines "$@" --out clips/$1.bin; }
-          clip 720 --blocks 4 3 && clip 480 --blocks 3 && clip 360 --blocks 3
+          clip 720 --blocks 5 4 && clip 480 --blocks 4 && clip 360 --blocks 4
           plain() { .venv/bin/python bench/clip.py clips/rife-4.25-lite-enhanced-20261223.gguf clips/tears-of-steel.mp4 --off 4 --lines "$@" --out clips/$1-uncorrected.bin; }
-          plain 720 --blocks 4 3 && plain 360 --blocks 3
+          plain 720 --blocks 5 4 && plain 360 --blocks 4
       - name: The packages
         run: |
           bench/iphone/build.sh build-ios clips/rife-4.25-lite-enhanced-20261223.gguf clips out
@@ -73,7 +73,7 @@ jobs:
           xcrun simctl install "$device" simulator/Payload/rifetest.app
           mkdir screens
           id=com.playeriv65.rifetest log=$(xcrun simctl get_app_container "$device" $id data)/Documents/log.txt
-          (echo '// bench 360 --source text.metal --block 3 --end-to-end 20' && cat out/Payload/rifetest.app/kernels.metal) > "$PWD/try.metal"
+          (echo '// bench 360 --source text.metal --level 360-4 --end-to-end 20' && cat out/Payload/rifetest.app/kernels.metal) > "$PWD/try.metal"
           shot() { xcrun simctl io "$device" screenshot "screens/$1.png" 2> /dev/null; }
           wait_for() { for i in $(seq 60); do sleep 5; if tail -1 "$log" | grep -q '"done"'; then return; fi; xcrun simctl spawn "$device" launchctl list | grep -q $id || { echo 'the app has ended'; return 1; }; done; echo 'not done'; }
           xcrun simctl launch "$device" $id && sleep 5 && shot start

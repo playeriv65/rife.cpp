@@ -17,10 +17,13 @@ struct Clip {
   std::vector<int> blocks;  // the last ones, an expected frame for each
   std::vector<std::vector<char>> frames, expected;
 
-  void keep(int block) {  // of the expected frames
+  // Only the output after `block`, of a picture of `of` lines; whether the clip holds its expected frame
+  bool choose(int of, int block) {
     const auto it = std::find(blocks.begin(), blocks.end(), block);
-    if (it == blocks.end()) throw std::runtime_error("the clip has no frame after block " + std::to_string(block));
-    expected = {std::move(expected[it - blocks.begin()])}, blocks = {block};
+    const bool held = of == lines && it != blocks.end();
+    if (held) expected = {std::move(expected[it - blocks.begin()])};
+    lines = of, blocks = {block};
+    return held;
   }
 
   explicit Clip(const std::string& path) {
