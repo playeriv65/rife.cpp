@@ -26,7 +26,8 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 | model RIFE 4.25 lite enhanced | 11.2 | | 2026-12-23 |
 | model RIFE 4.25 lite, original weights | 11.3 | | 2026-12-30 |
 | Android arm64, download: program and C library, with the program for the NPU, without a model | 3.4 | 0.2.3 | 2026-12-30 |
-| Android: what the library for apps adds to an APK, arm64, without a model | 0.7 | 0.2.3 | 2026-12-30 |
+| Android: what the library for apps adds to an APK for arm64, compressed, without a model | 0.9 | after 0.2.3 | 2026-12-31 |
+| Android: the same to an APK for all three | 2.5 | after 0.2.3 | 2026-12-31 |
 | macOS: `librife.dylib` with Metal | 1.4 | c8f13a7 | 2026-12-30 |
 | macOS: program `rife` with Metal | 2.9 | c8f13a7 | 2026-12-30 |
 | macOS: `librife-vulkan.dylib`, a file of its own that others can leave out | 1.7 | c8f13a7 | 2026-12-30 |
@@ -101,6 +102,9 @@ The same on a Radeon 780M under Windows, beside 15.5 ms with rife.cpp:
 | the same, the GPU alone | OnePlus 15 | 7.64 / 10.9 | e25fe57 | 2026-12-30 |
 | Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.7 / 15.1 | 0.2.1 | 2026-12-28 |
 | the same | Lenovo Tab P12 | 89.7 / 91.6 | 0.2.1 | 2026-12-29 |
+| Android library on the processor, one new picture between two bitmaps of 1024 x 576, `smooth` (`360/3`) | OnePlus 15 | 22.0 / 23.9 | after 0.2.3 | 2026-12-31 |
+| the same, `balanced` (`720/3`) | OnePlus 15 | 33.6 / 37.1 | after 0.2.3 | 2026-12-31 |
+| the same, `quality` (`720/4`) | OnePlus 15 | 57.9 / 60.0 | after 0.2.3 | 2026-12-31 |
 
 ## Frames in the memory of the GPU (ms)
 
@@ -132,6 +136,7 @@ From opening the library to the first new 1080p frame. The driver compiles the k
 | what | value | version | date |
 |---|---:|---|---|
 | Android library, pictures of 1024 x 576, the whole process | 200 | 0.2.1 | 2026-12-29 |
+| the same, on the processor | 380 | after 0.2.3 | 2026-12-31 |
 
 ## Power (W)
 

@@ -26,8 +26,11 @@ internal class FakeLibrary(private val shown: (Long, Long, Long) -> Rife.Shown =
 
     @Volatile var compiled = true
 
+    var computes = Rife.Device.GPU
+    override fun best() = computes
     override fun missing(): String? = null
-    override fun open(model: String, cache: String, level: String, video: Video): Long {
+    override fun device(handle: Long) = computes
+    override fun open(model: String, cache: String, level: String?, video: Video, device: Rife.Device?): Long {
         opening?.await()
         return synchronized(this) { opened += video; opened.size.toLong() }
     }

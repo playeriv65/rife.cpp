@@ -1,7 +1,10 @@
 # rife-android
 
-More frames per second for films, animations and bursts of pictures, on the GPU of the phone: [rife.cpp](../README.md) as a library for apps, for Kotlin and Java. It adds 0.7 MB to an APK for arm64 and runs from Android 12 on; it can be
-part of apps that go back to Android 7, and `Rife.isSupported` says whether a phone can use it.
+More frames per second for films, animations and bursts of pictures: [rife.cpp](../README.md) as a library for apps, for Kotlin and Java. It adds 0.9 MB to an APK for one processor, compressed, 2.5 MB to one for all three, and runs from
+Android 7 on (`minSdk` 24): on the GPU from Android 12 on, where its driver serves, else on the processor, tens of times slower. `Rife.isSupported` says whether a device can, `Rife.bestDevice` with what.
+
+Processors: arm64-v8a, armeabi-v7a (with NEON and VFPv4), and x86_64 for emulators and Chromebooks (the processor engine needs AVX2). An app bundle gives every device its own; an app that needs fewer names them in `ndk.abiFilters`.
+The libraries fit memory pages of 16 KB. A version from before these lines has arm64 and the GPU only.
 
 ```kotlin
 val model = File(filesDir, "rife.gguf")                                 // downloaded by the app: Rife.MODEL_URL, MODEL_SHA256, 11 MB
@@ -22,9 +25,9 @@ if (Rife.isSupported()) {
 
 - The frames that go in have any times, such as the delays of an animation, and those that come out have the wanted rate, or the times that you name (`timesUs`). A given frame comes out as it was, and a cut to another scene stays a cut.
 - A film may be of any length: three frames are held at a time. Cancel the coroutine and all is freed.
-- Bitmaps of any configuration, transparent ones too. Buffers of a decoder with 8 or 10 bits, or RGBA; no pixels pass through the CPU then.
-- `Rife.Level`: `QUALITY` (default), `BALANCED` or `SMOOTH`, [docs/levels.md](../docs/levels.md).
-- The first new frame on a phone waits for its driver, which compiles the kernels; they stay in the folder that you name. `Rife.warmUp(model, folder)` after the download of the model has that done in the background.
+- Bitmaps of any configuration, transparent ones too. Buffers of a decoder with 8 or 10 bits, or RGBA; no pixels pass through the CPU then. Buffers need the GPU.
+- `Rife.Level`: `QUALITY` (default on a GPU), `BALANCED` (default on the processor) or `SMOOTH`, [docs/levels.md](../docs/levels.md). `Rife.Device`: `GPU` or `PROCESSOR`, chosen for you unless you name one.
+- The first new frame on a GPU waits for its driver, which compiles the kernels; they stay in the folder that you name. `Rife.warmUp(model, folder)` after the download of the model has that done in the background.
 - `rife.interpolate(first, second, t)` is the one frame between two, for a player or an encoder with a pace of its own. With `outputs = 1` you say that it is the only one between the two: it is computed for its own time then, a little sharper; several share work.
 
 ## Adding it
@@ -57,6 +60,8 @@ Android SDK with NDK 29.0.14206865, JDK 17 and Gradle 9.3.1:
 gradle assembleRelease                              # build/outputs/aar
 gradle publishAllPublicationsToFolderRepository     # build/maven, a folder that Gradle takes as a repository
 gradle testDebugUnitTest
+gradle connectedDebugAndroidTest -Pmodel=$PWD/../models/rife-4.25-lite-enhanced-20261223.gguf   # on the phone or emulator that adb sees
+python3 ../tools/package.py pages build/outputs/aar/*.aar                                       # whether the libraries fit pages of 16 KB
 ```
 
 The tests of the engine behind it need the library for the computer itself, on Mesa's Vulkan for the CPU; `RIFE_STEP` names the kind of phone (`emulated` in `src/engine/vulkan/vulkan.cpp`):

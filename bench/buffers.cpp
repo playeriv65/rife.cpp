@@ -50,7 +50,9 @@ AHardwareBuffer* decoded(const Planes& p, int w, int h, uint32_t format = AHARDW
   AHardwareBuffer* buffer = nullptr;
   NEED(!AHardwareBuffer_allocate(&d, &buffer));
   AHardwareBuffer_Planes to = {};
-  NEED(!AHardwareBuffer_lockPlanes(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &to) && to.planeCount == 3);
+  if (__builtin_available(android 29, *))  // the lab loads this program on Android 9 too
+    NEED(!AHardwareBuffer_lockPlanes(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &to));
+  NEED(to.planeCount == 3);
   const std::vector<uint8_t>* const from[] = {&p.y, &p.u, &p.v};
   for (int i = 0; i < 3; ++i) {
     const int s = i ? 1 : 0;

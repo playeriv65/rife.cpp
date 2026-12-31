@@ -69,7 +69,7 @@ struct Device : MatrixSteps {
   int least_lanes = 0, most_lanes = 0;                  // of a wave
   VkPhysicalDeviceType kind = VK_PHYSICAL_DEVICE_TYPE_OTHER;
   uint32_t version = 0, vendor = 0;  // of Vulkan; Vendor
-  size_t memory = 0;                 // bytes of its largest one
+  uint64_t memory = 0;               // bytes of its largest one
   uint32_t places = 0x76543210;      // which sums a lane holds (matrix.slang)
 
   // What no driver tells and is measured per vendor; the members say why

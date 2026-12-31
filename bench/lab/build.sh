@@ -11,12 +11,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{classes,apk/assets,apk/lib/arm64-v8a}
 javac -d "$work/classes" -classpath "$android" "$here"/*.java
-find "$work/classes" -name '*.class' -exec java -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --lib "$android" --min-api 29 --output "$work/apk" {} +
+find "$work/classes" -name '*.class' -exec java -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --lib "$android" --min-api 28 --output "$work/apk" {} +
 cp -r "$here"/{*.txt,*.html} "$data"/* "$work/apk/assets/"
 for program in bench probe buffers facts rife; do # Android unpacks only names like these
   "${ANDROID_NDK:?}"/toolchains/llvm/prebuilt/*/bin/llvm-strip -o "$work/apk/lib/arm64-v8a/lib$program.so" "$build/$program"
 done
-"$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android29-clang -shared -fPIC -O2 -Wall -Wextra -s -o "$work/apk/lib/arm64-v8a/libguard.so" "$here/guard.c"
+"$ANDROID_NDK"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android28-clang -shared -fPIC -O2 -Wall -Wextra -s -o "$work/apk/lib/arm64-v8a/libguard.so" "$here/guard.c"
 "$tools/aapt2" link -o "$work/app.apk" --manifest "$here/AndroidManifest.xml" -I "$android"
 (cd "$work/apk" && zip -qr ../app.apk .)
 "$tools/zipalign" -f 4 "$work/app.apk" "$work/aligned.apk"

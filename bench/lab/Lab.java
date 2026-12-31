@@ -75,10 +75,11 @@ public class Lab extends Activity {
     Thread watch = new Thread(this::watch);
     watch.setDaemon(true);
     watch.start();
-    String text;
+    File cases = new File(getFilesDir(), "list"); // InputStream.readAllBytes is from Android 13 on
     try (InputStream from = getAssets().open(list)) {
-      text = new String(from.readAllBytes(), StandardCharsets.UTF_8);
+      Files.copy(from, cases.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
+    String text = read(cases);
     for (String line : text.split("\n")) {
       if (line.trim().isEmpty() || line.startsWith("#")) continue;
       String[] c = line.split("\\|", 5);
@@ -97,8 +98,7 @@ public class Lab extends Activity {
       line(r.put("skipped", why));
       return;
     }
-    PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
-    for (int i = 0; i < 4 && (i == 0 || power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE); i++) Thread.sleep(pause * 1000L);
+    for (int i = 0; i < 4 && (i == 0 || heat() >= PowerManager.THERMAL_STATUS_MODERATE); i++) Thread.sleep(pause * 1000L);
     int seconds = limit == 0 ? (int) ((end - SystemClock.elapsedRealtime()) / 1000) : limit;
     File log = new File(out, name + ".log");
     r.put("at_s", since()).put("before", state());
@@ -200,12 +200,18 @@ public class Lab extends Activity {
     return null;
   }
 
+  /** How hot the system says it is; Android 9 does not say */
+  private int heat() {
+    if (Build.VERSION.SDK_INT < 29) return 0;
+    return ((PowerManager) getSystemService(Context.POWER_SERVICE)).getCurrentThermalStatus();
+  }
+
   private JSONObject state() throws JSONException {
     Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
     JSONObject s = new JSONObject();
     if (battery != null) s.put("battery_c", battery.getIntExtra("temperature", 0) / 10.0).put("percent", battery.getIntExtra("level", 0));
-    s.put("thermal_status", power.getCurrentThermalStatus());
+    s.put("thermal_status", heat());
     if (Build.VERSION.SDK_INT >= 30) {
       float headroom = power.getThermalHeadroom(0); // 1: the system begins to throttle severely; NaN where it is not known
       if (!Float.isNaN(headroom) && !Float.isInfinite(headroom)) s.put("headroom", headroom);

@@ -1,5 +1,5 @@
-// The vectors of loops.h for processors of ARM with 64 bits, all of which have NEON: a vector of 8 numbers is two registers of 4. The names are Intel's,
-// because the loops were written with them; here is what the loops use, and no more.
+// The vectors of loops.h for processors of ARM with NEON: all with 64 bits, and those with 32 that also have VFPv4. A vector of 8 numbers is two registers of
+// 4. The names are Intel's, because the loops were written with them; here is what the loops use, and no more.
 #pragma once
 #include <arm_neon.h>
 
@@ -7,6 +7,10 @@
 
 namespace cpu {
 namespace {
+
+#ifndef __aarch64__
+#include "neon32.h"
+#endif
 
 struct __m256 {
   float32x4_t a, b;
@@ -281,16 +285,25 @@ inline __m256i pairs_turned(__m256i v) { return {whole(vrev32q_s16(halves(v.a)))
 
 template <class T>  // 4 bytes at each place, which counts in T
 inline int32x4_t four_from(const T* from, int32x4_t at) {
-  const auto address = [&](int i) { return reinterpret_cast<const int32_t*>(from + i); };
-  int32x4_t v = vld1q_dup_s32(address(vgetq_lane_s32(at, 0)));
-  v = vld1q_lane_s32(address(vgetq_lane_s32(at, 1)), v, 1), v = vld1q_lane_s32(address(vgetq_lane_s32(at, 2)), v, 2);
-  return vld1q_lane_s32(address(vgetq_lane_s32(at, 3)), v, 3);
+  const auto one = [&](int i) {  // the address may be that of a sample of 2 bytes, which a load of 4 may not assume with 32 bits
+    int32_t v = 0;
+    __builtin_memcpy(&v, from + i, 4);
+    return v;
+  };
+  int32x4_t v = vdupq_n_s32(one(vgetq_lane_s32(at, 0)));
+  v = vsetq_lane_s32(one(vgetq_lane_s32(at, 1)), v, 1), v = vsetq_lane_s32(one(vgetq_lane_s32(at, 2)), v, 2);
+  return vsetq_lane_s32(one(vgetq_lane_s32(at, 3)), v, 3);
 }
 inline __m256 gathered(const float* from, __m256i at) { return {vreinterpretq_f32_s32(four_from(from, at.a)), vreinterpretq_f32_s32(four_from(from, at.b))}; }
 inline __m256i gathered(const int16_t* from, __m256i at) { return {four_from(from, at.a), four_from(from, at.b)}; }  // two samples each
 
+#ifdef __aarch64__
 // 32 registers: 20 sums, the inputs of 5 places, two by two, and 4 of the filter
 constexpr int kTile = 5;
+#else
+// 16 registers: 12 sums, 2 of the filter and the inputs of 3 places
+constexpr int kTile = 3;
+#endif
 using Inputs = float32x2_t;
 inline Inputs two_inputs(const float* x) { return vld1_f32(x); }
 inline Inputs one_input(const float* x) { return vld1_dup_f32(x); }

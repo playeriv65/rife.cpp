@@ -12,7 +12,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/engine` | port `engine.h`: the network on a GPU; `vulkan/` implements it | core |
 | `src/engine/cuda`, `loaded.cpp` | the C++ of the Vulkan engine once more, on CUDA, as a library of its own; `loaded.cpp` opens it on request (docs/cuda.md) | engine, core, `vulkan/` |
 | `src/engine/metal` | the C++ of the Vulkan engine once more, on Metal; on a Mac it is what the library is built with, and the one for Vulkan is the library beside it that `loaded.cpp` opens (docs/metal.md) | engine, core, `vulkan/` |
-| `src/engine/cpu` | the network on the processor, for computers without a usable GPU, a part of the library; its loops are written once in `loops.h`; `avx2.cpp` and `neon.cpp` compile them for x86 and ARM, the first alone for newer processors, and include nothing of the C++ library (docs/cpu.md) | engine, core, `vulkan/weights.h` |
+| `src/engine/cpu` | the network on the processor, for computers without a usable GPU, a part of the library; its loops are written once in `loops.h`; `avx2.cpp` and `neon.cpp` (with 32 bits also `neon32.h`) compile them for x86 and ARM, the first alone for newer processors, and include nothing of the C++ library (docs/cpu.md) | engine, core, `vulkan/weights.h` |
 | `src/engine/webgpu` | the plan of the Vulkan engine as WebAssembly for `web/`: it writes down buffers and launches instead of making them | engine, core |
 | `src/engine/vulkan/hexagon` | convolutions on a Snapdragon's DSP, for Android builds with `RIFE_HEXAGON` (docs/hexagon.md); `dsp/` is a program of its own for that processor | engine, FastRPC |
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h`, `tuned.h` |
@@ -21,7 +21,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
 | `cli/player_setup.cpp` | sets a player of the user up and takes it back: files in one folder, nothing of the system, which is in `players.cpp` | standard library, core |
-| `android` | the library for apps, Kotlin and Java: one small file with the engine and its functions for both (`cmake/android.cmake`) | C interface |
+| `android` | the library for apps, Kotlin and Java: one small file with the engines for Vulkan and the processor and their functions for both (`cmake/android.cmake`) | C interface |
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
 | `dart` | Dart package: `lib/src/rife.g.dart` is made from the C interface, `interpolator.dart` takes pictures, `hook/build.dart` fetches the library of the release | the shared library |
 | `comfyui` | node for ComfyUI | the Python package |

@@ -1,5 +1,6 @@
 package com.playeriv65.rife
 
+import android.annotation.SuppressLint
 import android.hardware.HardwareBuffer
 import com.playeriv65.rife.Rife.Frame
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -24,6 +25,7 @@ private class Held(val frame: Frame, val picture: Engine.Picture, val follows: B
  * The frames of [input] at other times. [open] gives an engine for a kind of video, which goes to [close] at the end; [times], ascending, begin when the
  * first frame is there. While the GPU computes between two frames the next one is read and prepared, and not more: the GPU holds three.
  */
+@SuppressLint("NewApi") // buffers come only from whoever gives frames in buffers, who is on Android 8 or later
 internal fun interpolated(library: Library, input: Flow<Frame>, open: (Video) -> Engine, close: (Engine) -> Unit, times: (first: Long) -> Iterator<Long>): Flow<Frame> = flow {
     var engine: Engine? = null
     val taken = ConcurrentLinkedQueue<Frame>()
@@ -101,6 +103,7 @@ internal fun interpolated(library: Library, input: Flow<Frame>, open: (Video) ->
 }
 
 /** For a new frame of this kind. */
+@SuppressLint("NewApi") // only for frames in buffers
 private fun Video.buffer(): HardwareBuffer {
     val usage = HardwareBuffer.USAGE_GPU_DATA_BUFFER or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE
     return if (rgba) HardwareBuffer.create(if (bits > 8) 2 * width else width, height, HardwareBuffer.RGBA_8888, 1, usage)

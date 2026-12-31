@@ -240,8 +240,7 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
   std::map<std::string, Expected> missing = network(*this);
   struct Place {
     Tensor* tensor;
-    uint64_t offset;
-    size_t bytes;
+    uint64_t offset, bytes;
   };
   std::vector<Place> places;
   for (uint64_t i = 0; i < tensors; ++i) {
@@ -257,7 +256,7 @@ Model::Model(std::vector<char> file, const std::string& name_for_errors) try : f
     if (shape != it->second.shape) throw std::runtime_error(tensor + " is " + text(shape) + ", the network needs " + text(it->second.shape));
     missing.erase(it);
     tensors_[tensor].shape = shape;
-    size_t bytes = size_of(type);
+    uint64_t bytes = size_of(type);
     for (const int n : shape) bytes *= n;
     places.push_back({&tensors_[tensor], offset, bytes});
   }

@@ -47,12 +47,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with: {gradle-version: 9.3.1}
       - run: sudo apt-get update -q && sudo apt-get install -yq ninja-build && "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "platforms;android-36"
-      - run: gradle testDebugUnitTest publishAllPublicationsToFolderRepository
+      - run: gradle lintDebug testDebugUnitTest publishAllPublicationsToFolderRepository # lint: nothing calls what Android 7 lacks without asking first
       - run: | # without the version in their names, which the address of the release has
           mkdir files
           for name in rife-android rife-media3; do
             for end in .aar .pom -sources.jar; do cp build/maven/com/playeriv65/$name/*/$name-*[0-9]$end files/$name$end; done
           done
+      - run: (cd .. && mkdir -p models && python3 tools/package.py model models) && gradle assembleDebugAndroidTest -Pmodel="$(ls "$PWD"/../models/*.gguf)"
+      - run: python3 ../tools/package.py pages files/rife-android.aar build/outputs/apk/androidTest/debug/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: On emulators with x86-64, of Android 7 and of one with memory pages of 16 KB, whose GPU is Mesa's Vulkan for the processor
+        timeout-minutes: 30
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin adb=$ANDROID_HOME/platform-tools/adb
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd && mkdir -p "$ANDROID_AVD_HOME" # where avdmanager writes and the emulator looks
+          status=0
+          for image in "system-images;android-24;default;x86_64" "system-images;android-36;google_apis_ps16k;x86_64"; do
+            "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
+            echo no | "$tools/avdmanager" create avd --force --name test --package "$image"
+            env -u VK_ICD_FILENAMES "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu lavapipe -qemu -cpu android64,+xsave,+avx,+avx2,+fma,+f16c > emulator.log 2>&1 & # the processor of its own has no AVX2; with `host` Android 7 does not boot
+            timeout 600 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done; getprop ro.build.version.sdk; getconf PAGE_SIZE || true' || { tail -50 emulator.log; exit 1; }
+            gradle connectedDebugAndroidTest -Pmodel="$(ls "$PWD"/../models/*.gguf)" || status=1
+            "$adb" logcat -d -s rife AndroidRuntime DEBUG
+            "$adb" emu kill; wait
+          done
+          exit $status
       - run: ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865 ./program.sh files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

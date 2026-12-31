@@ -20,8 +20,52 @@ Build: `bench/README.md`; with the DSP of a Snapdragon: `docs/hexagon.md`. Measu
 
 ## The library for apps
 
-`android/` ([README](../android/README.md)) packs one library for Kotlin and Java, `librife_jni.so`, made by `cmake/android.cmake`. arm64 only, as the engine has not been built for phones with 32 bits; `Rife.isSupported` is false where the library is missing.
-An emulator or a Chromebook with x86-64 would need another 0.6 MB; add `x86_64` to `abiFilters` for it. What makes it small, bytes in an APK on 2026-12-29:
+`android/` ([README](../android/README.md)) packs one library for Kotlin and Java, `librife_jni.so`, made by `cmake/android.cmake`, for arm64-v8a, armeabi-v7a and x86_64, with two engines: Vulkan and the processor
+([cpu.md](cpu.md)). The DSP of a Snapdragon is not part of it.
+
+**Which computes.** A GPU from Android 12 on whose driver has what the engine needs and whose test picture comes out right; else the processor, from Android 7 on. A driver that computes on the processor itself (an emulator)
+is not taken for a GPU. `Rife.bestDevice` and `rife.device` say which, and `Rife.open(..., device)` chooses. Frames in buffers, so also Media3, need the GPU. The library is built for API 24: what Android has had since 8
+or 12 is only reached from there on, and its symbols are weak. Before Android 12 Vulkan is not even loaded. What the engine needs of Vulkan is in [vulkan.md](vulkan.md); Vulkan 1.1 begins with Android 10, and drivers
+before 12 have not been tried.
+
+On x86 the processor needs AVX2 with FMA, which Android does not ask of a device (its x86_64 ends at SSE4.2): without it the library loads and `isSupported` is false unless the GPU serves. Google's emulator for x86_64 does not show AVX2 unless it is started with `-qemu -cpu android64,+xsave,+avx,+avx2,+fma,+f16c`. On ARM with 32 bits it needs
+NEON with VFPv4, which Cortex-A8 and A9 lack; `src/engine/cpu/neon32.h` makes what else the loops use of the instructions of 64 bits, and the pictures are the same to the bit.
+
+What it adds to a small app with R8 that has `kotlinx-coroutines-core` already, in KB (2026-12-31). Android's build tools store libraries uncompressed unless `useLegacyPackaging` is set; a shop compresses them for the download all the same.
+The engine for the processor is 160 to 200 KB of it, compressed:
+
+| | arm64-v8a | armeabi-v7a | x86_64 | all three |
+|---|---:|---:|---:|---:|
+| APK with compressed libraries | 869 | 804 | 878 | 2524 |
+| the same without the engine for the processor | 680 | 632 | 679 | 1963 |
+| APK with uncompressed libraries | 1362 | 1063 | 1416 | 3808 |
+| the same without the engine for the processor | 909 | 752 | 934 | 2573 |
+
+An app bundle and an APK for one processor hold only their own column.
+
+**On the processor** of the OnePlus 15 (Snapdragon 8 Elite Gen 5), one new picture between two bitmaps of 1024 x 576, 2026-12-31: `SMOOTH` (`360-4`) 22 ms, `BALANCED` (`720-4`, the default there) 34 ms, `QUALITY`
+(`720-5`) 58 ms ([numbers.md](numbers.md)). Phones with 32 bits have not been timed.
+
+Tried on 2026-12-31 with `gradle connectedDebugAndroidTest` (`DeviceTest.kt`): the right picture between two bitmaps, two buffers in RGBA and two in 4:2:0.
+
+| device | process | GPU: bitmaps | GPU: buffers | processor |
+|---|---|---|---|---|
+| OnePlus 15, Android 16, Adreno 840 | arm64-v8a | right | right | right |
+| Galaxy S23 Ultra, Android 14, Adreno | arm64-v8a | right | refused | not tried |
+| Galaxy A13, Android 14, Mali-G52 | armeabi-v7a | right | refused | not tried |
+| Galaxy A26 5G, Android 16, Mali-G68 | armeabi-v7a | right | refused | not tried |
+| virtual, Android 16, pages of 16 KB | arm64-v8a | right, llvmpipe | right | not tried |
+| virtual, Android 8 | arm64-v8a | not asked | | right |
+| emulator, Android 7 | x86_64 | not asked | | right, the bits of arm64 |
+| emulator, Android 16, pages of 16 KB | x86_64 | right, llvmpipe | right | right, the bits of arm64 |
+| qemu 6.2 on a computer, the engine for the processor alone | arm with 32 bits | | | the bits of arm64 and x86-64 |
+
+- **Buffers for new pictures** (`HardwareBuffer`, so also Media3) need the usage `GPU_DATA_BUFFER`, which Android refuses for pictures on devices with an older memory allocator ("not supported prior to gralloc 4.1"), with 32 bits and with 64.
+  Bitmaps work there.
+- **On Android's emulator** a picture that OpenGL has drawn into an RGBA buffer reaches Vulkan black; one that the processor has written arrives.
+- **Pages of 16 KB**: `python3 tools/package.py pages <aar or apk>` checks the libraries and their place in an APK; the release does it for the package and for the app of the test.
+
+What makes it small, bytes in an APK for arm64 on 2026-12-29, before the engine for the processor was added:
 
 | | bytes | what it costs |
 |---|---:|---|

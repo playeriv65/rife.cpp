@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 import tarfile
 import tomllib
 import zipfile
@@ -153,3 +154,25 @@ def test_the_python_package_carries_its_licences():
     assert project['license'] == 'Apache-2.0 AND MIT' and project['license-files'] == ['LICENSE', 'NOTICE']
     for paper in project['license-files']:
         assert (ROOT / 'python' / paper).read_bytes() == (ROOT / paper).read_bytes(), paper
+
+
+@pytest.mark.parametrize('bits', [32, 64])
+@pytest.mark.parametrize('align, at, right', [(0x4000, 0x4000, True), (0x1000, 0x4000, False), (0x4000, 0x1000, False)])
+def test_android_libraries_fit_pages_of_16_kb(tmp_path, bits, align, at, right):
+    """Else a phone with such pages does not load them, and the shop refuses the app."""
+    wide = bits == 64
+    head = struct.pack('<4sBB10xHHI', b'\x7fELF', bits // 32, 1, 3, 0, 1)
+    size = 64 if wide else 52
+    head += struct.pack('<QQQIHHH' if wide else '<IIIIHHH', 0, size, 0, 0, size, 56 if wide else 32, 1)
+    load = (1, 5, 0, 0, 0, 9, 9, align) if wide else (1, 0, 0, 0, 9, 9, 5, align)
+    library = head.ljust(size, b'\0') + struct.pack('<IIQQQQQQ' if wide else '<8I', *load)
+    name = 'lib/some/librife_jni.so'
+    with zipfile.ZipFile(tmp_path / 'app.apk', 'w') as z:
+        info = zipfile.ZipInfo(name)
+        info.extra = struct.pack('<HH', 0xD935, at - 30 - len(name) - 4).ljust(at - 30 - len(name), b'\0')
+        z.writestr(info, library)
+    if right:
+        package.pages(tmp_path / 'app.apk')
+    else:
+        with pytest.raises(SystemExit, match='16 KB'):
+            package.pages(tmp_path / 'app.apk')

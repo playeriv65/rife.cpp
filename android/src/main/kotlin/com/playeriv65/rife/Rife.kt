@@ -1,5 +1,6 @@
 package com.playeriv65.rife
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.hardware.HardwareBuffer
 import android.os.Build
@@ -21,7 +22,7 @@ import kotlinx.coroutines.runInterruptible
 private val numbers = AtomicLong()
 
 /**
- * Smooth motion: a film, an animation or a burst gets new frames in between, computed by the network RIFE on the GPU.
+ * Smooth motion: a film, an animation or a burst gets new frames in between, computed by the network RIFE on the GPU or the processor.
  *
  * ```
  * if (Rife.isSupported) Rife.open(model, cacheDir).use { rife ->
@@ -29,12 +30,14 @@ private val numbers = AtomicLong()
  * }
  * ```
  *
- * The model is a file of 11 MB that the app downloads: [MODEL_URL]. The first new picture on a device takes longer, while the driver compiles
- * the kernels, unless [warmUp] has done that before; they stay in the cache folder.
+ * The model is a file of 11 MB that the app downloads: [MODEL_URL]. The first new picture on a GPU takes longer, while the driver compiles
+ * the kernels, unless [warmUp] has done that before; they stay in the cache folder. Where no GPU can be used the processor computes: see [Device].
  *
  * All functions may be called from any thread.
  */
-public class Rife internal constructor(private val library: Library, private val model: File, private val cache: File, private val level: Level) : AutoCloseable {
+public class Rife internal constructor(
+    private val library: Library, private val model: File, private val cache: File, private val level: Level?, private val wanted: Device? = null,
+) : AutoCloseable {
     /** How much is computed for a new picture. */
     public enum class Level(internal val id: String) {
         SMOOTH("smooth"),
@@ -43,6 +46,23 @@ public class Rife internal constructor(private val library: Library, private val
         /** The best picture, for files. */
         QUALITY("quality"),
     }
+
+    /** What computes the new pictures. */
+    public enum class Device {
+        /** From Android 12 on, where its driver has what the engine needs. */
+        GPU,
+
+        /** Every other device: tens of times slower, the same pictures to within rounding. It computes between bitmaps only, not between buffers. */
+        PROCESSOR,
+    }
+
+    @Volatile private var computes: Device? = null
+
+    /**
+     * What computes here: once a picture has been made, what has made it, which is the processor if the GPU got the test picture of the model wrong; before
+     * that, what will be tried.
+     */
+    public val device: Device get() = computes ?: wanted ?: checkNotNull(library.best())
 
     /**
      * A picture at [timeUs] microseconds: a [bitmap], or the upper left [width] x [height] pixels of a [buffer].
@@ -65,6 +85,7 @@ public class Rife internal constructor(private val library: Library, private val
          * @param fullRange only of 4:2:0: black is 0 and not 16. A buffer says that itself, as a rule; this is for one that does not, when the film does
          *   (`ColorInfo.colorRange` of Media3, `MediaFormat.KEY_COLOR_RANGE`)
          */
+        @SuppressLint("NewApi") // whoever has a buffer is on Android 8 or later
         @JvmOverloads
         public constructor(buffer: HardwareBuffer, width: Int, height: Int, timeUs: Long, bits: Int = 8, done: Runnable? = null, fullRange: Boolean = false) :
             this(null, buffer, width, height, timeUs, bits, done, fullRange || buffer.format == HardwareBuffer.RGBA_8888)
@@ -74,6 +95,7 @@ public class Rife internal constructor(private val library: Library, private val
 
         /** Of an engine that takes it and gives new ones of its size. */
         internal val video: Video
+            @SuppressLint("NewApi") // there are buffers from Android 8 on, and lint does not see that one is there
             get() {
                 val rgba = buffer == null || buffer.format == HardwareBuffer.RGBA_8888
                 return Video(width, height, width, height, if (!rgba && buffer!!.format == P010) 10 else bits, rgba)
@@ -161,7 +183,7 @@ public class Rife internal constructor(private val library: Library, private val
         }
     }
 
-    private fun engine(video: Video) = Engine(library, video, model.path, cache.path, level.id)
+    private fun engine(video: Video) = Engine(library, video, model.path, cache.path, level?.id, wanted) { computes = it }
 
     /**
      * One picture: that at time [t] between [first] (0) and [second] (1), as a new bitmap of the configuration `ARGB_8888`, whether or not they are of one
@@ -223,8 +245,11 @@ public class Rife internal constructor(private val library: Library, private val
     public fun interpolateBlocking(first: Frame, second: Frame, t: Float, out: HardwareBuffer, outputs: Int = 0) {
         val (a, b) = buffers(first, second)
         val video = first.video
-        val wanted = if (video.rgba) video else video.copy(width = out.width, height = out.height, bits = if (out.format == HardwareBuffer.RGBA_1010102) 10 else 8)
-        inTurn(wanted) { engine -> engine.use { library.interpolateBuffers(it, a, first.number, first.fullRange, b, second.number, second.fullRange, t, outputs, out) } }
+        val made = if (video.rgba) video else video.copy(width = out.width, height = out.height, bits = if (out.format == HardwareBuffer.RGBA_1010102) 10 else 8)
+        inTurn(made) { engine ->
+            engine.takesBuffers()
+            engine.use { library.interpolateBuffers(it, a, first.number, first.fullRange, b, second.number, second.fullRange, t, outputs, out) }
+        }
     }
 
     /** Whether [second] follows from [first] by movement: it is neither another scene nor the same picture again. [frames] asks that itself. */
@@ -232,7 +257,10 @@ public class Rife internal constructor(private val library: Library, private val
     @Throws(InterruptedException::class)
     public fun follows(first: Frame, second: Frame): Boolean {
         val (a, b) = buffers(first, second)
-        return inTurn(first.video) { engine -> engine.use { library.followsBuffers(it, a, first.number, first.fullRange, b, second.number, second.fullRange) } }
+        return inTurn(first.video) { engine ->
+            engine.takesBuffers()
+            engine.use { library.followsBuffers(it, a, first.number, first.fullRange, b, second.number, second.fullRange) }
+        }
     }
 
     private fun buffers(first: Frame, second: Frame): List<HardwareBuffer> {
@@ -278,18 +306,18 @@ public class Rife internal constructor(private val library: Library, private val
         /**
          * Has the driver compile the kernels ahead of the first use, so that nobody waits for it: call it when the model has been downloaded, and at the start
          * of the app if you like. Returns at once and works for some seconds on a thread of low priority. It does nothing where that has been done, until the
-         * model, this library or the system changes, or where [isSupported] is false. If the app ends meanwhile, the next call goes on from there.
+         * model, this library or the system changes, or where no GPU computes ([bestDevice]). If the app ends meanwhile, the next call goes on from there.
          *
          * The parameters are those of [open]. Errors are told by the first call that needs the engine.
          */
         @JvmStatic
         @JvmOverloads
-        public fun warmUp(model: File, cache: File, level: Level = Level.QUALITY) {
+        public fun warmUp(model: File, cache: File, level: Level? = null) {
             if (!warming.compareAndSet(false, true)) return
             Thread({
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE) // with 10 it would get the slow cores only
                 try {
-                    if (isSupported) warmUp(Native, model, cache, level)
+                    warmUp(Native, model, cache, level)
                 } catch (_: Exception) {
                 } finally {
                     warming.set(false)
@@ -297,11 +325,12 @@ public class Rife internal constructor(private val library: Library, private val
             }, "rife").start()
         }
 
-        internal fun warmUp(library: Library, model: File, cache: File, level: Level) {
-            val done = File(cache, "warm-${level.id}.txt")
+        internal fun warmUp(library: Library, model: File, cache: File, level: Level?) {
+            if (library.best() != Device.GPU) return // the processor has nothing to compile
+            val done = File(cache, "warm-${(level ?: Level.QUALITY).id}.txt")
             val state = "${BuildConfig.VERSION} ${Build.FINGERPRINT} ${model.name} ${model.length()}"
             if (done.isFile && done.readText() == state) return
-            val handle = library.open(model.path, cache.path, level.id, Video(1920, 1080, 1920, 1080, 8, true))
+            val handle = library.open(model.path, cache.path, level?.id, Video(1920, 1080, 1920, 1080, 8, true), null)
             try {
                 while (!library.ready(handle)) Thread.sleep(20)
             } finally {
@@ -328,23 +357,32 @@ public class Rife internal constructor(private val library: Library, private val
         @JvmStatic
         public fun shownAt(fromUs: Long, toUs: Long, timeUs: Long): Shown = Native.shownAt(fromUs, toUs, timeUs)
 
-        /** Whether this device can run it: Android 12 or later on arm64, and a GPU whose driver has what the engine needs. Asks the driver the first time. */
+        /**
+         * Whether new pictures can be made here: on arm64, armeabi-v7a or x86_64, with a GPU that runs the engine or a processor that does (NEON with
+         * VFPv4, AVX2). Asks the driver the first time.
+         */
         @JvmStatic
         public val isSupported: Boolean get() = Native.missing() == null
+
+        /** What [open] takes when it is not told, null where [isSupported] is false. */
+        @JvmStatic
+        public val bestDevice: Device? get() = Native.best()
 
         /**
          * Returns at once; the engine opens with the first pictures.
          *
          * @param model the downloaded file
          * @param cache an own folder for the compiled kernels, such as `File(context.codeCacheDir, "rife")`; it is made if it does not exist
+         * @param level null: [Level.QUALITY] on a GPU, [Level.BALANCED] on the processor
+         * @param device null: a GPU if one can, and the processor if not, also when its test picture comes out wrong
          * @throws IllegalStateException if this device is not supported
          */
         @JvmStatic
         @JvmOverloads
-        public fun open(model: File, cache: File, level: Level = Level.QUALITY): Rife {
+        public fun open(model: File, cache: File, level: Level? = null, device: Device? = null): Rife {
             Native.missing()?.let { error(it) }
             require(model.isFile) { "there is no model file $model" }
-            return Rife(Native, model, cache, level)
+            return Rife(Native, model, cache, level, device)
         }
     }
 }

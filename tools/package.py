@@ -7,6 +7,7 @@
   python tools/package.py put <signed> <work>              puts them back, signed
   python tools/package.py pack <parts> <work> <output>     the archives
   python tools/package.py dart <sha256sum.txt>             the Dart package takes the libraries of this version, by the list of its release
+  python tools/package.py pages <aar or apk>...            whether its libraries run on phones with memory pages of 16 KB
   python tools/package.py check                            whether the files of the Dart package name one version, and none that is still to come
 
 <parts> has what the jobs of .github/workflows/native.yml made: native-<system>/native.tar with `program`, `plugin` and `library`, and the Python packages (*.whl). Prints a table of the packages with their
@@ -16,6 +17,7 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 import sys
 import tarfile
 import urllib.request
@@ -239,11 +241,43 @@ def check():
         raise SystemExit(f'the versions in dart/ do not agree, include/rife.h has {version()}: {found}')
 
 
+def pages(*files):
+    """What Android asks for: every part of a library that is loaded, and its place in an app that does not compress it, begin at a multiple of 16 KB"""
+    page = 1 << 14
+    for file in files:
+        with zipfile.ZipFile(file) as z, file.open('rb') as raw:
+            for entry in (e for e in z.infolist() if e.filename.endswith('.so')):
+                data = z.read(entry)
+                wide = data[4] == 2
+                (first,) = struct.unpack_from('<Q' if wide else '<I', data, 32 if wide else 28)
+                size, count = struct.unpack_from('<HH', data, 54 if wide else 42)
+                parts = [
+                    struct.unpack_from('<IIQQQQQQ' if wide else '<8I', data, first + i * size) for i in range(count)
+                ]
+                least = min(p[7] for p in parts if p[0] == 1)  # PT_LOAD: its alignment
+                raw.seek(entry.header_offset + 26)
+                at = entry.header_offset + 30 + sum(struct.unpack('<HH', raw.read(4)))
+                if least % page or (file.suffix == '.apk' and entry.compress_type == zipfile.ZIP_STORED and at % page):
+                    raise SystemExit(
+                        f'{file}: {entry.filename} does not fit pages of 16 KB: parts at {least}, in the file at {at}'
+                    )
+                print(
+                    f'{file.name}: {entry.filename}, {len(data)} bytes, {entry.compress_size} in the file, fits pages of 16 KB'
+                )
+
+
 if __name__ == '__main__':
     step, *folders = sys.argv[1:]
     if step == 'tag':
         print(tag())
     else:
-        {'model': model, 'build': build, 'take': take, 'put': put, 'pack': pack, 'dart': dart, 'check': check}[step](
-            *map(Path, folders)
-        )
+        {
+            'model': model,
+            'build': build,
+            'take': take,
+            'put': put,
+            'pack': pack,
+            'dart': dart,
+            'pages': pages,
+            'check': check,
+        }[step](*map(Path, folders))

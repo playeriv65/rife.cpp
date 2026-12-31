@@ -70,6 +70,8 @@ class CpuEngine : public Engine {
   double interpolate(const rife_frame& given_a, const rife_frame& given_b, float t, int level, int outputs, const rife_output& out,
                      const Beside* beside) override {
     const rife_frame a = prepared_.as_given(given_a), b = prepared_.as_given(given_b);
+    if (a.buffer || b.buffer || out.buffer)
+      throw Failure(RIFE_BAD_ARGUMENT, "the engine for the processor takes frames in the memory of the computer only, no buffers");
     if (beside) throw Failure(RIFE_BAD_ARGUMENT, "the picture in two halves is only made with Vulkan");
     if (!requests_->any()) request(level, {});
     const double ms = compute(a, b, t, level, outputs, &out);
@@ -91,6 +93,7 @@ class CpuEngine : public Engine {
   void release(uint64_t id) override { prepared_.release(id); }
   double pass(const rife_frame& given, const rife_output& out) override {
     const rife_frame a = prepared_.as_given(given);
+    if (a.buffer || out.buffer) throw Failure(RIFE_BAD_ARGUMENT, "the engine for the processor takes frames in the memory of the computer only, no buffers");
     const Turn turn(*this, a.id, 0);
     const Clock::time_point begin = Clock::now();
     frames_.pass(a, out);
@@ -98,6 +101,7 @@ class CpuEngine : public Engine {
   }
   rife_change compare(const rife_frame& given_a, const rife_frame& given_b) override {
     const rife_frame a = prepared_.as_given(given_a), b = prepared_.as_given(given_b);
+    if (a.buffer || b.buffer) throw Failure(RIFE_BAD_ARGUMENT, "the engine for the processor takes frames in the memory of the computer only, no buffers");
     const Turn turn(*this, a.id, 0);
     return ::compare(frames_.cells(a), frames_.cells(b));
   }
@@ -344,7 +348,9 @@ const Engine::Gpu& describe_cpu() {
     Engine::Gpu g = {};
     g.name = p.name, g.id = "cpu", g.driver = "none", g.kernels = {p.avx2 ? "avx2" : p.neon ? "neon" : "none"}, g.kind = "cpu", g.memory = p.memory;
     if (!p.x86 && !p.neon)
-      g.missing = "the engine for the processor is written for x86-64, and for ARM with 64 bits under Linux and Windows";
+      g.missing =
+          "the engine for the processor is written for x86-64, for ARM with 64 bits under Linux, Windows and Android, and for ARM with 32 bits and NEON with "
+          "VFPv4 under Android";
     else if (p.x86 && !p.avx2)
       g.missing = "lacks AVX2 with FMA, which Intel's processors have from Haswell (2013) on, but for most Pentium and Celeron, and AMD's from Zen on";
     if (p.x86) g.features = {{"avx2", "vectors of 256 bits", "AVX2, FMA, F16C", "", p.avx2, RIFE_NEEDED}};
