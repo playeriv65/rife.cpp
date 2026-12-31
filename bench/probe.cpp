@@ -6,6 +6,8 @@
 
 #include "../src/engine/vulkan/rates.h"
 
+extern const char* const kCommit;  // cmake/commit.cmake; "": unknown
+
 using Args = Rates::Args;
 
 static int run(int gpu) {
@@ -13,7 +15,7 @@ static int run(int gpu) {
   Rates rates(vk);
   const std::vector<Bind>& ab = rates.ab;
   const auto best = [&](const Program& p, int reps) { return rates.best(p, reps).value; };
-  printf("{\"device\": \"%s\", \"on_chip_mb\": %.1f}\n", vk.d.name.c_str(), vk.tile_heap() / 1e6);
+  printf("{\"commit\": \"%s\", \"device\": \"%s\", \"on_chip_mb\": %.1f}\n", kCommit, vk.d.name.c_str(), vk.tile_heap() / 1e6);
   // Does the time of arithmetic, and of memory reads, follow the clock that clock.slang reads? Launches of 0.1 to 1 ms with the clock beside them; the
   // clock moves by itself on a laptop. Per 200 MHz: how many, ms, and ms x GHz, which stays the same for work that is limited by the shader cores
   if (vk.instruments.cycles) {

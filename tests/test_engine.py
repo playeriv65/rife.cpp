@@ -478,6 +478,7 @@ def test_bench_ends_with_an_error_at_a_wrong_picture(engine, small_model, tmp_pa
     command = [built('bench', program=True), small_model, clip, '--gpu', GPU, '--seconds', '0', '--cache', tmp_path]
     r = subprocess.run(command, capture_output=True, text=True, check=False)
     assert '"check"' in r.stdout, r.stderr
+    assert r.stdout.startswith('{"commit": "'), 'nobody could say later which engine was timed'
     assert (r.returncode, 'wrong' in r.stderr) == (int(wrong), wrong), r.stdout + r.stderr
 
 

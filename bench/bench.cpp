@@ -36,6 +36,8 @@
 #include "lab/search.h"
 #endif
 
+extern const char* const kCommit;  // cmake/commit.cmake; "": unknown
+
 namespace {
 
 const char* const kUsage = R"(bench <model.gguf> <clip.bin> [options]     (clip.bin: bench/clip.py)
@@ -864,9 +866,11 @@ int run(const Options& o) {
 #endif
   vk.instruments.code = !o.code.empty();
   const Device& d = vk.d;
-  std::printf("{\"device\": \"%s\", \"driver\": \"%s\", \"matrix_step\": \"%d x %d x 16%s\", \"lanes\": %d, \"on_chip_mb\": %.1f, \"cubic_sampler\": %s, ",
-              d.name.c_str(), d.driver.c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes, static_cast<double>(d.chip_memory) / 1e6,
-              d.cubic ? "true" : "false");
+  std::printf(
+      "{\"commit\": \"%s\", \"device\": \"%s\", \"driver\": \"%s\", \"matrix_step\": \"%d x %d x 16%s\", \"lanes\": %d, \"on_chip_mb\": %.1f, "
+      "\"cubic_sampler\": %s, ",
+      kCommit, d.name.c_str(), d.driver.c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes, static_cast<double>(d.chip_memory) / 1e6,
+      d.cubic ? "true" : "false");
   const auto of_blocks = [&](const std::function<int(const Block&)>& value) {
     std::string s;
     for (const Block& b : model.blocks) s += (s.empty() ? "" : ", ") + std::to_string(value(b));
