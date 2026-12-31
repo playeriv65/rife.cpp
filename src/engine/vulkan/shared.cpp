@@ -157,7 +157,8 @@ SharedFrames::Texture::Texture(const Vulkan& vulkan, VkExternalMemoryHandleTypeF
                                bool written)
     : vk(vulkan) {
   const int planes = format.plane[1] ? 2 : 1;
-  const VkExternalMemoryImageCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr, kind};
+  const VkExternalMemoryImageCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, nullptr,
+                                                  static_cast<VkExternalMemoryHandleTypeFlags>(kind)};
   const VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                                 &shared,
                                 planes == 2 ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT : VkImageCreateFlags{0},
@@ -236,7 +237,8 @@ bool SharedFrames::owns(const rife_memory* memory) const {
 }
 
 void SharedFrames::import_rows(rife_memory& m) const {
-  const VkExternalMemoryBufferCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr, kind_of(m.s)};
+  const VkExternalMemoryBufferCreateInfo shared = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
+                                                   static_cast<VkExternalMemoryHandleTypeFlags>(kind_of(m.s))};
   const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, &shared, 0, m.s.size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
   Vulkan::check(vk_.CreateBuffer(vk_.dev, &ci, nullptr, &m.rows.b), "buffer in shared memory");
   VkMemoryRequirements needed;
