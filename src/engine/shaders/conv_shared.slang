@@ -3,8 +3,8 @@
 // Here a group copies what its HIGH rows of 16 pixels read into its own memory, once, which is four times as fast, and every tile of the filter that a wave loads
 // serves MT rows (the way of NeonRIFE's convolutions, see NOTICE). MODE: RES and LAST as in conv.slang; FLOW as well, but with flow and mask of the four pixels
 // that share their taps in 24 output channels: four values each, then the masks.
-// HEAD: the first convolution at full resolution (3x3, stride 2), for pictures in RGB: what the group has in its memory it computes itself, the input of
-// input.slang at the pixels that its outputs see.
+// HEAD: the first convolution of a block (3x3, stride 2), for pictures in RGB: what the group has in its memory it computes itself, the input of the block at
+// the pixels that its outputs see: of the full-resolution block, or with CELLS of a block above it (taps.slang).
 //
 // The lanes fill the matrices themselves: the driver takes them from group memory value by value. A round is two steps, 32 inputs: each of four neighbouring lanes
 // brings 8 channels of one tap for two pixels, in one load of 16 bytes each. As which of the inputs does not matter: the filter lies in the same order
@@ -32,6 +32,10 @@ static const int FILTER_ROWS = 1;  // the filter has the order of the lanes
 #define FEATURE_STRIDE_ID 5
 #define FLOWS_ID 6
 #include "warped.slang"
+#ifdef CELLS
+#define cell_flow flow_at
+#include "taps.slang"
+#endif
 BIND(4) RWStructuredBuffer<half2> o;
 BIND(5) StructuredBuffer<uint4> f;
 BIND(13) StructuredBuffer<float2> b;
@@ -74,17 +78,28 @@ int tap_at(int row, int column, int tile, int tap) {
 #if MODE == HEAD
 void warp(int i, int y0, int x0) {  // pixel `i` of the window: the 28 channels of input.slang with INPUT_RGB, and zeros
   const int row = i / WIDE, column = i - row * WIDE, y = y0 * 2 + row - 1, z = x0 * 2 + column - 1;
+#ifdef CELLS
+  const float2 corner = float2(a.s * int2(z, y) + a.s / 2), v = corner / a.sj[3];
+  float4 p, q, d;
+  float2 lum;
+  half4 colours;
+  cell_taps(corner, a.s, p, q, lum, colours, d);
+  const float4 g = bilinear(g0, v), h = bilinear(g1, v);
+#else
   const float2 u = float2(z, y) + 0.5, v = u / a.sj[3];
   const float4 d = flow_at(u), p = feature(F0, u + d.xy), q = feature(F1, u + d.zw), g = bilinear(g0, v), h = bilinear(g1, v);
   const float4 c0 = bilinear(I0, u + d.xy), c1 = bilinear(I1, u + d.zw);
-  const half4 first = half4(float4(c0.x, c1.x, p.xy));
+  const float2 lum = float2(c0.x, c1.x);
+  const half4 colours = half4(float4(c0.yz, c1.yz));
+#endif
+  const half4 first = half4(float4(lum, p.xy));
   const half4 third = half4(float4(q.zw, a.tstep, bilinear(mask_map, v).x));
   const bool inside = y >= 0 && z >= 0;
   const int to = place_of(row, column, 0);
   window[to] = inside ? pack8(first, half4(float4(p.zw, q.xy))) : uint4(0);
   window[to + 1] = inside ? pack8(third, half4(g)) : uint4(0);
   window[to + 2] = inside ? pack8(half4(h), half4(d)) : uint4(0);
-  window[to + 3] = inside ? pack8(half4(float4(c0.yz, c1.yz)), half4(0)) : uint4(0);
+  window[to + 3] = inside ? pack8(colours, half4(0)) : uint4(0);
 }
 #else
 // The piece `i` of the window: where it lies in the map and where it goes
@@ -202,7 +217,7 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
         float2 v = float2(acc[i][e], acc[i][e + 1]) + bias;
 #if MODE == HEAD
         const int at = a.base + ((y & 1) * 2 + (z & 1)) * a.plane + (y >> 1) * a.opitch + (z >> 1);
-        o[(at * 16 + k) >> 1] = half2(max(v, 0.2 * v));
+        o[(at * 16 + (k >> 4) * a.ocs + (k & 15)) >> 1] = half2(max(v, 0.2 * v));
 #elif MODE == RES
         v += float2(halves(window[place_of(first + i / NT + 1, column + e * 4 + 1, tile + i % NT)][part]));
         const int chunk = k >> 4;

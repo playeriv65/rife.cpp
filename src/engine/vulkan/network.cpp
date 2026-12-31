@@ -974,17 +974,23 @@ std::vector<Bind> Network::warped(int k, int slot0, int slot1, float* scale) {
 }
 
 #ifndef RIFE_CUDA
-// Input and entry.0 for a picture with three colours, with conv_shared.slang if the lanes are right for it
+// Input and entry.0 for a picture with three colours, with conv_shared.slang if the lanes are right for it. Above full resolution a block that reads the flows
+// of the blocks before it; block 0 reads little and is small
 bool Network::shared_head(Program& p, const std::string& role, const std::string& name, int k, int slot0, int slot1, const ConvMap& out) {
-  if (!vk.d.rows() || !vk.d.second_pixel || eight()) return false;
+  const int s = scales[k], tiles_out = out.channels / 8;
+  if (!vk.d.rows() || !vk.d.second_pixel || eight() || !rgb() || !k || (s > 1 && weights.model.area_inputs)) return false;
   constexpr int kLanes = 32, kHigh = 4, kInputs = 4, kWindow = (2 * kHigh + 1) * 33 * (kInputs + 1);  // [row][column][8 channels], one place unused
-  HeadArgs a = {{}, H / 2, W / 2, out.pitch, 0, out.plane, out.base, 0, 0};
+  constexpr int wide = 2;
+  const int nt = tiles_out / wide;  // all of them in one group: what it computes for its window serves once
+  // A small map leaves the GPU short of groups: then two kernels are as fast or faster (block 1 with the released scales, on a Quadro RTX 6000)
+  if (tiles_out % wide || nt > 4 || (s > 1 && ::tiles(W / s / 2, 16) * (H / s / 2) * tiles_out < 5 * static_cast<int>(vk.d.busy))) return false;
+  HeadArgs a = {{}, H / s / 2, W / s / 2, out.pitch, 0, out.plane, out.base, 0, 0, s, out.cs};
   std::vector<Bind> binds = warped(k, slot0, slot1, &a.sj[0]);
-  binds.insert(binds.begin() + 4, {out.buf, weights.shared_filter(name, rows(0, 16), kInputs)});
-  binds.push_back(weights.bias(name, rows(0, 16)));
+  binds.insert(binds.begin() + 4, {out.buf, weights.shared_filter(name, rows(0, out.channels), kInputs)});
+  binds.push_back(weights.bias(name, rows(0, out.channels)));
   const Kernel kernel(
-      "conv_shared_head",
-      {2 * kHigh * kLanes, 1, 1, kHigh, kInputs, weights.model.feature_stride, static_cast<int>(flows(k - 1).size()), kWindow, vk.d.second_pixel}, kLanes);
+      s == 1 ? "conv_shared_head" : "conv_shared_cells",
+      {wide * kHigh * kLanes, nt, 1, kHigh, kInputs, weights.model.feature_stride, static_cast<int>(flows(k - 1).size()), kWindow, vk.d.second_pixel}, kLanes);
   p.push_back(vk.launch(kernel, role, binds, a, ::tiles(a.w, 16), ::tiles(a.h, kHigh)));
   p.back().time_at = offsetof(HeadArgs, tstep);
   return true;
@@ -1047,8 +1053,10 @@ void Network::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
       p.push_back(vk.launch("margins", block(k, "margins"), {i->buf}, a, ::tiles(a.plane * a.planes, 256)));
       p.back().parallel = i != x[1];
     }
-  input(p, k, slot0, slot1, cat);
-  conv(p, "lrelu", block(k, "entry.0"), at(k) + "entry.0", cat, &m, rows(0, mid), stride2(cat));
+  if (!shared_head(p, block(k, "input + entry.0"), at(k) + "entry.0", k, slot0, slot1, m)) {
+    input(p, k, slot0, slot1, cat);
+    conv(p, "lrelu", block(k, "entry.0"), at(k) + "entry.0", cat, &m, rows(0, mid), stride2(cat));
+  }
   conv(p, "lrelu", block(k, "entry.1"), at(k) + "entry.1", m, x[0], rows(0, c), stride2(m), k, n ? b.dilations[0] : 1);
   for (int j = 0; j < n; ++j) {
     conv(p, "res", block(k, "resconv"), at(k) + "res." + std::to_string(j), *x[j & 1], j + 1 == n ? &end : x[~j & 1], rows(0, c), taps(*x[0], b.dilations[j]),
@@ -1083,7 +1091,7 @@ void Network::full_resolution_matrix(Program& p, int k, int slot0, int slot1) {
   const auto quarter_map = [&](const char* name, int bytes) { return &map(at(k) + name, hk, wk, 24, 1, false, nullptr, bytes); };
   const ConvMap &m = map(at(k) + "mid", H / 2, W / 2, 16, 1, true, nullptr, size), *x[2] = {quarter_map("x", size), quarter_map("y", size)},
                 &end = eight() && n ? *quarter_map("z", 2) : *x[n & 1];  // what `last` reads has 16 bits
-  if (b.image_stem || !rgb() || !shared_head(p, block(k, "input + entry.0"), at(k) + "entry.0", k, slot0, slot1, m))
+  if (b.image_stem || !shared_head(p, block(k, "input + entry.0"), at(k) + "entry.0", k, slot0, slot1, m))
     head(p, k, slot0, slot1,
          b.image_stem ? "b4_stem_conv"
          : eight()    ? "b4_head8_conv"

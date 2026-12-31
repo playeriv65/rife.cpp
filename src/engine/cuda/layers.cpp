@@ -100,12 +100,16 @@ void Network::tensor(Program& p, const std::string& mode, const std::string& rol
 }
 
 bool Network::shared_head(Program& p, const std::string& role, const std::string& name, int k, int slot0, int slot1, const ConvMap& out) {
+  const int s = scales[k], tiles_out = out.channels / 8, nt = tiles_out / 2;  // all of them in one group
+  if (!rgb() || !k || (s > 1 && weights.model.area_inputs) || tiles_out % 2 || nt > 4) return false;
+  // As for Vulkan; here maps of 68 x 120 take up to a quarter longer as one kernel too (A40)
+  if (s > 1 && ::tiles(W / s / 2, kTile) * (H / s / 2) * tiles_out < 12 * static_cast<int>(vk.d.busy)) return false;
   constexpr int kInputs = 4;  // 8 channels each
   const Layer layer = weights.layer(name);
   const Rows r = rows(0, out.channels);
   CudaHeadArgs a = {};
   a.flows = static_cast<int>(flows(k - 1).size()), a.stride = weights.model.feature_stride;
-  a.conv.h = H / 2, a.conv.w = W / 2;
+  a.s = s, a.conv.h = H / s / 2, a.conv.w = W / s / 2;
   a.conv.filter =
       weights
           .get<uint16_t>(name + ".t",
@@ -114,7 +118,8 @@ bool Network::shared_head(Program& p, const std::string& role, const std::string
   a.conv.bias = weights.get<float>(name + ".b", [&] { return biases(layer, r, 8); }).address;
   a.conv.out = out.buf.address, a.conv.obase = out.base, a.conv.opitch = out.pitch, a.conv.oplane = out.plane, a.conv.ochannels = out.channels;
   const std::vector<Bind> binds = warped(k, slot0, slot1, a.scales);
-  p.push_back(vk.launch(Kernel("rgb_b4_head", {}, 256), role, binds, a, ::tiles(a.conv.w, 16), ::tiles(a.conv.h, 4)));
+  const std::string kernel = s == 1 ? "rgb_b4_head" : "rgb_cells_" + std::to_string(nt);
+  p.push_back(vk.launch(Kernel(kernel, {}, 256), role, binds, a, ::tiles(a.conv.w, 16), ::tiles(a.conv.h, 4)));
   p.back().time_at = offsetof(CudaHeadArgs, tstep);
   return true;
 }

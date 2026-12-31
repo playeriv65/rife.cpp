@@ -105,11 +105,13 @@ def test_every_case(request, engine, tmp_path, case):
 def test_every_case_of_large_layers(engine, tmp_path, colours, size):
     """Without dilation, and large enough for the kernels that share what they read in group memory (conv_shared.slang, conv.cu): the smaller pictures of the
     other tests do not reach them, nor does a first block at 1 / 16. The emulated device counts as a small GPU,
-    whose middling layers have the shapes for few tiles with the two small sizes"""
+    whose middling layers have the shapes for few tiles with the two small sizes. In RGB the second block is at 1 / 4: only a map that large has its input and
+    first convolution in one kernel on every GPU (conv_shared.slang with CELLS, rgb_cells_4 of conv.cu)"""
     path = tmp_path / 'large.gguf'
     tensors = layers(random_state((192, 128, 96, 64, 24), 2, colours=colours))
     tensors['block.4.last.weight'] *= 8  # so that the flow of the full-resolution block shows in the picture
-    write(path, tensors, 'large', [8, 8, 4, 2, 1], None, 'bspline9', [(0, 3), (0, 4)], **ABOUT)
+    scales = [8, 4 if colours == 3 else 8, 4, 2, 1]
+    write(path, tensors, 'large', scales, None, 'bspline9', [(0, 3), (0, 4)], **ABOUT)
     h, w = size or ((1080, 1920) if GPU else (360, 640))
     a, b = pictures(2, h, w, grain=0.05)
     options = {'gpu': engine.gpu(GPU) if GPU else 0, 'cache': tmp_path, 'off': ALL_PARTS}
