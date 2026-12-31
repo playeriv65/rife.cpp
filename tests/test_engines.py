@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 
@@ -10,7 +11,10 @@ import engines
 import package
 import pytest
 
-pytestmark = pytest.mark.skipif(not shutil.which('openssl'), reason='needs openssl')
+pytestmark = pytest.mark.skipif(
+    os.name == 'nt' or not shutil.which('openssl'),
+    reason='needs openssl and /dev/stdin, as on Linux, where the workflow signs',
+)
 
 
 def openssl(*arguments):
