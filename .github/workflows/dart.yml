@@ -1,0 +1,92 @@
+# The Dart package in a Flutter app for macOS and iOS (dart/example/flutter), with the libraries of these sources: on the Mac and in the simulator, whose GPU is
+# the virtual one of GitHub's Mac: its pictures count, its times do not
+name: dart
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/dart.yml, 'dart/**', tools/apple.sh, include/rife.h, 'src/engine/metal/**']
+  workflow_dispatch:
+concurrency:
+  group: dart-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: tools/apple.sh build
+      - name: Flutter
+        run: |
+          git clone -q --depth 1 -b 3.47.7 https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: The app, with what PyTorch computes
+        run: |
+          uv venv -q --python 3.12 && uv pip install -q numpy==2.5.5 gguf==0.19.0 pytest==9.2.0 torch==2.13.0
+          mkdir build/data && curl -sSfL -o build/data/model.gguf "$(python3 -c 'import json; print(json.load(open("models/models.json"))["models"][0]["url"])')"
+          .venv/bin/python swift/Tests/expected.py build/data/model.gguf build/data
+          app=dart/example/flutter
+          cp build/data/model.gguf build/data/BGRA.raw $app/
+          echo '    - BGRA.raw' >> $app/pubspec.yaml
+          printf '\nhooks:\n  user_defines:\n    rife_cpp:\n' >> $app/pubspec.yaml
+          library() { # <target> <file>: under the name that the hook gives a library of a release
+            mkdir -p "build/dart/$1" && cp -L "$2" "build/dart/$1/librife.dylib"
+            echo "      $1: $PWD/build/dart/$1/librife.dylib" >> $app/pubspec.yaml
+          }
+          library macos_arm64 build/macos-arm64/native/library/lib/librife.dylib
+          library ios_arm64 build/ios/native/library/iphoneos/librife.dylib
+          library ios_arm64_simulator build/ios/native/library/iphonesimulator/librife.dylib
+          cd $app && flutter create --platforms=macos,ios --project-name rife_cpp_flutter_example .
+          rm -r test analysis_options.yaml # which asks for a package that the app does not have
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*/IPHONEOS_DEPLOYMENT_TARGET = 16.0/' ios/Runner.xcodeproj/project.pbxproj
+          flutter analyze
+      - name: On the Mac
+        run: cd dart/example/flutter && flutter test integration_test -d macos
+      - name: In the simulator
+        if: ${{ !cancelled() }}
+        run: |
+          device=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" > /dev/null
+          cd dart/example/flutter
+          # Not by `flutter test`: it now and then waits without end for the VM service of the app that it has started. The app of the test runs its tests by itself
+          flutter build ios --simulator --debug --target integration_test/app_test.dart
+          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch --console-pty "$device" com.example.rifeCppFlutterExample > app.log 2>&1 &
+          for i in $(seq 60); do
+            sleep 5
+            { cat app.log; xcrun simctl spawn "$device" log show --last 10m --style compact --predicate 'eventMessage CONTAINS "flutter"'; } > all.log 2> /dev/null || true
+            grep -qE "All tests passed|Some tests failed" all.log && break
+          done
+          grep -E "flutter|dB from|tests" all.log | tail -30 | cut -c1-300
+          grep -q "dB from" all.log && grep -q "All tests passed" all.log
+      - name: Built for release, for Macs, whose other processor gets no library, and for iPhones
+        if: ${{ !cancelled() }}
+        run: |
+          cd dart/example/flutter
+          flutter build macos && flutter build ios --no-codesign
+          for f in build/macos/Build/Products/Release/*.app/Contents/Frameworks/rife*.framework build/ios/iphoneos/Runner.app/Frameworks/rife*.framework; do
+            echo "== $f" && du -sh "$f" && binary=$(find "$f" -type f -name 'rife*' | head -1) && lipo -info "$binary" && otool -L "$binary" | head -3
+            plutil -p "$(find "$f" -name Info.plist | head -1)" | grep -i minimum || true
+          done
+
+  android: # an empty app with the package builds for every processor that Flutter builds for, also those without a library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          git clone -q --depth 1 -b 3.47.7 https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          export PATH=$RUNNER_TEMP/flutter/bin:$PATH
+          flutter create --empty --platforms=android "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          flutter pub add rife_cpp --path="$GITHUB_WORKSPACE/dart"
+          printf "import 'package:rife_cpp/rife_cpp.dart';\n\nvoid main() => devices();\n" > lib/main.dart
+          flutter build apk --release
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -E 'lib/.*rife'

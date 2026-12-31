@@ -106,7 +106,7 @@ uv build --wheel python                   # the Python package; takes the defaul
 ## Release
 
 `release.yml` makes tag `v<version>` (`include/rife.h`), by hand and with `draft` also a draft; what it packs: `tools/package.py`, `tests/test_package.py`. Linux files are built with zig against glibc 2.28,
-Windows files with MSVC and its runtime linked in; `tests/test_release.py` checks both. Our mpv: `players/mpv`, under the LGPL and not the license of the rest; nothing else may include its code.
+Windows files with MSVC and its runtime linked in; `tests/test_release.py` checks both. Those for macOS and iOS are made by `tools/apple.sh` on a Mac of GitHub, and the clean test for macOS is `tools/try_mac.sh`; `.github/workflows/dart.yml` builds the Flutter apps. Our mpv: `players/mpv`, under the LGPL and not the license of the rest; nothing else may include its code.
 
 RIFE Kit is built from the released packages, the source of the release (`players/`, `models/`, `docs/cli.md`) and the package for npm, and from nothing else. So a change of the actions of `rife`, of the entries of `web/npm` or of the folders in an archive is one of an interface: say it in the notes. To try
 one before a release, in RIFE Kit: `python tools/engine.py use <this checkout>`. A filter or encoder of ffmpeg that the program starts to use also has to go into `app/tool/build_ffmpeg.sh` there.

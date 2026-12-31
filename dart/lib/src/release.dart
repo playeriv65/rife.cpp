@@ -3,6 +3,11 @@ const version = '0.2.3';
 
 /// File name, SHA-256 (sha256sum.txt of the release) and the library in it, by target.
 const archives = {
+  'android_arm64': (
+    'rife.cpp-$version-program-android-arm64.tar.gz',
+    'c1b26e55fbe88b6d7828a4e81418180ae65213b83d01a9b93275e3e9d6195532',
+    'lib/librife.so',
+  ),
   'linux_arm64': (
     'rife.cpp-$version-library-linux-arm64.tar.gz',
     'b0aac7c1408e3933913921416bfbc1d545c653f8392e6beaabc50b11b9ea31b2',

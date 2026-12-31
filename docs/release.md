@@ -24,7 +24,7 @@ The archives have the version in their name only: folders and files in them are 
 - A changed engine always gets a new version number, also when only RIFE Kit needs it: what a version holds never changes, so that one number means one build. There are no releases of the engine by date.
 - Set the version in `include/rife.h` and `android/README.md`, run `dart run tool/ffigen.dart` in `dart/`, write the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
 - Publish: `gh release edit v<version> --draft=false --latest`.
-- When it is published, the workflow `release` runs once more and sends the three wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
+- When it is published, the workflow `release` runs once more and sends the four wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
 - The Dart package takes its libraries from a published release: after it `gh release download v<version> -p sha256sum.txt` and `python tools/package.py dart sha256sum.txt`, which writes version and hashes, and commit. It is not on pub.dev yet; when it is, `dart/README.md` says `dart pub add rife_cpp`.
 - `rife.cpp-<version>-npm.tgz` is the package for browsers, `web/npm`. Nobody has sent it to the registry of npm yet.

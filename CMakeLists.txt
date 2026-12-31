@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 file(STRINGS include/rife.h version REGEX "^#define RIFE_VERSION_[A-Z]+ [0-9]+$")
 list(TRANSFORM version REPLACE "[^0-9]" "")
 list(JOIN version . version)
-if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET AND NOT CMAKE_CXX_FLAGS MATCHES "-macabi") # Catalyst: the target names it
   set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "The oldest system that runs it")
 endif()
 project(rife VERSION ${version} LANGUAGES C CXX)
@@ -52,6 +52,9 @@ endif()
 
 # A library that is loaded into other programs: brings its runtime of C++ along and shows only names of cmake/names.map
 function(rife_alone name)
+  if(APPLE) # room for the path that a build of an app writes into it, as Flutter does
+    target_link_options(${name} PRIVATE -Wl,-headerpad_max_install_names)
+  endif()
   if(UNIX AND NOT APPLE)
     target_link_options(${name} PRIVATE -static-libstdc++ -static-libgcc -Wl,--version-script=${PROJECT_SOURCE_DIR}/cmake/names.map)
     set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/cmake/names.map)

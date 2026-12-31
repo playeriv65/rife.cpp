@@ -1,6 +1,6 @@
 # rife.cpp for Swift
 
-New pictures between the pictures of a video, computed by the network RIFE on the GPU: [the engine for Metal](../docs/metal.md) as a Swift package, for macOS 13 and iOS 16 or later. It builds in the language mode of Swift 6, with its checks of concurrency.
+New pictures between the pictures of a video, computed by the network RIFE on the GPU: [the engine for Metal](../docs/metal.md) as a Swift package, for macOS 13 and iOS 16 or later, and from the release after 0.2.3 for Mac Catalyst 16, tvOS 16 and visionOS 1. It builds in the language mode of Swift 6, with its checks of concurrency.
 
 A film with 60 pictures a second:
 
@@ -54,7 +54,9 @@ let b = try await interpolator.interpolate(before, now, at: 2 / 3)
 | Mac with an Apple processor; iPhone and iPad from A14 on | the GPU |
 | Mac with Intel and AVX2 | the processor, slower |
 
-Tested on 2026-12-29 against PyTorch, in all three formats, on a virtual Mac of GitHub (M1, macOS 26): on its GPU, in the simulator of iOS, and the way for Intel on the processor, translated by Rosetta.
+Tested on 2026-12-31 against PyTorch, in all three formats, on a virtual Mac of GitHub (M1, macOS 26): on its GPU, as a Mac Catalyst app, in the simulators of iOS, tvOS and visionOS, and the way for Intel on the processor, translated by Rosetta.
+
+The package has a [privacy manifest](Sources/Rife/PrivacyInfo.xcprivacy): it collects and tracks nothing; the engine asks for the size of its files (the category of file timestamps).
 
 ## Adding it
 

@@ -1,0 +1,24 @@
+# A Flutter app with rife_cpp, for macOS and iOS 16 or later. The folders of the systems are not kept here:
+#   flutter create --platforms=macos,ios .
+#   curl -Lo model.gguf <modelUrl> && flutter run
+name: rife_cpp_flutter_example
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  rife_cpp:
+    path: ../..
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  assets:
+    - model.gguf

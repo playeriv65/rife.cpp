@@ -15,14 +15,23 @@ import pytest
 from conftest import ROOT
 
 ENGINE = '.'.join(re.findall(r'^#define RIFE_VERSION_[A-Z]+ (\d+)$', (ROOT / 'include/rife.h').read_text(), re.M))
-SYSTEMS = {'windows-x64': 'zip', 'windows-arm64': 'zip', 'linux-x64': 'tar.gz', 'linux-arm64': 'tar.gz'}
+SYSTEMS = {
+    'windows-x64': 'zip',
+    'windows-arm64': 'zip',
+    'linux-x64': 'tar.gz',
+    'linux-arm64': 'tar.gz',
+    'macos-arm64': 'tar.gz',
+}
+LIBRARIES = SYSTEMS | {'ios': 'tar.gz'}
 WHEELS = {s: f'manylinux_2_28_{m}' for s, m in (('linux-x64', 'x86_64'), ('linux-arm64', 'aarch64'))}
-WHEELS |= {'windows-x64': 'win_amd64', 'windows-arm64': 'win_arm64'}
+WHEELS |= {'windows-x64': 'win_amd64', 'windows-arm64': 'win_arm64', 'macos-arm64': 'macosx_13_0_arm64'}
 PLACES = {
     'windows-x64': 'program/rife.exe program/rife-cuda.dll plugin/rifecpp.dll library/bin/rife.dll library/bin/rife-cuda.dll',
     'windows-arm64': 'program/rife.exe library/bin/rife.dll',
     'linux-x64': 'program/rife program/librife-cuda.so plugin/rifecpp.so library/lib/librife.so library/lib/librife-cuda.so',
     'linux-arm64': 'program/rife plugin/rifecpp.so library/lib/librife.so',
+    'macos-arm64': 'program/rife program/librife-vulkan.dylib library/lib/librife.dylib',
+    'ios': 'library/iphoneos/librife.dylib',
 }
 
 
@@ -41,7 +50,8 @@ def made(tmp_path):
         (parts / f'native-{system}').mkdir(parents=True)
         with tarfile.open(parts / f'native-{system}/native.tar', 'w') as t:
             t.add(tmp_path / system / 'native', 'native')
-        write(parts / f'wheel-{system}/rife_cpp-{ENGINE}-py3-none-{WHEELS[system]}.whl')
+        if system in WHEELS:
+            write(parts / f'wheel-{system}/rife_cpp-{ENGINE}-py3-none-{WHEELS[system]}.whl')
     write(assets / package.DEFAULT_MODEL)
 
     work, out = tmp_path / 'work', tmp_path / 'out'
@@ -70,8 +80,9 @@ def test_what_the_packages_hold(made):
         *(
             f'rife.cpp-{ENGINE}-{kind}-{system}.{end}'
             for kind in kinds
-            for system, end in SYSTEMS.items()
-            if (kind != 'update' or system in package.UPDATED) and (kind, system) != ('mpv', 'windows-arm64')
+            for system, end in (LIBRARIES if kind == 'library' else SYSTEMS).items()
+            if (kind != 'update' or system in package.UPDATED)
+            and (kind, system) not in (('mpv', 'windows-arm64'), ('mpv', 'macos-arm64'))
         ),
         f'rife.cpp-{ENGINE}-comfyui.zip',
         *(f'rife_cpp-{ENGINE}-py3-none-{tag}.whl' for tag in WHEELS.values()),
@@ -86,10 +97,12 @@ def test_what_the_packages_hold(made):
         'windows-arm64.zip': {'rife.exe'},
         'linux-x64.tar.gz': {'rife', 'librife-cuda.so'},
         'linux-arm64.tar.gz': {'rife'},
+        'macos-arm64.tar.gz': {'rife', 'librife-vulkan.dylib'},
     }.items():
         assert inside(files[f'rife.cpp-{ENGINE}-program-{system}']) == papers | own | {'cli.md'}
     parts = {'LICENSE', 'NOTICE', 'files.json'}
     assert inside(files[f'rife.cpp-{ENGINE}-update-linux-x64.tar.gz']) == parts | {'rife', 'librife-cuda.so'}
+    assert inside(files[f'rife.cpp-{ENGINE}-library-ios.tar.gz']) == parts | {'iphoneos/librife.dylib'}
     players = {'players/rifecpp.dll', 'players/MEMC_RIFE_VK.vpy', 'players/rife.lua'}
     windows = {'rife.exe', 'rife-cuda.dll', 'rife.dll'}
     assert inside(files[f'rife.cpp-{ENGINE}-update-windows-x64.zip']) == parts | windows | players
@@ -135,13 +148,20 @@ def test_dart_takes_the_libraries_of_a_release(tmp_path, monkeypatch):
     header.write_text(re.sub(r'(RIFE_VERSION_MINOR) \d+', r'\1 99', header.read_text()))
     monkeypatch.setattr(package, 'ROOT', tmp_path)
     new = package.version()
-    sums = {f'rife.cpp-{new}-library-{system}.{end}': str(n) * 64 for n, (system, end) in enumerate(SYSTEMS.items())}
+    sums = {f'rife.cpp-{new}-library-{system}.{end}': str(n) * 64 for n, (system, end) in enumerate(LIBRARIES.items())}
+    android = f'rife.cpp-{new}-program-android-x86_64.tar.gz'  # as a release with another processor has it
+    sums[android] = '9' * 64
     (tmp_path / 'sha256sum.txt').write_text(''.join(f'{of}  {name}\n' for name, of in sums.items()))
     package.dart(tmp_path / 'sha256sum.txt')
     package.check()
     text = (tmp_path / 'dart/lib/src/release.dart').read_text()
     assert (
         f"version = '{new}'" in text and all(of in text for of in sums.values()) and text.count('librife.so.0.99') == 2
+    )
+    assert "'lib/librife.0.99.dylib'" in text and "'iphonesimulator/librife.dylib'" in text
+    assert (
+        "'android_x64': (\n    'rife.cpp-$version-program-android-x86_64.tar.gz'" in text
+        and 'android_arm64' not in text
     )
     (tmp_path / 'dart/pubspec.yaml').write_text('version: 0.1.0\n')
     with pytest.raises(SystemExit, match='pubspec'):

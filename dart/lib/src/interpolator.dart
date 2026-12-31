@@ -175,7 +175,8 @@ final class Interpolator implements Finalizable {
   /// first GPU on which the engine runs, or else the processor. Compiled kernels go to the folder [cache], by default
   /// to that of the user; on Android name one of the app.
   ///
-  /// Throws a [RifeException] if there is no such [level]. Whether the model can be read shows in the first
+  /// Throws an [UnsupportedError] if the app has no library that runs here, as [devices] does, and a [RifeException] if
+  /// there is no such [level]. Whether the model can be read shows in the first
   /// [interpolate].
   Interpolator(this.model, {this.level = 'quality', this.device, this.cache}) {
     _checkVersion();
@@ -469,9 +470,15 @@ int _find(Pointer<rife> network, String level, Arena arena) {
   return wish.level < 0 ? throw _error() : wish.level;
 }
 
-/// A library that the user names may be of another version than the bindings.
+/// The first call into the library: the app may have been built without one, and a library that the user names may be of
+/// another version than the bindings.
 void _checkVersion() {
-  final found = _text(rife_version());
+  final String found;
+  try {
+    found = _text(rife_version());
+  } on ArgumentError catch (e) {
+    throw UnsupportedError('rife_cpp has no library that runs on ${Abi.current()}: ${e.message}');
+  }
   if (!found.startsWith('$RIFE_VERSION_MAJOR.$RIFE_VERSION_MINOR.')) {
     throw StateError('rife_cpp needs version $RIFE_VERSION_MAJOR.$RIFE_VERSION_MINOR of the library, not $found');
   }

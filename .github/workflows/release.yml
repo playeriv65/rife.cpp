@@ -224,9 +224,31 @@ jobs:
           MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
           PATH=$bin:$PATH tools/try_windows.sh packages ${{ matrix.system }}
 
+  # Program, C library and Python package for macOS in a fresh environment, on the virtual GPU of GitHub's Macs: the pictures of PyTorch
+  macos-clean:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26] # GitHub has no Mac older than these, and none with macOS 13
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      MVK_CONFIG_USE_MTLHEAP: 0 # the driver of these virtual Macs crashes on a texture in a heap
+      MVK_CONFIG_LOG_LEVEL: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install -q vulkan-loader molten-vk > /dev/null
+      - run: unset VK_ICD_FILENAMES && tools/try_mac.sh packages vulkan # this time the driver is wanted
+
   draft:
     if: inputs.draft
-    needs: [packages, android, web, linux-clean, windows-clean]
+    needs: [packages, android, web, linux-clean, windows-clean, macos-clean]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -266,8 +288,8 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D release -p "rife_cpp-${TAG#v}-py3-none-*.whl" -p sha256sum.txt
           mkdir dist && cd release
           grep "  rife_cpp-.*\.whl$" sha256sum.txt > wheels.txt
-          [ "$(wc -l < wheels.txt)" = 4 ]
-          [ "$(ls -- *.whl | wc -l)" = 4 ]
+          [ "$(wc -l < wheels.txt)" = 5 ]
+          [ "$(ls -- *.whl | wc -l)" -eq 5 ]
           sha256sum --check --strict wheels.txt
           mv -- *.whl ../dist/
       # A second run after one that broke off sends only what PyPI does not have yet

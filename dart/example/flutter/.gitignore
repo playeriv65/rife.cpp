@@ -1,0 +1,6 @@
+# What `flutter create` adds, and what the tests copy here
+/*
+!/.gitignore
+!/pubspec.yaml
+!/lib/
+!/integration_test/

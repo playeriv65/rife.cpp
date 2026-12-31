@@ -25,7 +25,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SYSTEMS = 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64'
+SYSTEMS = 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-arm64', 'ios'
 UPDATED = 'windows-x64', 'linux-x64'  # where RIFE Kit replaces its engine by itself (docs/release.md)
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
 OURS = {
@@ -35,6 +35,18 @@ OURS = {
 DEFAULT_MODEL = 'rife-4.25-lite-enhanced-20261223.gguf'
 # Its name in the packages, where the weights of a later day take its place: programs of others name our files one by one
 PACKED_MODEL = 'rife-4.25-lite-enhanced.gguf'
+# The libraries that the build hook of the Dart package takes, by its name of the target: the package and the file in it. {abi} as in cmake/install.cmake
+DART = {
+    'ios_arm64': ('ios', 'iphoneos/librife.dylib'),
+    'ios_arm64_simulator': ('ios', 'iphonesimulator/librife.dylib'),
+    'linux_arm64': ('linux-arm64', 'lib/librife.so.{abi}'),
+    'linux_x64': ('linux-x64', 'lib/librife.so.{abi}'),
+    'macos_arm64': ('macos-arm64', 'lib/librife.{abi}.dylib'),
+    'windows_arm64': ('windows-arm64', 'bin/rife.dll'),
+    'windows_x64': ('windows-x64', 'bin/rife.dll'),
+}
+# Dart's names of Android's processors. Which of them have a library, the list of the release says
+ANDROID = {'arm64': 'arm64', 'armeabi-v7a': 'arm', 'x86_64': 'x64'}
 
 
 def version():
@@ -43,7 +55,7 @@ def version():
 
 
 def ending(name):
-    return '.zip' if 'linux' not in name else '.tar.gz'
+    return '.tar.gz' if re.search('-(linux|macos|ios)', name) else '.zip'
 
 
 def tag():
@@ -80,7 +92,7 @@ def list_files(folder):
 
 
 def archive(folder, name, out):
-    """An archive with the folder in it; those for Linux keep which files are programs"""
+    """An archive with the folder in it; those for Linux and macOS keep which files are programs"""
     name += ending(name)
     if name.endswith('.zip'):
         with zipfile.ZipFile(out / name, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -125,21 +137,24 @@ def finish(folder, assets):
 
 
 def packages(native, system, assets, work):
-    program, library = (work / f'rife.cpp-{kind}-{system}' for kind in ('program', 'library'))
-    folders = [program, library]
+    program, plugin, library = (work / f'rife.cpp-{kind}-{system}' for kind in ('program', 'mpv', 'library'))
+    shutil.copytree(native / 'library', library, symlinks=True)
+    if system == 'ios':  # for the build of an app, which brings the model itself
+        for paper in ('LICENSE', 'NOTICE'):
+            shutil.copy(ROOT / paper, library)
+        return
+    shutil.copytree(ROOT / 'example', library / 'example')
+    finish(library, assets)
     shutil.copytree(native / 'program', program)
     add_paper(ROOT / 'docs/cli.md', program / 'cli.md')
-    if system != 'windows-arm64':  # VapourSynth does not exist for it
-        plugin = work / f'rife.cpp-mpv-{system}'
-        folders.append(plugin)
-        shutil.copytree(native / 'plugin', plugin)
-        add_paper(ROOT / 'vapoursynth/README.md', plugin / 'vapoursynth.md')
-        if system == 'windows-x64':  # mpv-lazy is an mpv for Windows
-            shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
-    shutil.copytree(native / 'library', library, symlinks=True)
-    shutil.copytree(ROOT / 'example', library / 'example')
-    for folder in folders:
-        finish(folder, assets)
+    finish(program, assets)
+    if system in ('macos-arm64', 'windows-arm64'):  # VapourSynth does not exist for Windows on ARM
+        return
+    shutil.copytree(native / 'plugin', plugin)
+    add_paper(ROOT / 'vapoursynth/README.md', plugin / 'vapoursynth.md')
+    if system == 'windows-x64':  # mpv-lazy is an mpv for Windows
+        shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
+    finish(plugin, assets)
 
 
 def update(native, system, work):
@@ -212,14 +227,15 @@ def dart(sums):
     major, minor, _ = new.split('.')
     release, about, changes = (ROOT / 'dart' / f for f in ('lib/src/release.dart', 'pubspec.yaml', 'CHANGELOG.md'))
     text = re.sub(r"(?<=version = ')[^']+", new, release.read_text(encoding='utf-8'))
-    so = major if major != '0' else f'0.{minor}'  # as cmake/install.cmake
-    archives = ''
-    for system in sorted(SYSTEMS):
-        name = 'rife.cpp-{}-library-' + system + ending(system)
-        member = 'bin/rife.dll' if 'windows' in system else f'lib/librife.so.{so}'
-        lines = name.format('$version'), of[name.format(new)], member
-        archives += f"  '{system.replace('-', '_')}': (\n" + ''.join(f"    '{line}',\n" for line in lines) + '  ),\n'
-    text = re.sub(r'(?s)(?<=const archives = \{\n).*(?=\};)', lambda _: archives, text)
+    abi, entries = major if major != '0' else f'0.{minor}', ''
+    android = re.compile(rf'rife\.cpp-{re.escape(new)}-program-android-(.+)\.tar\.gz')
+    targets = {t: (f'-library-{s}' + ending(f'-{s}'), file) for t, (s, file) in DART.items()}
+    for found in filter(None, map(android.fullmatch, of)):
+        targets[f'android_{ANDROID[found[1]]}'] = f'-program-android-{found[1]}.tar.gz', 'lib/librife.so'
+    for target, (name, file) in sorted(targets.items()):
+        lines = f'rife.cpp-$version{name}', of[f'rife.cpp-{new}{name}'], file.format(abi=abi)
+        entries += f"  '{target}': (\n" + ''.join(f"    '{line}',\n" for line in lines) + '  ),\n'
+    text = re.sub(r'(?s)(?<=archives = \{\n).*(?=\};)', lambda _: entries, text)
     release.write_text(text, encoding='utf-8', newline='\n')
     text = re.sub(r'(?m)^version: .*', f'version: {new}', about.read_text(encoding='utf-8'))
     about.write_text(text, encoding='utf-8', newline='\n')
