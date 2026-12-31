@@ -144,11 +144,12 @@ void main(uint3 group : SV_GroupID) {
 #define IN_AT(i) ((a.base + first + off(tap0 + (i) / a.chunks)) * a.ps + (i) % a.chunks * a.cs)
 #define FILTER_AT(i) ((nt * steps + (i)) * N * 16)
   int s = part * steps / a.parts;
+  // There is at least one step (Network::matrix gives no part less). Asking behind it spares one driver's compiler a loop that it refuses.
   // AHEAD == 2: the loads of two steps are issued together, against waiting for memory at every step; it needs more registers, so fewer waves run at a
   // time. Kernels with few waves gain from it. (Loads that cross an iteration make Adreno's compiler fail.) Of an odd number of steps the last pair has one:
   // a loop of its own for that would be a third step in the code, and Adreno's compiler takes 0.3 s for each. A LAST has four taps, so an even number
 #if AHEAD == 2 && !defined(EMULATE)
-  [loop] for (; s < to; s += 2) {
+  [loop] do {
     const int next = MODE == LAST ? s + 1 : min(s + 1, to - 1);
     const FactorA A0 = LOAD_A(x, IN_AT(s), a.ps);
     const FactorB B0 = LOAD_B(f, FILTER_AT(s));
@@ -156,9 +157,10 @@ void main(uint3 group : SV_GroupID) {
     const FactorB B1 = LOAD_B(f, FILTER_AT(next));
     acc = MULTIPLY_ADD(A0, B0, acc);
     if (MODE == LAST || next > s) acc = MULTIPLY_ADD(A1, B1, acc);
-  }
+    s += 2;
+  } while (s < to);
 #else
-  [loop] for (; s < to; ++s) STEP(acc, x, IN_AT(s), a.ps, f, FILTER_AT(s))
+  [loop] do STEP(acc, x, IN_AT(s), a.ps, f, FILTER_AT(s)) while (++s < to);
 #endif
 #if STAGE == PARTIAL
   const int at = ((part * a.mtiles + mt) * a.ntiles + nt) * M * N;

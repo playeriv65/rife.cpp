@@ -65,7 +65,9 @@ using linalg;
 typealias FactorA = CoopMat<half, MemoryScope.Subgroup, M, K, CoopMatMatrixUse.MatrixA>;
 typealias FactorB = CoopMat<half, MemoryScope.Subgroup, K, N, CoopMatMatrixUse.MatrixB>;
 typealias Sums = CoopMat<Sum, MemoryScope.Subgroup, M, N, CoopMatMatrixUse.MatrixAccumulator>;
-Sums no_sums() { return Sums(Sum(0)); }
+// A constant: the compiler of a driver with steps of 64 x 64 crashes when a loop adds to zeros that are made at run time
+#define ZEROS(Matrix) spirv_asm { result:$$Matrix = OpConstantNull }
+Sums no_sums() { return ZEROS(Sums); }
 // Loads say that they are aligned to 16 bytes, so that a row comes in two pieces instead of sixteen
 #define LOAD_A(from, at, stride) FactorA.Load<CoopMatMatrixLayout.RowMajor>(from, uint(at), uint(stride))
 #ifdef ROWS

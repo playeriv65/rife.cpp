@@ -87,7 +87,7 @@ groupshared half map[(PA + P1 + SPARE) * 16];
   FactorB B[STEPS];
   UNROLL for (int s = 0; s < STEPS; ++s) {
     const uint4 v = f[((LAYER - 1) * STEPS + s) * LANES + lane];
-    B[s] = FactorB(half(0));
+    B[s] = ZEROS(FactorB);
     UNROLL for (int i = 0; i < 4; ++i) put(B[s], 2 * i, halves(v[i]));
   }
 #else
@@ -117,7 +117,7 @@ groupshared half map[(PA + P1 + SPARE) * 16];
       lower[s] = eight(at + 8 * 2);
     }
     UNROLL for (int s = 0; s < STEPS; ++s) {
-      FactorA A = FactorA(half(0));
+      FactorA A = ZEROS(FactorA);
       UNROLL for (int i = 0; i < 2; ++i) {
         put(A, 4 * i, halves(upper[s / 2][s % 2 * 2 + i]));
         put(A, 4 * i + 2, halves(lower[s / 2][s % 2 * 2 + i]));

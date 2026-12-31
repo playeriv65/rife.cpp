@@ -37,6 +37,36 @@ def test_no_function_of_a_kernel_gets_an_array():
     assert kernels and not found
 
 
+def test_no_matrix_of_one_constant_is_made_at_run_time():
+    """A compiler with matrix steps of 64 x 64 crashed at one that a loop then adds to"""
+    matrix, constant, construct = 4456, 43, 80
+    kernels = list((BUILD / 'rife_kernels').glob('*.spv'))
+    found = set()
+    for kernel in kernels:
+        kinds, constants = set(), set()
+        for kind, x in instructions(kernel):
+            if kind == matrix:
+                kinds.add(x[0])
+            elif kind == constant:
+                constants.add(x[1])
+            elif kind == construct and x[0] in kinds and x[2] in constants:
+                found.add(kernel.stem)
+    assert kernels and not found
+
+
+def test_a_loop_over_steps_of_64_does_one_before_it_asks():
+    """The same compiler refused sums that are read one by one behind a loop that may do none"""
+    merge, branch, call, dont_unroll = 246, 250, 57, 2
+    kernels = list((BUILD / 'rife_kernels').glob('conv_*_64x64.spv'))
+    asks_first = set()
+    for kernel in kernels:
+        code = list(instructions(kernel))
+        loop = next(i for i, (kind, x) in enumerate(code) if kind == merge and x[2] & dont_unroll)
+        if next(kind for kind, _ in code[loop:] if kind in (branch, call)) == branch:
+            asks_first.add(kernel.stem)
+    assert kernels and not asks_first
+
+
 def test_every_constant_of_the_metal_sources_has_its_own_number():
     """The app of bench compiles conv.metal and encoder.metal as one text (bench/iphone/build.sh)"""
     sources = (ROOT / 'src/engine/metal').glob('*.metal')
