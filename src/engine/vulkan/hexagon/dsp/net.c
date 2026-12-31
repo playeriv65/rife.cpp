@@ -1,4 +1,4 @@
-// The network on the DSP: one HMX thread, HVX threads, two DMA threads. Each works through its own list, built once by net_load; a row of a feature map
+// The network on the DSP: one HMX thread, HVX threads, three DMA threads. Each works through its own list, built once by net_load; a row of a feature map
 // has flags that say what was done with it, and a thread waits for the flags its next item needs. Nothing else synchronises them.
 //
 // Feature map: rows of the grid are rows in memory. A row of w pixels is cut into 32 segments of `cols` pixels; tile c of the row holds pixel c of every
@@ -93,7 +93,7 @@ static Net *all[MAX_NETS], *net;  // the one that is built or runs
 static struct {
   int first, last, slot;
   atomic_int next[MAX_BLOCKS + 1];
-  uint64_t start, from[MAX_BLOCKS + 1], until[MAX_BLOCKS + 1], waited[MAX_BLOCKS + 1];  // ticks, cycles
+  uint64_t start, from[MAX_BLOCKS + 1], until[MAX_BLOCKS + 1], waited[MAX_BLOCKS + 1];  // ticks
 } job;
 
 static inline void set(Flag* f) { __atomic_store_n(f, gen, __ATOMIC_RELEASE); }
@@ -101,8 +101,7 @@ static inline bool is_set(const Flag* f) { return __atomic_load_n(f, __ATOMIC_AC
 static __attribute__((noinline)) void wait_long(const Flag* f) {
   const uint64_t t = ticks();
   while (!is_set(f)) {
-    relax();
-    if (ticks() - t > 19200000ull * 3) {  // an error in the lists; the process on the DSP ends and the call returns
+    if (!waiting(t)) {  // an error in the lists; the process on the DSP ends and the call returns
       FARF(ERROR, "flag %d never set", (int)(f - net->flag));
       abort();
     }
@@ -175,13 +174,13 @@ static void confirm(void) {
   for (int i = 0; i < written.flags; ++i) set(written.flag[i]);
   written.last = 0, written.flags = written.rows = 0;
 }
-static inline uint32_t wait_hmx(const Flag* f) {  // cycles
+static inline uint32_t wait_hmx(const Flag* f) {  // ticks
   if (is_set(f)) return 0;
-  const uint64_t t = cycles();
+  const uint64_t t = ticks();
   confirm();
   wait_for(f);
   hmx_wake();
-  return cycles() - t;
+  return ticks() - t;
 }
 static void run_tasks(int stage) {
   const Stage* s = &net->stage[stage];
@@ -532,8 +531,7 @@ static void dma_role(int me, const Move* m, int n, int slot, int input, int outp
         continue;
       }
     }
-    relax();
-    if (ticks() - idle > 19200000ull * 3) {
+    if (!waiting(idle)) {
       FARF(ERROR, "transfer %d of %d in list %d cannot start", done, n, me);
       abort();
     }
@@ -948,6 +946,7 @@ static Net* build(uint8_t* shared, const NetDesc* d) {
   if (!there) return release(net);
   net->shared = shared, net->words = (uint8_t*)d, net->d = *d;
   // Zero rows above and below every map, one place that is never written
+  if (rt.vtcm_size <= ZEROS + 2 * TILE + MAX_HVX * SCRATCH) return release(net);
   net->zero = rt.vtcm;
   net->scale = net->zero + ZEROS;
   net->scratch = net->scale + TILE;
@@ -959,6 +958,14 @@ static Net* build(uint8_t* shared, const NetDesc* d) {
   const uint32_t maps = net->arena_most;
   if (maps + net->largest > room) full = true;
   if (!full) make_lists(room - maps, maps);
+  for (int i = 0; !full && i < HELPERS; ++i)
+    for (int j = 0; j < net->moves[i]; ++j) {
+      const Move* m = &net->move[i][j];
+      if (m->rows > UINT16_MAX || m->row > DMA_MAX || (m->rows > 1 && (m->dst_pitch > DMA_MAX || m->src_pitch > DMA_MAX))) {
+        FARF(ERROR, "row or stride too large for DMA in transfer %d of list %d", j, i);
+        return release(net);
+      }
+    }
   if (full) {
     FARF(ERROR, "too large: %d tasks %d works %d %d moves %d flags, maps %u and a filter of %u in %u", net->tasks, net->works, net->moves[IN], net->moves[OUT],
          net->flags, maps, net->largest, room);
@@ -1000,6 +1007,6 @@ int net_run(int index, int first, int last, int slot, double* us) {
   for (int i = first; i <= last; ++i) run_tasks(i);
   rt_wait();
   rt_hmx_unlock();
-  for (int i = first; i <= last; ++i, us += 3) us[0] = US(job.from[i] - job.start), us[1] = US(job.until[i] - job.start), us[2] = job.waited[i] / 2035.0;
+  for (int i = first; i <= last; ++i, us += 3) us[0] = us_of(job.from[i] - job.start), us[1] = us_of(job.until[i] - job.start), us[2] = us_of(job.waited[i]);
   return 0;
 }

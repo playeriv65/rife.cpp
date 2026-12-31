@@ -1,5 +1,8 @@
 #include "network.h"
 
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -18,14 +21,17 @@ namespace {
 
 constexpr int kWordSeen = WORD_FEATURES + SLOTS * WORD_STEP;  // from the GPU to the host: it is behind its last wait
 
-// Sleeps until the word has the value: the core wakes when another unit writes its cache line, at the latest after the 100 us of the kernel's event stream. A
-// loop without it would keep a core at full power. over: nobody will write it any more
+// WFE must also wake if the DSP stops without writing the word. Only use it with the kernel's periodic event stream.
 void wait_for(const uint32_t* word, uint32_t value, const std::atomic<bool>& over) {
   constexpr auto kLimit = std::chrono::seconds(1);  // the work of a frame is over in 0.05
   const auto start = std::chrono::steady_clock::now();
+  static const bool events = getauxval(AT_HWCAP) & HWCAP_EVTSTRM;
   for (;;) {
     uint32_t now = 0;  // NOLINT(misc-const-correctness): the instructions below write it
-    asm volatile("ldaxr %w0, [%1]\n cmp %w0, %w2\n b.hs 1f\n wfe\n 1:" : "=&r"(now) : "r"(word), "r"(value) : "cc", "memory");
+    if (events)
+      asm volatile("ldaxr %w0, [%1]\n cmp %w0, %w2\n b.hs 1f\n wfe\n 1:" : "=&r"(now) : "r"(word), "r"(value) : "cc", "memory");
+    else
+      now = __atomic_load_n(word, __ATOMIC_ACQUIRE);
     if (now >= value) return;
     if (over) throw Failure(RIFE_FAILED, "the DSP has stopped");
     if (std::chrono::steady_clock::now() - start > kLimit) throw Failure(RIFE_FAILED, "GPU and DSP wait for each other");

@@ -22,7 +22,8 @@ typedef struct {
   uint8_t* vtcm;
   uint32_t vtcm_size;
   unsigned ctx;  // of the on-chip memory and the matrix unit
-  int threads;   // with HVX
+  unsigned ticks_ms;
+  int threads;  // with HVX
 } Runtime;
 extern Runtime rt;
 
@@ -38,17 +39,13 @@ void rt_hmx_unlock(void);
 bool rt_matrix_works(
     void);  // whether there is one, for fp16, and it computes right; without it the instructions end this process. Writes to the on-chip memory
 
-static inline uint64_t cycles(void) {
-  uint64_t c;
-  asm volatile("%0 = c15:14" : "=r"(c));
-  return c;
-}
-static inline uint64_t ticks(void) {  // 19.2 MHz
+static inline uint64_t ticks(void) {  // QTimer
   uint64_t c;
   asm volatile("%0 = c31:30" : "=r"(c));
   return c;
 }
-#define US(t) ((double)(t) / 19.2)
+static inline double us_of(uint64_t t) { return (double)t * 1000 / rt.ticks_ms; }
+bool waiting(uint64_t since);
 static inline void relax(void) { asm volatile("pause(#8)"); }
 static inline void asm_sync(void) { asm volatile("syncht" : : : "memory"); }
 
@@ -65,6 +62,7 @@ typedef struct Dma {
   uint32_t src_stride : 16, dst_stride : 16;
   uint32_t src_offset : 16, dst_offset : 16;
 } ALIGNED(64) Dma;
+#define DMA_MAX UINT16_MAX
 #define DMA_ROWS(n) .type = 0, .rows = (n)
 #else
 typedef struct Dma {
@@ -76,6 +74,7 @@ typedef struct Dma {
   uint32_t rows_hi : 8, src_stride : 24;
   uint32_t offset : 24, reserved1 : 8;
 } ALIGNED(64) Dma;
+#define DMA_MAX 0xffffffu
 #define DMA_ROWS(n) .type = 9, .rows_lo = (n) & 255, .rows_hi = (n) >> 8
 #endif
 

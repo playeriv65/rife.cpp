@@ -21,7 +21,17 @@ by DSP generation. On a Galaxy S23 Ultra (v73, Android 14), `bench --untested-ds
 |---|---|
 | `remote_handle_control`, `remote_session_control`, `remote_handle64_open`, `remote_handle64_control` | The engine identified v73, opened the unsigned program and enabled adaptive QoS. |
 | `remote_handle64_invoke`, `remote_handle64_close` | The program passed startup and the matrix check. The driver logged the close. |
-| `rpcmem_alloc`, `rpcmem_to_fd`, `fastrpc_mmap`, `fastrpc_munmap`, `rpcmem_free` | The run stopped before these calls. |
+| `rpcmem_alloc`, `rpcmem_to_fd`, `fastrpc_mmap`, `fastrpc_munmap`, `rpcmem_free` | With the older allocator and two HVX workers the output check passed and all five blocks finished. Four workers stalled. |
+
+At startup QuRT reports the number of hardware threads and of 128-byte HVX units. One thread drives HMX and three handle DMA.
+The other workers number `min(HVX units, hardware threads - 4, MAX_HVX)`. Without both answers, a free HVX unit or at least five threads,
+the DSP refuses the network. The startup log gives all three counts. On [the Galaxy S23](https://borowiecki.dev/pdf/2610.03283#page=3)
+six hardware threads and four units leave two HVX workers. The OnePlus 15 has eight units and keeps eight workers if QuRT reports at least twelve threads.
+
+Workers outrank the caller and wait for rows it produces. A worker in `pause(#8)` still occupies a hardware thread
+([V73 manual](https://docs.alexrp.com/hexagon/hexagon_v73.pdf), pp. 317, 324). After a millisecond without progress it sleeps to let a producer run.
+A flag, DMA transfer or job outstanding for three seconds ends the DSP process with a diagnostic. The idle pool sleeps on a futex between jobs.
+The QTimer conversion of the firmware sets the deadlines and converts all three stage times, including time waiting for rows.
 
 ## When it fails
 
@@ -50,7 +60,7 @@ like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too
 | [LLVM 23.1.6 for Hexagon](https://github.com/qualcomm/toolchain_for_hexagon/releases/tag/23.1.6), built and published by Qualcomm: clang, lld, compiler-rt, headers of picolibc | the division and copy routines of compiler-rt | Apache-2.0 with LLVM Exceptions; picolibc: BSD and similar, only declarations are used |
 | [fastrpc cee3789](https://github.com/qualcomm/fastrpc/tree/cee3789f0dad7238908acf3c6fded7d17a71ba6a), `inc/`: the interface of `libcdsprpc.so`, error numbers, log messages | types and macros | BSD-3-Clause |
 | `dsp/calls.h`, `dsp/main.c`: the calls between library and DSP | instead of code that `qaic` would generate | ours |
-| `dsp/firmware.h`: the functions of the phone's DSP software that are called, 25 of them | declarations | ours, from the sources below |
+| `dsp/firmware.h`: the functions of the phone's DSP software that are called | declarations | ours, from the sources below |
 
 `libcdsprpc.so` and the system on the DSP belong to the phone; the program is linked against no library and finds their functions when it is loaded. Where their declarations come from:
 
@@ -58,7 +68,7 @@ like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too
 |---|---|
 | threads, HVX lock | [Halide f7a3db6](https://github.com/halide/Halide), src/runtime/mini_qurt.h (MIT) |
 | thread number and priority, number of HVX units, on-chip memory | [lightforge-hvx 18022c0](https://github.com/LibreStatic/lightforge-hvx), dsp/ (MIT) |
-| futex | [llama.cpp 627e27c](https://github.com/ggml-org/llama.cpp), ggml/src/ggml-hexagon/htp (MIT) |
+| futex, hardware thread count, sleep, QTimer conversion | [llama.cpp b13852](https://github.com/ggml-org/llama.cpp/blob/b13852/ggml/src/ggml-hexagon/htp/main.c) (MIT). The Android Snapdragon release imports `qurt_sysenv_get_max_hw_threads`, `qurt_hvx_get_units`, `qurt_sleep` and `HAP_perf_qtimer_count_to_us` on all four targets. The [QuRT declaration](https://github.com/qualcomm/hexagon-hypervisor/blob/master/libs/qurt/include/qurt_event.h) (BSD-3-Clause-Clear) gives the output field as one unsigned int. |
 | matrix unit, `HAP_power_set` with its 120 bytes, `HAP_mmap` | [freesched 212b6e1](https://github.com/freesilicon/freesched), src/ (Apache-2.0) |
 | highest voltage level, 255 | [oxe](https://github.com/oxstack/oxe), npu/oxn/dsp/open_abi/resources.h (MIT) |
 | `sysmon_set_dcvs_v3_protected_bus_corners`, on v79 and later | [lean-infer 883a5da](https://github.com/lfglabs-dev/lean-infer), c/linfer_cdsp_skel.c (MIT) |
@@ -205,7 +215,7 @@ frame, of which there are 41.7; none was late. 720 lines: 1080p, the published m
   positions of its window in a tile of 32 columns. The residual of a ResConv is a 1 on the filter's diagonal. `filters.h`; `tests/test_hexagon_filters.py` checks them without a phone.
 - Encoder, full-resolution block and coarse blocks with 48 rows or more advance all layers together, a few rows apart, so a map needs the memory of 9 to 16 rows. The filters stream through what the maps
   leave over, in the order of the layers.
-- One thread drives HMX, eight run HVX (bias, leaky ReLU, layout), three DMA. Each has its own list, made once at load; a row has flags that say what is done, there are no barriers.
+- One thread drives HMX, up to eight run HVX (bias, leaky ReLU, layout), three DMA. Each has its own list, made once at load; a row has flags that say what is done, there are no barriers.
 - What cost the most time until it was found: scalar code between two products counts in full; the load that confirms a finished row stops the thread for 0.2 us, so it is done every 8 rows; HVX
   work listed too early makes all threads sit in front of a row that is not there yet; HVX loops over two maps need four vectors from load to store by hand, else the compiler fills no latency.
 

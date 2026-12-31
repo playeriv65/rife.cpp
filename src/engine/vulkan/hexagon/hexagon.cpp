@@ -1,6 +1,7 @@
 #include "hexagon.h"
 
 #include <dlfcn.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <climits>
@@ -12,6 +13,7 @@
 #include <string>
 
 #include "../../../core/failure.h"
+#include "AEEStdErr.h"
 #include "dsp/calls.h"
 #include "dsp/net.h"
 #include "remote.h"
@@ -127,7 +129,13 @@ Hexagon::Hexagon(int corner, uint32_t on_chip) {
     remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
     check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
     const StartCall start = {static_cast<uint32_t>(corner), on_chip};
-    check(call(session_, CALL_START, &start, sizeof(start)), "its units do not start, or another program has them");
+    const int error = call(session_, CALL_START, &start, sizeof(start));
+    const unsigned code = static_cast<unsigned>(error) - DSP_AEE_EOFFSET;
+    check(error, code == AEE_EUNSUPPORTED ? "cannot query hardware threads or 128-byte HVX units"
+                 : code == AEE_EBADITEM   ? "need at least five hardware threads for HVX, DMA and HMX"
+                 : code == AEE_EBADMETRIC ? "cannot read the DSP timer frequency"
+                 : code == AEE_ENOMEMORY  ? "cannot get on-chip memory"
+                                          : "its units do not start, or another program has them");
     int32_t works = 0;
     if (call(session_, CALL_MATRIX, nullptr, 0, &works, sizeof(works)) || !works) throw Failure(RIFE_NO_DEVICE, "the DSP has no matrix unit for fp16");
   } catch (...) {
@@ -145,9 +153,12 @@ bool Hexagon::fits(const NetDesc& network) const {
 void Hexagon::allocate(size_t bytes) {
   const auto alloc2 = driver<decltype(&rpcmem_alloc2)>("rpcmem_alloc2");
   // Check before rounding up: the old allocator takes an int and MapCall carries a uint32_t.
-  if (!alloc2 && bytes > INT_MAX - 4095) throw Failure(RIFE_FAILED, "the shared memory size exceeds INT_MAX for rpcmem_alloc");
-  if (bytes > UINT32_MAX - 4095) throw Failure(RIFE_FAILED, "the shared memory is too large to map on the DSP");
-  size = (bytes + 4095) / 4096 * 4096;
+  const long page = sysconf(_SC_PAGESIZE);
+  if (page <= 0) throw Failure(RIFE_FAILED, "cannot get the page size for shared memory");
+  const auto alignment = static_cast<size_t>(page);
+  if (alignment > UINT32_MAX || bytes > UINT32_MAX - (alignment - 1)) throw Failure(RIFE_FAILED, "the shared memory is too large to map on the DSP");
+  size = (bytes + alignment - 1) / alignment * alignment;
+  if (!alloc2 && size > INT_MAX) throw Failure(RIFE_FAILED, "the shared memory size exceeds INT_MAX for rpcmem_alloc");
   memory = static_cast<char*>(alloc2 ? alloc2(RPCMEM_HEAP_ID_SYSTEM, RPCMEM_DEFAULT_FLAGS, size)
                                      : needed<decltype(&rpcmem_alloc)>("rpcmem_alloc")(RPCMEM_HEAP_ID_SYSTEM, RPCMEM_DEFAULT_FLAGS, static_cast<int>(size)));
   if (!memory) throw Failure(RIFE_FAILED, std::to_string(size >> 20) + " MB of shared memory");
