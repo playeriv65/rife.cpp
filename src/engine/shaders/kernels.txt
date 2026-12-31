@@ -32,6 +32,9 @@ pyramid_rgb            pyramid      RGB=1 ALSO_FP32
 coefficients_1         coefficients PLANES=1 ALSO_FP32
 coefficients_2         coefficients PLANES=2 ALSO_FP32
 coefficients_3         coefficients PLANES=3 ALSO_FP32
+coefficients_1_image   coefficients PLANES=1 TO_IMAGE=1 ALSO_FP32
+coefficients_2_image   coefficients PLANES=2 TO_IMAGE=1 ALSO_FP32
+coefficients_3_image   coefficients PLANES=3 TO_IMAGE=1 ALSO_FP32
 
 correct                correct ALSO_FP32
 cells                  cells

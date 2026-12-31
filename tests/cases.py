@@ -122,3 +122,30 @@ def compare(request, engine, name, make):
         db = [psnr(m, e, 255) for m, e in zip(made, expected(name, off, Flow.HALF), strict=True)]
         print(engine, name, i, *(f'{v:.2f}' for v in db))
         assert min(db) > case.limit, (i, off, dict(zip(CALLS, db, strict=True)))
+
+
+WIDTHS = (482, 854, 1366, *range(2, 67))
+
+
+def width_model(path):
+    """A small B-spline network for the many sizes of coefficient images."""
+    write(path, layers(random_state((32, 16), 2)), 'small', [4, 2], output_filter='bspline9', levels=[(0, 1)], **ABOUT)
+    return path
+
+
+def width_frames(w, bits, sub):
+    most = 2**bits - 1
+    return [
+        [
+            np.ascontiguousarray(np.rint(p[::step, ::step] * (most / 255)), dtype=np.uint8 if bits == 8 else np.uint16)
+            for p, step in zip(picture, (1, 1 + sub, 1 + sub), strict=True)
+        ]
+        for picture in pictures(2, 16, w)
+    ]
+
+
+def check_width(net, films, made, bits, rgb):
+    most = 2**bits - 1
+    a, b = ([torch.from_numpy(p.astype(np.float32)) / most for p in f] for f in films)
+    expected = net.planes(a, b, rgb=rgb, full_range=True, bits=bits, off=ALL_PARTS)
+    assert psnr(made, expected, most) > 52, (a[0].shape, bits, rgb)

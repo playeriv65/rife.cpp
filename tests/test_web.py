@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import cases
 import numpy as np
 import pytest
 import torch
@@ -57,7 +58,7 @@ def test_every_kernel_compiles(tmp_path):
 
 def planes_of(path, like):
     """The planes of a new frame, as large as those of `like`"""
-    parts = np.split(np.fromfile(path, np.uint8), np.cumsum([p.size for p in like])[:-1])
+    parts = np.split(np.fromfile(path, like[0].dtype), np.cumsum([p.size for p in like])[:-1])
     return [m.reshape(p.shape) for m, p in zip(parts, like, strict=True)]
 
 
@@ -143,6 +144,23 @@ def test_every_case(request, computed, case):
         return [made[i : i + len(CALLS)] for i in range(0, len(made), len(CALLS))]
 
     compare(request, 'webgpu', case, make)
+
+
+@pytest.mark.parametrize('bits', [8, 10])
+@pytest.mark.parametrize('rgb', [True, False])
+def test_every_case_of_width(tmp_path, bits, rgb):
+    """WebGPU accepts RGB and 4:2:0. Its 10-bit input textures hold codes in fp16."""
+    net = Reference(cases.width_model(tmp_path / 'model.gguf'))
+    films = {w: cases.width_frames(w, bits, not rgb) for w in cases.WIDTHS}
+    for w, pair in films.items():
+        for i, planes in enumerate(pair):
+            (tmp_path / f'{w}-{i}').write_bytes(
+                b''.join(p.astype(np.float16 if bits > 8 else np.uint8).tobytes() for p in planes)
+            )
+    browser('widths', tmp_path, cases.WIDTHS, bits, rgb, ALL_PARTS)
+    for w, pair in films.items():
+        made = planes_of(tmp_path / 'out' / str(w), pair[0])
+        cases.check_width(net, pair, made, bits, rgb)
 
 
 # dB between browser and program. NVIDIA cuts off values that become fp16, and WGSL cannot ask for rounding as the program does (docs/vulkan.md). DIS goes on from a map to the

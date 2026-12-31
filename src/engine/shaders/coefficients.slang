@@ -9,6 +9,15 @@ ARGS(CoefficientArgs, 4);
 BIND(0) Map x0;
 BIND(1) Map x1;
 BIND(2) Map x2;
+#ifdef TO_IMAGE
+#if PLANES == 1
+BIND(3) [format("r16f")] WTexture2D<float> o;
+#elif PLANES == 2
+BIND(3) [format("rg16f")] WTexture2D<float2> o;
+#else
+BIND(3) [format("rgba16f")] WTexture2D<float4> o;
+#endif
+#else
 // The memory of the image, whose rows are texels side by side: four of them in one or two pieces
 #if PLANES == 1
 PICTURE(3, uint2, float, "r32f", o);
@@ -16,6 +25,7 @@ PICTURE(3, uint2, float, "r32f", o);
 PICTURE(3, uint4, float2, "rg32f", o);
 #else
 PICTURE(3, uint4, float4, "rgba16f", o);
+#endif
 #endif
 
 static const int LANES = 128;
@@ -108,8 +118,9 @@ void main(uint3 group : SV_GroupID, uint index : SV_GroupIndex) {
       const int2 to = corner + int2(i % CW * 8 + 4 * k, i / CW);
       if (to.x >= a.w || to.y >= a.h) continue;
       const half4 x = made[0][j][k];
-#ifdef WEB
+#if defined(WEB) || defined(TO_IMAGE)
       UNROLL for (int q = 0; q < 4; ++q) {
+        if (to.x + q >= a.w) continue;
 #if PLANES == 1
         o.Store(uint2(to + int2(q, 0)), float(x[q]));
 #elif PLANES == 2
