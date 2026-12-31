@@ -229,6 +229,7 @@ def test_a_processor_with_wrong_pictures_is_an_error(model, tmp_path):
 
 
 def in_vapoursynth(model, folder, code, **environment):
+    pytest.importorskip('vapoursynth')
     env = {**os.environ, 'XDG_CACHE_HOME': str(folder), 'LOCALAPPDATA': str(folder), **environment}
     code = (
         f"""

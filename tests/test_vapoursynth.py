@@ -14,9 +14,9 @@ from itertools import accumulate
 
 import numpy as np
 import pytest
-import vapoursynth as vs
 from conftest import FILMS, ROOT, built, scene
 
+vs = pytest.importorskip('vapoursynth')  # it does not exist for Windows on ARM
 core = vs.core
 FILM = Fraction(1001, 24000)
 ENDLESS = (2**31 - 1) // 16  # length of the clip that mpv hands to a script

@@ -17,7 +17,7 @@
 #else
 #include <cpuid.h>
 #endif
-#elif defined(__aarch64__) && defined(__linux__) && !defined(__ANDROID__)
+#elif defined(__aarch64__) && (defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))  // Windows on ARM asks for NEON itself
 #define RIFE_NEON
 #endif
 #ifdef _WIN32

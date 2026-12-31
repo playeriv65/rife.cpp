@@ -153,7 +153,13 @@ jobs:
   # Program and Python package for Windows on Mesa's Vulkan for the processor: they start and compute the right pictures
   windows-clean:
     needs: packages
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: windows-x64, os: windows-2025}
+          - {system: windows-arm64, os: windows-11-arm}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
       run:
@@ -164,14 +170,39 @@ jobs:
         with:
           name: packages
           path: packages
-      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+      - if: matrix.system == 'windows-x64'
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
         with:
           environment-name: vulkan
           create-args: -c conda-forge mesa-lavapipe=26.3.3 libvulkan-loader=1.4.370.0
+      # For ARM neither micromamba nor Mesa of conda-forge exists: the loader from there as a file, Mesa from the builds of mmozeiko (github.com/mmozeiko/build-mesa)
+      - if: matrix.system == 'windows-arm64'
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+          architecture: arm64
+      - if: matrix.system == 'windows-arm64'
+        run: |
+          echo "What the computer has of its own:"; ls /c/Windows/System32/vulkan-1.dll || true
+          MSYS_NO_PATHCONV=1 reg query 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' || true
+          powershell -c 'Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion'
+          curl -sSfLo loader.conda https://conda.anaconda.org/conda-forge/win-arm64/libvulkan-loader-1.4.370.0-h83097b7_0.conda
+          curl -sSfLo mesa.7z https://github.com/mmozeiko/build-mesa/releases/download/26.3.3/mesa-lavapipe-arm64-26.3.3.7z
+          sha256sum -c <<'END'
+          07320e9e24197389122799a31c921e8b29d96ec1081fa9f81fb952480d148c5b  loader.conda
+          11616b27c55511e164a4d528a47951005732a18020f24eac7555d6f1b6ced33d  mesa.7z
+          END
+          7z x -y -oloader loader.conda > /dev/null && 7z x -so loader/pkg-*.tar.zst | 7z x -y -si -ttar -oloader > /dev/null
+          7z x -y -omesa mesa.7z > /dev/null
       - run: | # as the installer of a driver does it: for an administrator, as here, the loader takes no driver from the environment
-          vulkan=$(cygpath "$MAMBA_ROOT_PREFIX")/envs/vulkan/Library
-          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$(ls "$vulkan"/share/vulkan/icd.d/lvp_icd*.json)")" /t REG_DWORD /d 0 /f
-          PATH=$vulkan/bin:$PATH tools/try_windows.sh packages
+          if [ ${{ matrix.system }} = windows-x64 ]; then
+            vulkan=$(cygpath "$MAMBA_ROOT_PREFIX")/envs/vulkan/Library
+            bin=$vulkan/bin icd=$(ls "$vulkan"/share/vulkan/icd.d/lvp_icd*.json)
+          else
+            bin=$PWD/loader/Library/bin icd=$PWD/mesa/lvp_icd.aarch64.json
+          fi
+          MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath -w "$icd")" /t REG_DWORD /d 0 /f
+          PATH=$bin:$PATH tools/try_windows.sh packages ${{ matrix.system }}
 
   draft:
     if: inputs.draft
@@ -215,8 +246,8 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D release -p "rife_cpp-${TAG#v}-py3-none-*.whl" -p sha256sum.txt
           mkdir dist && cd release
           grep "  rife_cpp-.*\.whl$" sha256sum.txt > wheels.txt
-          [ "$(wc -l < wheels.txt)" = 3 ]
-          [ "$(ls -- *.whl | wc -l)" = 3 ]
+          [ "$(wc -l < wheels.txt)" = 4 ]
+          [ "$(ls -- *.whl | wc -l)" = 4 ]
           sha256sum --check --strict wheels.txt
           mv -- *.whl ../dist/
       # A second run after one that broke off sends only what PyPI does not have yet

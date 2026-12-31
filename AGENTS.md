@@ -101,6 +101,8 @@ uv build --wheel python                   # the Python package; takes the defaul
 - New code asks the driver for a feature (`Features` in `vulkan.cpp`), never for a version of Vulkan, and structures or functions of 1.2 and later only go to drivers that have them.
 - A new field in a structure of `include/rife.h` must also go into `python/rife/library.py`: else the library writes behind the object of Python. For Dart run `dart run tool/ffigen.dart` in `dart/` after every change of a declaration.
 
+- A download of the build has a variable that names the tool of the computer instead (`docs/building.md`, `tests/test_library.py`): F-Droid and distributions build without network.
+
 ## Release
 
 `release.yml` makes tag `v<version>` (`include/rife.h`), by hand and with `draft` also a draft; what it packs: `tools/package.py`, `tests/test_package.py`. Linux files are built with zig against glibc 2.28,

@@ -13,7 +13,7 @@ for picture in between.frames(pictures, factor=2.5):  # a whole video, 24 to 60 
     ...
 ```
 
-For Windows (x64) and Linux (x64 and ARM64, glibc 2.28 or later), Python 3.10 or later:
+For Windows (x64 and ARM64) and Linux (x64 and ARM64, glibc 2.28 or later), Python 3.10 or later:
 
 ```
 python -m pip install rife-cpp

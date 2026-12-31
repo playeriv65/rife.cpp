@@ -11,7 +11,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64), Linux (x64, ARM64) and Android (arm64). The model comes along where the table does not say otherwise.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64) and Android (arm64). The model comes along where the table does not say otherwise.
 
 | file | |
 |---|---|
@@ -23,7 +23,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 | `rife.cpp-<version>-program-android-arm64.tar.gz` | program and C library for Android 12 and later, without the model |
 | `rife.cpp-<version>-npm.tgz` | package for browsers, without the model |
 
-It runs on GPUs with a current driver. Without one the processor computes, more slowly, if it has AVX2 or is one of ARM under Linux ([docs/cpu.md](docs/cpu.md)). The engine has no other dependencies; two things around it can be missing:
+It runs on GPUs with a current driver. Without one the processor computes, more slowly, if it has AVX2 or is one of ARM under Linux or Windows ([docs/cpu.md](docs/cpu.md)). The engine has no other dependencies; two things around it can be missing:
 
 - **ffmpeg** is only needed for video files on the command line ([installation](#first-command)), not for pictures, and not for the library, the Python package or the filter.
 - **The Vulkan loader** comes with the graphics driver on Windows, and with the packages of Mesa (AMD, Intel) on Linux. With NVIDIA's driver on Ubuntu, install `libvulkan1` if it is missing (Fedora: `vulkan-loader`).
@@ -98,9 +98,9 @@ The new frames are not bit for bit those of the original PyTorch code:
 | H100, Linux | right | 2026-12-24 |
 | Radeon 780M, Windows | right | 2026-12-26 |
 | Snapdragon 8 Elite Gen 5, Android, its GPU alone and together with its NPU | right | 2026-12-30 |
-| without a GPU: processors with AVX2, and of ARM (a virtual computer of GitHub), Linux | right | 2026-12-29 |
+| without a GPU: processors with AVX2, Linux; of ARM, Linux and Windows (virtual computers of GitHub) | right | 2026-12-31 |
 | Mesa's Vulkan for the processor, Linux, x64 and ARM64 | right | 2026-12-29 |
-| the same under Windows: program and Python package | a simple test picture only: right | 2026-12-29 |
+| the same under Windows, x64 and ARM64: program and Python package | a simple test picture only: right | 2026-12-31 |
 
 The first start on a GPU computes a test picture with the fast kernels for its matrix units. If it is wrong or the driver fails, slower kernels that need none take over by themselves ([docs/vulkan.md](docs/vulkan.md)).
 
@@ -171,7 +171,7 @@ The engine and the program build from source, with Metal and with Vulkan, tested
 
 ## Build
 
-CMake 3.21 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes.
+CMake 3.21 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes; to build without network, as F-Droid and Linux distributions do, and for the Android library from source: [docs/building.md](docs/building.md). On Windows on ARM add `-T ClangCL`.
 
 ```
 cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of VapourSynth4.h>
