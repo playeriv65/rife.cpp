@@ -111,7 +111,7 @@ frame, of 41.7, 15.9 at 700 MHz, the same pictures as from the shell. SELinux re
 - `<uses-native-library android:name="libcdsprpc.so" android:required="false" />` in its manifest,
 - its libraries unpacked (`extractNativeLibs`), because the DSP's program is read from a file, with all the `librife_dsp_v*.so` files beside the library.
 
-The Android program package ships v69, v73, v75, v79 and v81. The engine tries the matching program automatically and checks its matrix products, memory and test picture.
+The Android program package ships v68, v69, v73, v75, v79 and v81. The engine tries the matching program automatically and checks its matrix products, memory and test picture.
 If the DSP fails during interpolation, the GPU retries that picture and completes the film. See [Hexagon](hexagon.md) for diagnostics.
 
 A program that the app starts from the folder of its libraries, as RIFE Kit does with `rife`, gets the DSP too. The linker does not count it to the app: a file below `/data` follows the rules of the system's programs

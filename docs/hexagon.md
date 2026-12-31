@@ -63,7 +63,7 @@ Readiness queries can return unavailable during replacement. The GPU finishes th
 
 ## In packages
 
-`android/program.sh` packages all five DSP programs beside `librife.so`. Nothing in either comes from Qualcomm's Hexagon SDK, and none of its terms apply: a package with the DSP may be published
+`android/program.sh` packages all six DSP programs beside `librife.so`. Nothing in either comes from Qualcomm's Hexagon SDK, and none of its terms apply: a package with the DSP may be published
 like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too, as every part is downloaded by version and hash.
 
 ## Open parts
@@ -81,6 +81,7 @@ like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too
 
 | functions | source |
 |---|---|
+| single-page VTCM request and pointer on v68 | [kvark/npu 65ce672](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/src/hexagon/program.rs#L59-L84) (MIT) |
 | threads, HVX lock | [Halide f7a3db6](https://github.com/halide/Halide), src/runtime/mini_qurt.h (MIT) |
 | thread number and priority, number of HVX units, on-chip memory | [lightforge-hvx 18022c0](https://github.com/LibreStatic/lightforge-hvx), dsp/ (MIT) |
 | futex, hardware thread count, sleep, QTimer conversion | [llama.cpp b13852](https://github.com/ggml-org/llama.cpp/blob/b13852/ggml/src/ggml-hexagon/htp/main.c) (MIT). The Android Snapdragon release imports `qurt_sysenv_get_max_hw_threads`, `qurt_hvx_get_units`, `qurt_sleep` and `HAP_perf_qtimer_count_to_us` on all four targets. The [QuRT declaration](https://github.com/qualcomm/hexagon-hypervisor/blob/master/libs/qurt/include/qurt_event.h) (BSD-3-Clause-Clear) gives the output field as one unsigned int. |
@@ -92,7 +93,7 @@ like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too
 ## Which devices
 
 The library looks for `librife_dsp_v<generation>.so` in the DSP search path. Each phone decides by the checks above.
-Even two v73 chips can give different results. Running the v69, v73, v75 and v79 programs on the same emulated v81 gives the same bytes as the v81 program. Changing the emulated CPU affects rounding (below).
+Even two v73 chips can give different results. Running the v68, v69, v73, v75 and v79 programs on the same emulated v81 gives the same bytes as the v81 program. Changing the emulated CPU affects rounding (below).
 
 To measure a phone with USB debugging and adb, run `./test_device.sh` in the folder made by `bench/test_device.sh pack`.
 It checks the matrix product and pictures, then measures 24 to 60 playback, late frames, power and temperature.
@@ -106,7 +107,7 @@ It checks the matrix product and pictures, then measures 24 to 60 playback, late
 | v73 | 7+ Gen 3 (SM7675), 4 MB | none: products return zeros, and nothing reports it (measured on a Xiaomi Pad 7) | no: the first product is checked |
 | v73 | 8s Gen 3 (SM8635), 4 MB | reported wrong by users of llama.cpp [5], while its developers and those of ONNX Runtime [6] expect it to work | check on device |
 | v69 | 8 Gen 1 and 8+ Gen 1 (SM8450, SM8475), 8 MB | [SM8450 measured without root](https://github.com/ggml-org/llama.cpp/pull/34082) | built, awaiting a phone test |
-| v68 | 888 (SM8350), 4 MB | [OnePlus 9 measurements](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/docs/backends.md#L188-L244) show fp16 HMX products and fp16 stores in an unsigned process; HVX also has fp16 | no program |
+| v68 | 888 (SM8350), 4 MB | [OnePlus 9 measurements](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/docs/backends.md#L188-L244) show fp16 HMX products and fp16 stores in an unsigned process; HVX also has fp16 | built, awaiting a phone test |
 
 The table [1] does not have the 8s Gen 4 (SM8735). Phones with a chip of another maker have no such DSP.
 
@@ -120,6 +121,41 @@ unsigned process as an option.
 
 [5] [llama.cpp issue 31645](https://github.com/ggml-org/llama.cpp/issues/31645): wrong with the matrix unit, right with `GGML_HEXAGON_NHMX=0`.
 [6] [onnxruntime-qnn issue 1284](https://github.com/onnxruntime/onnxruntime-qnn/issues/1284): "The SocModel doesn't support FP16".
+
+### Snapdragon 888 (v68)
+
+The [OnePlus 9 run](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/docs/backends.md#L188-L244)
+used an unsigned process, four HVX contexts and a 4 MiB page. We used the instruction forms and measurements from
+[kvark/npu (MIT)](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/LICENSE) and wrote our own code.
+
+- [Deep loads](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/src/hexagon/matmul_hmx.rs#L538-L569)
+  use up to 32 tiles per packet, both controls `2048 * N - 1`. Our longest takes 18 in one packet. v69 takes 16 then 2.
+- [Conversion](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/src/hexagon/hmx.rs#L47-L78)
+  uses `bias = mxmem` (low bits 0x3ff) with 32 zero words for unit scale, then `:after.hf` with control 2047 and an explicit clear.
+  v69 omits the bias load and passes 0 to the store. v73 loads 32 words of 0x3c00 with `mxmem2`.
+- The HVX fp16 operations are the same as on v69 (LLVM below). [User DMA starts at v68](https://doc.rust-lang.org/stable/core/arch/hexagon/scalar/fn.Q6_dmstart_A.html).
+  We use the v69 short 2D descriptor, 16-bit strides, no bypass. The [OnePlus setup](https://github.com/kvark/npu/blob/65ce67282e794b7a55bdb98676a6712b156f3282/src/hexagon/program.rs#L275-L365)
+  uses the single-page VTCM calls without the `_v2` suffix and HMX power request 13. We use these on v68 and keep our compute client, HVX power,
+  DCVS v3 and sleep votes as on v69 (bus 2, core 4 by default). The S21 firmware, DMA, actual clocks and permission to open the session still need a phone test.
+
+At 1920×1080 the published model rounds both sides up to multiples of 128. The plan includes all five blocks even when inference stops after four.
+Of 4096 KiB, 228 KiB go to zeros, scales, scratch and a guard tile. The largest single filter needs 648 KiB in the weight ring.
+
+| Level | Network | Peak maps, KiB | Weight ring, KiB | Tile products, one encoder and four blocks |
+|---|---|---:|---:|---:|
+| 360-4 | 640×384 | 2024 | 1844 | 67,794 |
+| 480-4 | 896×512 | 2320 | 1548 | 101,144 |
+| 720-4 | 1280×768 | 2942 | 926 | 216,276 |
+
+At 720-4 the original fourth block needed 3600 KiB of maps, leaving only 268 KiB for filters. On v68 the nine moving maps each keep 7 rows
+instead of 10 at dilation 1 (the next layer follows four rows behind and reads one more on either side). The raw and unpacked outputs keep 12 and 24
+instead of 16 and 32. The fourth block now takes 2894 KiB and the fifth sets the peak. No image split, extra product or extra transfer.
+There is less room to run ahead before waiting for a reader. The smaller pictures use whole maps as before.
+720-5 uses the same allocation. At 1080-5 the maps alone need 4230 KiB, so the engine runs that level on the GPU.
+
+With the QEMU harness below and 4 MiB, all three `CALL_FITS` requests and the matrix check passed.
+The 512×32 and 512×128 outputs matched v81 byte for byte on the same emulated CPU. On the respective CPUs they matched v69's outputs.
+We also ran the fourth block alone at 1280×768 (58,464 products) against v81 with 8 MiB on the same CPU. The outputs matched byte for byte.
 
 ### Snapdragon 8 Gen 1 and 8+ Gen 1 (v69)
 
@@ -265,7 +301,7 @@ frame, of which there are 41.7; none was late. 720 lines: 1080p, the published m
   work listed too early makes all threads sit in front of a row that is not there yet; HVX loops over two maps need four vectors from load to store by hand, else the compiler fills no latency.
 
 A picture must be 512 to about 2000 columns wide with its padding, and its maps and the largest layer must fit the on-chip memory. `Hexagon::fits` asks the DSP; pictures without room are computed by the
-GPU alone. In 8 MB there is room for 1080 lines of a 4K video (16:9), tried with the network with means. In 4 MB, tried on the OnePlus 15 with `bench --on-chip`, the published model at 1080p has room at 360 lines, at the same speed (2.43 ms
+GPU alone. In 8 MB there is room for 1080 lines of a 4K video (16:9), tried with the network with means. With the longer row buffers on v69 and later, in 4 MB, tried on the OnePlus 15 with `bench --on-chip`, the published model at 1080p has room at 360 lines, at the same speed (2.43 ms
 per new frame and output, P99 2.77), and none at 720 lines: those need 6 MB (3.71 ms at 720-4 and 5.14 at 720-5, as with 8 MB). `bench` then says `"room": false` and computes with the GPU alone.
 
 ## Where the instructions are documented
@@ -274,7 +310,8 @@ Qualcomm's HMX manual is not used: its terms exclude this use. Everything comes 
 
 | use | source |
 |---|---|
-| all HMX instructions and their syntax | LLVM, clang/lib/Headers/hmx_hexagon_protos.h (Apache-2.0) |
+| v68 converted stores and controls | kvark/npu (MIT), linked above |
+| HMX instructions and their syntax for newer chips | LLVM, clang/lib/Headers/hmx_hexagon_protos.h (Apache-2.0) |
 | their encodings, which `rt.h` writes as numbers: the released LLVM 23 does not know HMX yet | LLVM, llvm/lib/Target/Hexagon/HexagonDepInstrInfo.td at 68cfe8c439c0 (Apache-2.0) |
 | tile layout of maps and filters, `:deep` products over several tiles, scale table with `mxmem2`, `mxmem(...):after.hf = acc` | ggml, src/ggml-hexagon/htp/hmx-utils.h (MIT) |
 | the store without `:retain` clears the sums | the two forms in LLVM's header; the results stay right |

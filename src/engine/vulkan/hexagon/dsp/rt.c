@@ -113,12 +113,12 @@ int rt_start(int corner, unsigned most) {
   compute_res_attr_t a;
   compute_resource_attr_init(&a);
   compute_resource_attr_set_serialize(&a, 0);
-  compute_resource_attr_set_vtcm_param_v2(&a, size, size, size);
+  request_vtcm(&a, size);
   compute_resource_attr_set_hmx_param(&a, 1);
   rt.ctx = compute_resource_acquire(&a, 1000000);
   if (!rt.ctx) return AEE_ENOMEMORY;
   void* p;
-  if (compute_resource_attr_get_vtcm_ptr_v2(&a, &p, &size) || !p || size < 4 * TILE) return AEE_ENOMEMORY;
+  if (get_vtcm(&a, &p, &size) || !p || size < 4 * TILE) return AEE_ENOMEMORY;
   rt.vtcm = p, rt.vtcm_size = size;
   pool.stop = false;
   atomic_store(&pool.seq, 0);
@@ -197,7 +197,7 @@ bool rt_matrix_works(void) {
   uint16_t *const pixels = (uint16_t*)rt.vtcm, *const filter = pixels + TILE / 2, *const out = filter + TILE / 2;
   uint32_t* const scale = (uint32_t*)(out + TILE / 2);
   for (int i = 0; i < TILE / 2; ++i) pixels[i] = fp16_of(i + 1), filter[i] = i / 64 * 2 + i % 2 == i / 2 % 32 ? 0x4000 : 0, out[i] = 0;
-  for (int i = 0; i < TILE / 4; ++i) scale[i] = i < 32 ? 0x3c00 : 0;
+  for (int i = 0; i < TILE / 4; ++i) scale[i] = i < 32 ? HMX_UNIT : 0;
   asm_sync();
   if (!rt_hmx_lock()) return false;
   hmx_clear(), hmx_clear(), hmx_bias(scale), hmx_bias(scale);

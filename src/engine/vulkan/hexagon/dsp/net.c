@@ -670,7 +670,7 @@ static void build_block(int k) {
   behind[0] = SLACK;
   for (int j = 0; j <= n; ++j) behind[j + 1] = behind[j] + (j < n ? t[j] : 1) + SLACK;
 
-  enum { CAT = 16, MID = 24, RAW = 20, LAG = 12 };
+  enum { CAT = 16, MID = 24, RAW = 20, LAG = 12, TAIL = __HVX_ARCH__ == 68 ? 12 : 16 };
   // Whole maps: the first rows of a block come while the last of the block before still writes its last ones. So the memory of that phase (x[n], raw,
   // level) must not be that of the first phase here (planes, cat, m, x[0]): blocks take theirs from the two ends of the arena in turn. The other map of the
   // ResConvs and the own last phase come later and may be anywhere. A moving block waits until the one before is done, and has everything in use at a time.
@@ -682,14 +682,14 @@ static void build_block(int k) {
   Map *cat = new_map(h, 4 * C, 1, moving ? 20 : CAT, 1, w), *m = new_map(2 * G, 2 * C, mid, moving ? 16 : MID, 1, w / 2);
   const uint32_t first_phase = net->arena_at;
   if (!moving) net->arena_at = 0;
-  Map *raw = new_map(2 * G, 2 * C, 2, moving ? 16 : RAW, 0, w / 2), *level = new_rows(h, moving ? 32 : 2 * RAW, (28 * w + VLEN - 1) / VLEN * VLEN, w);
+  Map *raw = new_map(2 * G, 2 * C, 2, moving ? TAIL : RAW, 0, w / 2), *level = new_rows(h, moving ? 2 * TAIL : 2 * RAW, (28 * w + VLEN - 1) / VLEN * VLEN, w);
   level->base = chip(level->ring * level->pitch);
   if (net->arena_at < first_phase) net->arena_at = first_phase;
   Map* x[MAX_RES + 1];
   if (moving) {
     for (int j = 0; j <= n; ++j) {
       const int reach = j < n ? t[j] : 1;  // of the layer that reads it
-      x[j] = new_map(G, C, c, 2 * reach + SLACK + 5, reach, w / 4);
+      x[j] = new_map(G, C, c, 2 * reach + SLACK + (__HVX_ARCH__ == 68 ? 2 : 5), reach, w / 4);
     }
     net->first_part = net->arena_size;
   } else {
@@ -916,7 +916,7 @@ static void build_full_resolution(int k) {
 
 static void constants(void) {
   memset(net->zero, 0, ZEROS + TILE);
-  for (int i = 0; i < 32; ++i) ((uint32_t*)net->scale)[i] = 0x3c00;  // scale 1, bias 0 per output channel
+  for (int i = 0; i < 32; ++i) ((uint32_t*)net->scale)[i] = HMX_UNIT;  // scale 1, bias 0 per output channel
 }
 static Net* release(Net* n) {
   if (!n) return NULL;

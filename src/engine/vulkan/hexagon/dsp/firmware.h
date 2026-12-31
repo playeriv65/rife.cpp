@@ -49,6 +49,21 @@ int compute_resource_release(unsigned context);
 int compute_resource_hmx_lock(unsigned context);
 int compute_resource_hmx_unlock(unsigned context);
 
+// The single-page interface used on the OnePlus 9 (kvark/npu, src/hexagon/program.rs).
+#if __HVX_ARCH__ == 68
+int compute_resource_attr_set_vtcm_param(compute_res_attr_t* attr, unsigned size, int single_page);
+void* compute_resource_attr_get_vtcm_ptr(compute_res_attr_t* attr);
+static inline void request_vtcm(compute_res_attr_t* a, unsigned size) { compute_resource_attr_set_vtcm_param(a, size, 1); }
+static inline int get_vtcm(compute_res_attr_t* a, void** p, unsigned* size) {
+  (void)size;
+  *p = compute_resource_attr_get_vtcm_ptr(a);
+  return !*p;
+}
+#else
+static inline void request_vtcm(compute_res_attr_t* a, unsigned size) { compute_resource_attr_set_vtcm_param_v2(a, size, size, size); }
+static inline int get_vtcm(compute_res_attr_t* a, void** p, unsigned* size) { return compute_resource_attr_get_vtcm_ptr_v2(a, p, size); }
+#endif
+
 // ------------------------------------------------------------------------------------------------------------------ clocks and power
 // freesched, src/freehexagon_v81_hmx_skel.c (Apache-2.0): 120 bytes, the numbers of the types and the place of every field
 enum { POWER_HVX = 2, POWER_APPTYPE = 3, POWER_DCVS_V3 = 12, POWER_HMX = 13 };
