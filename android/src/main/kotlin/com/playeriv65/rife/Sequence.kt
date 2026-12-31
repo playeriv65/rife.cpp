@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelIterator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.flow
@@ -114,13 +115,21 @@ private fun Video.buffer(): HardwareBuffer {
 internal class Waiting(frames: Flow<Frame>) : Rife.Frames {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val used = Channel<Unit>(1)
-    private val each = flow { frames.collect { emit(it); if (it.buffer != null) used.receive() } }.buffer(1).produceIn(scope).iterator()
+    @Volatile private var each: ChannelIterator<Frame>? = flow { frames.collect { emit(it); if (it.buffer != null) used.receive() } }.buffer(1).produceIn(scope).iterator()
     private var out = false
     override fun hasNext() = runBlocking {
         if (out) used.trySend(Unit)
         out = false
-        each.hasNext()
+        each?.hasNext() == true
     }
-    override fun next(): Frame = if (hasNext()) each.next().also { out = it.buffer != null } else throw NoSuchElementException()
-    override fun close() = scope.cancel()
+    override fun next(): Frame {
+        if (!hasNext()) throw NoSuchElementException()
+        val frame = each?.next() ?: throw NoSuchElementException()
+        out = frame.buffer != null
+        return frame
+    }
+    override fun close() {
+        each = null // hasNext may already have taken a picture from the channel
+        scope.cancel()
+    }
 }

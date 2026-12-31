@@ -10,6 +10,7 @@
 
 #include "../../core/compare.h"
 #include "../../core/model.h"
+#include "../storage.h"
 #include "../vulkan/weights.h"
 #include "kernels.h"
 #include "pool.h"
@@ -28,7 +29,7 @@ class Memory {  // begins at a multiple of 64 bytes, all zero
   T* data() const { return first_; }
 
  private:
-  std::vector<T> all_;
+  CpuStorage<T> all_;
   T* first_ = nullptr;
 };
 
@@ -152,7 +153,7 @@ class Frames {
   bool bspline_, rgb_;
   int16_t filter_[4][2];
   Lattice moved_[2];
-  std::vector<char> unpacked_[3], scaled_[3], made_[3];
+  CpuStorage<char> unpacked_[3], scaled_[3], made_[3];
   // Where the samples of a plane lie in a field: by plane, axis, chroma location, and the places of the field, their distance and the first one
   std::map<std::tuple<int, int, int, int, float, float>, Places> places_;
   std::map<std::tuple<int, int, int>, Positions> positions_;  // and in the frame: by plane, axis, chroma location
