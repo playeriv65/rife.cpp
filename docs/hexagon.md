@@ -8,6 +8,21 @@ ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run o
 (SM8850, Hexagon v81, Adreno 840); the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`,
 docs/hexagon.md.
 
+## FastRPC on older phones
+
+The allocator signatures come from Qualcomm's public [inc/rpcmem.h](https://github.com/qualcomm/fastrpc/blob/cee3789f0dad7238908acf3c6fded7d17a71ba6a/inc/rpcmem.h#L158-L171).
+Both return `void*` and take an `int` heap and `uint32_t` flags. Use `rpcmem_alloc2` (`size_t` bytes) if present. Only when the symbol is absent, use
+`rpcmem_alloc` (`int` bytes) if the size rounded up to a page fits.
+
+Even [FastRPC v0.1.0](https://github.com/qualcomm/fastrpc/tree/v0.1.0/inc) declares both allocators and all the functions below. It gives no list of exports
+by DSP generation. On a Galaxy S23 Ultra (v73, Android 14), `bench --untested-dsp` found no `rpcmem_alloc2`. There are no corresponding logs here for v75 or v79.
+
+| Calls in `libcdsprpc.so` | Evidence from that v73 run |
+|---|---|
+| `remote_handle_control`, `remote_session_control`, `remote_handle64_open`, `remote_handle64_control` | The engine identified v73, opened the unsigned program and enabled adaptive QoS. |
+| `remote_handle64_invoke`, `remote_handle64_close` | The program passed startup and the matrix check. The driver logged the close. |
+| `rpcmem_alloc`, `rpcmem_to_fd`, `fastrpc_mmap`, `fastrpc_munmap`, `rpcmem_free` | The run stopped before these calls. |
+
 ## When it fails
 
 The GPU then computes alone. The reason is in the log (logcat, tag `rife`) and in `device.describe`: `why` of the feature `dsp`, and the `checks`.

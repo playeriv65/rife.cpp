@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 
 #include <algorithm>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -14,6 +15,7 @@
 #include "dsp/calls.h"
 #include "dsp/net.h"
 #include "remote.h"
+#include "rpcmem.h"
 
 namespace {
 
@@ -63,12 +65,12 @@ void end_process() {
 
 // One of dsp/calls.h: at most one block of bytes there and one back
 int call(uint64_t session, int method, const void* in, size_t in_bytes, void* out = nullptr, size_t out_bytes = 0) {
-  static const auto invoke = driver<decltype(&remote_handle64_invoke)>("remote_handle64_invoke");
+  static const auto invoke = needed<decltype(&remote_handle64_invoke)>("remote_handle64_invoke");
   remote_arg args[2] = {};
   int n = 0;
   if (in) args[n++].buf = {const_cast<void*>(in), in_bytes};
   if (out) args[n++].buf = {out, out_bytes};
-  return invoke ? invoke(session, REMOTE_SCALARS_MAKE(method, in ? 1 : 0, out ? 1 : 0), args) : -1;
+  return invoke(session, REMOTE_SCALARS_MAKE(method, in ? 1 : 0, out ? 1 : 0), args);
 }
 void end_session(uint64_t session) {
   if (const auto f = driver<decltype(&remote_handle64_close)>("remote_handle64_close")) f(session);
@@ -141,12 +143,16 @@ bool Hexagon::fits(const NetDesc& network) const {
 }
 
 void Hexagon::allocate(size_t bytes) {
-  constexpr int kSystemHeap = 25, kCached = 1;
+  const auto alloc2 = driver<decltype(&rpcmem_alloc2)>("rpcmem_alloc2");
+  // Check before rounding up: the old allocator takes an int and MapCall carries a uint32_t.
+  if (!alloc2 && bytes > INT_MAX - 4095) throw Failure(RIFE_FAILED, "the shared memory size exceeds INT_MAX for rpcmem_alloc");
+  if (bytes > UINT32_MAX - 4095) throw Failure(RIFE_FAILED, "the shared memory is too large to map on the DSP");
   size = (bytes + 4095) / 4096 * 4096;
-  memory = static_cast<char*>(needed<void* (*)(int, uint32_t, size_t)>("rpcmem_alloc2")(kSystemHeap, kCached, size));
+  memory = static_cast<char*>(alloc2 ? alloc2(RPCMEM_HEAP_ID_SYSTEM, RPCMEM_DEFAULT_FLAGS, size)
+                                     : needed<decltype(&rpcmem_alloc)>("rpcmem_alloc")(RPCMEM_HEAP_ID_SYSTEM, RPCMEM_DEFAULT_FLAGS, static_cast<int>(size)));
   if (!memory) throw Failure(RIFE_FAILED, std::to_string(size >> 20) + " MB of shared memory");
-  dma_buf = needed<int (*)(void*)>("rpcmem_to_fd")(memory);
-  check(needed<int (*)(int, int, void*, int, size_t, int)>("fastrpc_mmap")(CDSP_DOMAIN_ID, dma_buf, memory, 0, size, FASTRPC_MAP_FD), "shared memory");
+  dma_buf = needed<decltype(&rpcmem_to_fd)>("rpcmem_to_fd")(memory);
+  check(needed<decltype(&fastrpc_mmap)>("fastrpc_mmap")(CDSP_DOMAIN_ID, dma_buf, memory, 0, size, FASTRPC_MAP_FD), "shared memory");
   const MapCall map = {static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(size)};
   check(call(session_, CALL_MAP, &map, sizeof(map)), "shared memory");
 }
@@ -154,8 +160,8 @@ void Hexagon::allocate(size_t bytes) {
 Hexagon::~Hexagon() {
   if (session_) end_session(session_);
   if (!memory) return;
-  if (const auto unmap = driver<int (*)(int, int, void*, size_t)>("fastrpc_munmap")) unmap(CDSP_DOMAIN_ID, dma_buf, memory, size);
-  if (const auto free = driver<void (*)(void*)>("rpcmem_free")) free(memory);
+  if (const auto unmap = driver<decltype(&fastrpc_munmap)>("fastrpc_munmap")) unmap(CDSP_DOMAIN_ID, dma_buf, memory, size);
+  if (const auto free = driver<decltype(&rpcmem_free)>("rpcmem_free")) free(memory);
 }
 
 void Hexagon::lose(const std::string& why) {

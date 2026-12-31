@@ -42,6 +42,7 @@ RULES = [  # folder, what its files may include beside the standard library and 
                 'immintrin.h',
                 'xmmintrin.h',
                 'remote.h',
+                'rpcmem.h',
                 'cuda_fp16.h',
                 'Foundation/Foundation.h',
             ),
