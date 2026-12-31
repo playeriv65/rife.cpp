@@ -5,6 +5,7 @@ import itertools
 
 import pytest
 from conftest import built
+from rife.library import Video
 
 HD = (1080, ((360, 3), (480, 3), (720, 3), (720, 4), (0, 4)))
 QHD = (1440, ((480, 3), (720, 3), (1080, 3), (1080, 4), (0, 4)))
@@ -33,13 +34,15 @@ def given(size):
         (HD, 'balanced', '720-4', False),
         (HD, 'quality', '720-5', False),  # all lines take twice as long and look no better
         (HD, 'max-720-4', '720-4', False),
-        (HD, 'full-5', 'full-5', True),
-        (HD, '1080-5', 'full-5', True),
+        ((640, HD[1]), '720-5', '720-5', True),
+        (HD, 'full-5', '1080-5', True),
+        (HD, '1080-5', '1080-5', True),
         (HD, '1080-4', '720-4', True),  # one that this size does not have: the best one that is no larger
         (HD, '100-4', '360-4', True),
         (QHD, 'quality', '1080-5', False),
-        (UHD, '2160-5', '1080-5', True),
-        (OWN, 'balanced', 'full-2', False),
+        (UHD, '2160-5', '2160-5', True),
+        (UHD, 'full-5', '2160-5', True),
+        (OWN, 'balanced', '2160-2', False),
         *(
             (HD, name, None, False)
             for name in (
@@ -59,9 +62,22 @@ def given(size):
     ],
 )
 def test_names(core, size, name, level, stays):
+    shorter = size[0] or 2160
+    reported = c.create_string_buffer(32)
     found = c.c_int()
-    n = core.find_level(*given(size), name.encode(), c.byref(found))
-    assert (None if n < 0 else text(size[1][n]), bool(found.value)) == (level, stays)
+    args = *given(size), shorter
+    n = core.find_level(*args, name.encode(), c.byref(found), reported)
+    assert (None if n < 0 else reported.value.decode(), bool(found.value)) == (level, stays)
+    if n >= 0:
+        assert core.find_level(*args, reported.value, c.byref(found), reported) == n
+
+
+@pytest.mark.parametrize('width, height, lines', [(1080, 1920, 1080), (1920, 800, 800)])
+def test_whole_picture(library, small_model, width, height, lines):
+    with library.open(small_model, Video(width, height, 8, 1, 1)) as network:
+        level = network.find_level('full-2').level
+        assert network.level_name(level) == f'{lines}-2'
+        assert network.find_level(network.level_name(level)).level == level
 
 
 def search(core, size, *looks, hint=-1):

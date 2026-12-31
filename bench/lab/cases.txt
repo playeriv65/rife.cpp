@@ -87,7 +87,7 @@ tune           | 300 | 30 | picture | bench model.gguf hd720.bin --plain --gpu-o
 # As in a film, then the first times once more, then without a pause until the end
 compiler       | 120 |  0 | picture | bench model.gguf hd720.bin --plain --gpu-only --seconds 0 --level 720-5 --statistics {way}
 time_480_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 480-4 {way}
-time_full_5     | 150 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level full-5 {way}
+time_1080_5    | 150 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 25 --level 1080-5 {way}
 film_720_4     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --level 720-4 {way}
 film_720_5     | 100 | 30 |       | bench model.gguf hd720.bin --plain --gpu-only --play 24 --seconds 60 --level 720-5 {way}
 again_720_5    | 100 | 30 |       | bench model.gguf hd720.bin --plain --end-to-end 1000 --at-most 40 --level 720-5 {way}

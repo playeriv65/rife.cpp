@@ -1,9 +1,11 @@
 # Levels: the speeds of a model
 
 A level is the size of the picture that the network sees together with how many of its blocks run. Which ones are worth having was measured on 2026-12-22 with the first weights of `rife-4.25-lite-enhanced`, the
-correction of the flow and the B-spline output, on 13 sets of videos. A level is taken by itself only if no other one is as good for less work. It is written as lines and the number of blocks: `720-5`, `full-5`.
+correction of the flow and the B-spline output, on 13 sets of videos. A level is taken by itself only if no other one is as good for less work. It is written as lines and the number of blocks: `720-5`, `1080-5`.
+As input, `full-5` asks for the whole picture at any size. The name you get back uses the shorter side of the frame in pixels, before padding.
+It is `1080-5` for 1920 x 1080 or 1080 x 1920, `800-5` for 1920 x 800 and `2160-5` for 3840 x 2160.
 
-| frames | levels, fastest first (lines of the network's picture - blocks that run) | also there, taken only when it is named |
+| frames | levels, fastest first (lines of the network's picture - blocks that run) | input for the whole picture, taken only when named |
 |---|---|---|
 | up to 1080 lines | 360-4, 480-4, 720-4, 720-5 | full-5 |
 | up to 1440 lines | 480-4, 720-4, 1080-4, 1080-5 | full-5 |
@@ -14,7 +16,7 @@ The model file of 2026-12-23 has no 1080-5 for frames of more than 1440 lines; t
 
 - **1080p**: by LPIPS the whole picture is no better than 720 lines. It takes 11.1 instead of 6.2 ms for one new frame on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
   better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
-- **4K**: the same with 1080 lines, on 1000 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against full-5, in percent with the standard error, + is worse:
+- **4K**: the same with 1080 lines, on 1000 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against 2160-5, in percent with the standard error, + is worse:
 
 | 4K | LPIPS | FloLPIPS |
 |---|---:|---:|
@@ -40,7 +42,7 @@ People choose `smooth`, `balanced` or `quality`. Which levels these are depends 
   which the size before ended, and a time within 15% of a limit gets a longer look. A level that takes longer than a better one was disturbed and is timed up to three times. Where that stays so, `smooth` is the level with the shortest time, so no preset is slower than a better one.
 - RIFE Kit measures kept times again, once, in which a level takes over 10% longer than a better one.
 - Without such a test, as with files, a preset has a fixed meaning: `quality` is the last level of the second column (720-5, 1080-5), `balanced` 720-4, `smooth` the first one.
-- In playback a preset moves to a faster level while the GPU does not keep up. In a browser that is also when more than one in ten pictures come too late while the times of the network are short, because the page and other programs use the same GPU. A level that is named, such as `full-5`, stays: if it takes too long, some new frames are left out.
+- In playback a preset moves to a faster level while the GPU does not keep up. In a browser that is also when more than one in ten pictures come too late while the times of the network are short, because the page and other programs use the same GPU. A level that is named, such as `1080-5`, stays: if it takes too long, some new frames are left out.
 - Only levels that are asked for become ready, the wanted one first and then the faster ones that a preset may fall back to (docs/vulkan.md, "The first start").
 - While a film plays the level of a preset is chosen by time only (`src/core/choice.h`): the mean of the new frames between two source frames, nine in ten of the last 3 seconds. A better one is tried after 10 seconds, because a GPU with
   little to do lowers its clock and makes every level look slow. Choosing by the motion in the picture gained nothing.

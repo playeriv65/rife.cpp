@@ -27,6 +27,14 @@ test('the presets are those that the times of the test lead to now', () => {
   assert.equal(wanted({ ...kept, level: 'full-5' }, 1080, by), 'full-5');
 });
 
+test('a whole picture timed at 1080 lines has the name of the playing frame', () => {
+  const items = [{ level: '1080-5', gpu_p99_ms: 2.5 }];
+  const kept = { speed: { a: { at: '1', sizes: [{ lines: 1080, items }] } } };
+  const by = ([item]) => [{ fps: 60, balanced: item.level }];
+  assert.equal(wanted(kept, 800, by), 'max-800-5');
+  assert.equal(wanted(kept, 1080, by), 'max-1080-5');
+});
+
 test('nothing chosen is the balanced one, as in RIFE Kit', () => {
   assert.equal(wanted({ speed: { a: late } }, 1080), 'max-480-4');
   assert.equal(wanted({}, 1080), 'balanced');

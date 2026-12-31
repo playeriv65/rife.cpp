@@ -106,7 +106,7 @@ Json::Array gain_items(const rife_gain* gains, int count) {
     items.push_back(Json()
                         .add("width", g.width)
                         .add("height", g.height)
-                        .add("level", name_of({0, g.lines, g.blocks - 1}))
+                        .add("level", name_of({0, g.lines, g.blocks - 1, std::min(g.width, g.height)}))
                         .add("before_ms", g.before_ms)
                         .add("after_ms", g.after_ms));
   }

@@ -271,7 +271,7 @@ def test_the_script_takes_a_preset_by_the_lines_of_the_video(rife, small_model, 
     variables = {'video_in': clip, 'container_fps': 24.0, 'display_fps': 60, 'user_data': options}
     exec(compile(script, 'MEMC_RIFE_VK.vpy', 'exec'), variables)
     variables.pop('clip').get_frame(1)
-    assert json.loads(status.read_text())['level'] == 'full-1'
+    assert json.loads(status.read_text())['level'] == '240-1'
 
 
 @pytest.mark.parametrize(
@@ -361,9 +361,9 @@ def test_the_level_that_is_wanted(rife, tmp_path, monkeypatch):
     monkeypatch.setenv('RIFE_STUB_MS', '4')  # 2 at the faster level
     status = tmp_path / 'status.json'
     for options, used, ms in (
-        ({'level': 'smooth'}, 'full-1', 2),
-        ({'level': 'full-1'}, 'full-1', 2),
-        ({}, 'full-2', 4),
+        ({'level': 'smooth'}, '240-1', 2),
+        ({'level': 'full-1'}, '240-1', 2),
+        ({}, '240-2', 4),
     ):
         for realtime in (0, 0.7):
             clip = rife(video(range(9)), realtime=realtime, status=str(status), **options)
@@ -424,7 +424,7 @@ def test_too_slow_a_gpu_makes_as_many_frames_as_it_can(rife, log, tmp_path, monk
     most = 96 * 0.7 * 1e3 * float(FILM) / 2 / 100
     assert 0.7 * most < made < most + 1.5  # the stand-in takes longer on a busy computer
     now = json.loads(status.read_text())
-    assert now['left_out'] > 10 and now['level'] == 'full-1' and now['frames'] <= made
+    assert now['left_out'] > 10 and now['level'] == '240-1' and now['frames'] <= made
 
 
 def test_a_level_that_was_named_stays(rife, log, tmp_path, monkeypatch):
@@ -491,7 +491,7 @@ def test_the_film_goes_on_while_the_network_is_compiled(rife, log, tmp_path, mon
     assert not computed(log) and not status.exists() and 'pass' not in log()
     time.sleep(1)
     list(clip.frames())
-    assert len(computed(log)) > 10 and json.loads(status.read_text())['level'] == 'full-2'
+    assert len(computed(log)) > 10 and json.loads(status.read_text())['level'] == ('122-2' if scaled else '244-2')
     list(rife(video(range(3), size=(248, 320)), **size).frames())
     assert len(computed(log)) > 12
 

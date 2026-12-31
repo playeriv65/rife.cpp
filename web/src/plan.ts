@@ -193,7 +193,8 @@ export async function renewed(module: WebAssembly.Module, model: ArrayBuffer, si
   const wasm = await start(module);
   const at = wasm.rife_web_memory(model.byteLength);
   new Uint8Array(wasm.memory.buffer, at, model.byteLength).set(new Uint8Array(model));
-  return sizes.map(({ lines, items }) => {
+  return sizes.map(({ lines, items: timed }) => {
+    const items = timed.map((item) => ({ ...item, level: item.level.replace(/^full-/, `${lines}-`) }));
     const { all, automatic } = known.find((size) => size.lines === lines)!;
     if (wasm.rife_web_search_in(at, model.byteLength, lines)) throw new DOMException(text(wasm.memory, wasm.rife_web_error()), 'DataError');
     for (const { level, gpu_p99_ms } of items) if (automatic.includes(level)) wasm.rife_web_search_took(all.indexOf(level), gpu_p99_ms);

@@ -38,8 +38,8 @@ inline const std::vector<Worth>& worth() {
   return all;
 }
 
-// "720-5": lines of the network's picture and how many of its blocks run; "full-5": all lines
-inline std::string name_of(const Level& l) { return (l.lines ? std::to_string(l.lines) : "full") + "-" + std::to_string(l.block + 1); }
+// "720-5": lines of the network's picture and how many of its blocks run
+inline std::string name_of(const Level& l) { return std::to_string(l.named_lines()) + "-" + std::to_string(l.block + 1); }
 
 // The two numbers of "720-5", with `between` in place of '-': lines, INT_MAX where `whole` stands, and what follows; -1: no such number
 inline std::pair<int, int> numbers_of(const std::string& text, char between, const char* whole) {
@@ -98,11 +98,13 @@ class Levels {
     const bool most = name.rfind("max-", 0) == 0;
     const auto [lines, blocks] = numbers_of(name.substr(most ? 4 : 0), '-', "full");
     if (lines < 1 || blocks < 1) return {-1, false};
-    int found = 0;
-    const int frame = all[0].frame ? all[0].frame : INT_MAX;
-    for (int l = 0; l < size(); ++l)
-      if ((all[l].lines ? all[l].lines : frame) <= lines && all[l].block < blocks) found = l;
-    return {found, !most};
+    int found = -1;
+    for (int l = size() - 1; l >= 0; --l) {
+      const int n = all[l].named_lines();
+      if (n == lines && all[l].block == blocks - 1) return {l, !most};
+      if (found < 0 && n <= lines && all[l].block < blocks) found = l;
+    }
+    return {std::max(0, found), !most};
   }
 
  private:

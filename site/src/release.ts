@@ -70,7 +70,7 @@ const figure = (heading: string, name: string, column = 1) => {
 
 const FRAMES = 'One new 1080p frame';
 export const method = 'one-new-1080p-frame-ms';
-const LEVELS = ['original weights', 'full-5', '720-5', '720-4', '480-4', '360-4']; // the columns of that table
+const LEVELS = ['original weights', '1080-5', '720-5', '720-4', '480-4', '360-4']; // the columns of that table
 const on = (device: string, level: string) => Number(figure(FRAMES, device, LEVELS.indexOf(level) + 1));
 
 // A film in 4K on a GPU in a processor, what a phone takes in the player with 1080p, and the package for the command line under Windows, program and model

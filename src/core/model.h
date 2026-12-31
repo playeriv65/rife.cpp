@@ -24,9 +24,12 @@ struct Block {
 };
 
 struct Level {
-  int frame;  // for frames with at most so many pixels on the shorter side, 0: any
-  int lines;  // most pixels on the shorter side of the network's picture, 0: all
-  int block;  // the last one that runs
+  int frame;        // for frames with at most so many pixels on the shorter side, 0: any
+  int lines;        // most pixels on the shorter side of the network's picture, 0: all
+  int block;        // the last one that runs
+  int shorter = 0;  // actual frame, once its size is known
+
+  int named_lines() const { return lines ? lines : shorter; }
 };
 
 struct Model {

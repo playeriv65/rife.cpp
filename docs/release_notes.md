@@ -25,7 +25,7 @@ Python: `python -m pip install -U rife-cpp`. Further down: `rife.cpp-{version}-p
 
 **When you update**
 
-- A level is now written as lines and the number of blocks that run: `720/3` is `720-4`, `720/4` is `720-5`, `all/4` is `full-5`. The old form is refused with the new name. In C, `rife_gain.block` is now `rife_gain.blocks`, the number of blocks.
+- A level is now written as lines and the number of blocks that run: `720/3` is `720-4`, `720/4` is `720-5`, `all/4` is `full-5` (shown as `1080-5` at 1080p). The old form is refused with the new name. In C, `rife_gain.block` is now `rife_gain.blocks`, the number of blocks.
 - Programs made for 0.2.0 to 0.2.2 run with this library as they are. For the same frames in any order of calls use the new `rife_interpolate_one_of`.
 - Kotlin: calls stay as they are, compile the app again. A picture in a `HardwareBuffer` stays on the GPU while you pass the same `Rife.Frame` object; the same time is not enough any more.
 
@@ -52,7 +52,7 @@ NVIDIA 上每帧用时更短，Android 程序可以使用骁龙的 NPU。用法�
 
 **更新时注意**
 
-- 级别现在写成“行数-运行几个模块”：`720/3` 改为 `720-4`，`720/4` 改为 `720-5`，`all/4` 改为 `full-5`。旧写法会被拒绝，并提示新名字。C 接口中 `rife_gain.block` 改为 `rife_gain.blocks`（模块个数）。
+- 级别现在写成“行数-运行几个模块”：`720/3` 改为 `720-4`，`720/4` 改为 `720-5`，`all/4` 改为 `full-5`（1080p 下显示为 `1080-5`）。旧写法会被拒绝，并提示新名字。C 接口中 `rife_gain.block` 改为 `rife_gain.blocks`（模块个数）。
 - 为 0.2.0 到 0.2.2 编译的程序可以直接换用这个库。如果希望结果不受调用顺序影响，改用新函数 `rife_interpolate_one_of`。
 - Kotlin：调用方式不变，应用需要重新编译。`HardwareBuffer` 里的画面，传入同一个 `Rife.Frame` 对象时才会留在 GPU 上，时间相同不再算同一帧。
 

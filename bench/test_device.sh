@@ -40,7 +40,7 @@ fi
 
 : > cases.txt
 add() { echo "$1|./bench model.gguf $2 --play 24 --seconds \$seconds" >> cases.txt; }
-for level in 360-4 480-4 720-4 720-5 full-5; do add "1080p_${level}_gpu" "1080p.bin --level $level --gpu-only"; done
+for level in 360-4 480-4 720-4 720-5 1080-5; do add "1080p_${level}_gpu" "1080p.bin --level $level --gpu-only"; done
 [ $dsp = no ] || for level in 360-4 480-4; do add "1080p_${level}_dsp" "1080p.bin --level $level --untested-dsp"; done
 for level in 480-4 720-4 1080-4 1080-5; do add "4K_${level}_gpu" "4K.bin --level $level --gpu-only"; done
 "$ADB" push cases.txt "$DIR/" > /dev/null

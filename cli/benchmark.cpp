@@ -247,8 +247,16 @@ Json presets_of(const std::string& model, const std::string& sizes) {
     const int lines = static_cast<int>(size["lines"].integer());
     const Levels levels(file.levels_for(lines * 16 / 9, lines));
     PresetSearch search(levels, -1);
-    for (const Json& item : size["items"].array()) {
-      const std::string name = item["level"].string();
+    Json::Array items = size["items"].array();
+    for (Json& item : items) {
+      std::string name = item["level"].string();
+      if (name.rfind("full-", 0) == 0) {
+        name.replace(0, 4, std::to_string(lines));
+        Json::Object fields = item.object();
+        for (auto& [key, value] : fields)
+          if (key == "level") value = name;
+        item = std::move(fields);
+      }
       if (name.find('/') != std::string::npos) throw std::runtime_error(no_level(name));
       for (const int level : levels.automatic)
         if (name == name_of(levels.all[level])) search.took(level, item["gpu_p99_ms"].number());
@@ -259,7 +267,7 @@ Json presets_of(const std::string& model, const std::string& sizes) {
       for (const Preset p : {SMOOTH, BALANCED, QUALITY}) one.add(kPresets[p], name_of(levels.all[search.of(p, fps)]));
       presets.push_back(one.add("keeps_up", search.keeps_up(fps)));
     }
-    all.push_back(Json().add("lines", lines).add("items", size["items"]).add("presets", presets));
+    all.push_back(Json().add("lines", lines).add("items", std::move(items)).add("presets", presets));
   }
   return Json().add("sizes", all);
 }

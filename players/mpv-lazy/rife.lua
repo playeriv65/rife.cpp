@@ -18,8 +18,12 @@ require('mp.options').read_options(options, 'rife')
 local on, level, target = options.start, options.level, 60
 
 local function name_of(level)
-    local lines, blocks = level:match('^(%w+)%-(%d+)$')
-    return names[level] or lines and ('%s行%s模块'):format(lines == 'full' and '全部' or lines .. ' ', blocks == '5' and '五' or '四') or level
+    local blocks = level:match('^full%-(%d+)$')
+    if blocks then
+        local w, h = mp.get_property_number('width'), mp.get_property_number('height')
+        if w and h then return math.min(w, h) .. '-' .. blocks end
+    end
+    return names[level] or level
 end
 
 -- The level, or what the preset was found to be here: {["1080"] = "max-720-5"}
