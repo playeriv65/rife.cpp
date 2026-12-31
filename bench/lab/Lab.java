@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -210,7 +211,11 @@ public class Lab extends Activity {
     Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
     JSONObject s = new JSONObject();
-    if (battery != null) s.put("battery_c", battery.getIntExtra("temperature", 0) / 10.0).put("percent", battery.getIntExtra("level", 0));
+    if (battery != null) s.put("battery_c", battery.getIntExtra("temperature", 0) / 10.0).put("percent", battery.getIntExtra("level", 0))
+        .put("mv", battery.getIntExtra("voltage", 0)).put("plugged", battery.getIntExtra("plugged", 0) != 0);
+    // Into or out of the battery: the power of the phone only where nothing charges it
+    BatteryManager meter = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+    s.put("ua", meter.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW));
     s.put("thermal_status", heat());
     if (Build.VERSION.SDK_INT >= 30) {
       float headroom = power.getThermalHeadroom(0); // 1: the system begins to throttle severely; NaN where it is not known
@@ -219,7 +224,7 @@ public class Lab extends Activity {
     return s;
   }
 
-  /** Every 10 s: temperature, and the clock of the GPU from the files that some phones let an app read */
+  /** Every 10 s: temperature and battery current, and the clock of the GPU from the files that some phones let an app read */
   private void watch() {
     String[] clocks = {
       "/sys/kernel/gpu/gpu_clock", "/sys/class/misc/mali0/device/cur_freq", "/sys/class/misc/mali0/device/clock", "/sys/class/kgsl/kgsl-3d0/gpuclk",
