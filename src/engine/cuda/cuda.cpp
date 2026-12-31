@@ -224,7 +224,8 @@ Vulkan::Vulkan(int gpu, const std::string&, bool, const std::string&) : cuda_(st
   d.name = name, d.driver = driver_version(), d.generation = generation(c.device);
   if (d.generation < kFirst) refuse(kTooOld);
   d.units = attribute(c.device, ATTRIBUTE_UNITS), d.busy = 6 * d.units;
-  d.M = d.N = 16, d.lanes = 32, d.matrix = d.fp32_sums = d.fp32 = d.in_order = d.interleaved = true, d.group_memory = 48 << 10, d.tick_ns = 1;
+  d.M = d.N = 16, d.lanes = 32, d.matrix = d.fp32_sums = d.fp32 = d.in_order = d.interleaved = true, d.tick_ns = 1;
+  d.group_memory = attribute(c.device, ATTRIBUTE_SHARED);
   Context context = nullptr;
   CHECK(DevicePrimaryCtxRetain(&context, c.device));
   c.context = context;
@@ -276,13 +277,13 @@ Img Vulkan::image(int w, int h, VkFormat format, int texel, bool, size_t*) {
 }
 
 std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, Buf* whole) {
-  constexpr int kRow = 64, kStart = 512;  // bytes, of what the sampler reads
+  const size_t pitch = attribute(cuda_->device, ATTRIBUTE_TEXTURE_PITCH_ALIGNMENT), start = attribute(cuda_->device, ATTRIBUTE_TEXTURE_ALIGNMENT);
   std::vector<Img> made;
   size_t end = 0;
   for (const Texel& t : texels) {
     Img i;
-    i.w = w, i.h = h, i.texel = t.bytes, i.at = end, i.pitch = aligned(static_cast<size_t>(w) * t.bytes, kRow);
-    end = aligned(end + i.pitch * h, kStart);
+    i.w = w, i.h = h, i.texel = t.bytes, i.at = end, i.pitch = aligned(static_cast<size_t>(w) * t.bytes, std::max<size_t>(pitch, 4 * t.bytes));
+    end = aligned(end + i.pitch * h, start);
     made.push_back(i);
   }
   *whole = buffer(end);

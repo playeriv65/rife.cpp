@@ -63,3 +63,9 @@ test('a pipeline that fails says which, why, and what the compiler has said', as
     message: 'cells 64x36 (validation): line 78:73: Not a valid statement',
   });
 });
+
+test('a video wider than the default texture limit can use the full width of the adapter', async () => {
+  const { needs } = await import('../dist/rife.js');
+  const adapter = { features: new Set(['texture-formats-tier1']), limits: { maxTextureDimension2D: 16384 } };
+  assert.equal(needs(adapter).requiredLimits.maxTextureDimension2D, 16384);
+});

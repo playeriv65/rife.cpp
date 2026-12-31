@@ -24,8 +24,6 @@ std::string text_of(NSString* s) { return s ? s.UTF8String : ""; }
   throw Failure(RIFE_FAILED, "Metal, " + what + (error ? ": " + text_of(error.localizedDescription) : ""));
 }
 
-constexpr size_t kPage = 256;  // of images in a buffer: where one may begin
-
 struct Memory {  // what a VkBuffer stands for
   id<MTLBuffer> buffer;
 };
@@ -329,11 +327,11 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   size_t end = 0;
   for (const Texel& t : texels) {
     Img i;
-    i.w = w, i.h = h, i.texel = t.bytes, i.at = end;
+    i.w = w, i.h = h, i.texel = t.bytes;
     // Kernels write four texels at a time
     const size_t row = std::max<size_t>([metal_->device minimumLinearTextureAlignmentForPixelFormat:format_of(t.format)], 4 * static_cast<size_t>(t.bytes));
-    i.pitch = aligned(static_cast<size_t>(w) * t.bytes, row);
-    end = aligned(end + i.pitch * h, kPage);
+    i.at = aligned(end, row), i.pitch = aligned(static_cast<size_t>(w) * t.bytes, row);
+    end = i.at + i.pitch * h;
     made.push_back(i);
   }
 #if TARGET_OS_SIMULATOR  // images over a buffer only take memory there that the processor does not see
@@ -434,15 +432,18 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
   const auto known = metal_kernels().find(kernel.name);
   const bool own = known == metal_kernels().end();  // conv.metal, encoder.metal: `lanes` per group, whose first constant is the group memory that they share
   const int lanes = own ? kernel.lanes : known->second.lanes[0] * known->second.lanes[1] * known->second.lanes[2];
+  const size_t shared = own ? aligned(kernel.constants[0], 16) : 0;
   if (is_new)
     pipe.compiled = compiler_->add(
-        [m = metal_, &pipe, kernel, lanes, own] {
+        [m = metal_, &pipe, kernel, lanes, own, shared] {
           @autoreleasepool {
             NSError* error = nil;
             const id<MTLComputePipelineState> made = pipeline(m->device, m->with(kernel), kernel, &error);
             if (!made) fail("the kernel " + kernel.key(), error);
             if (own && made.threadExecutionWidth != 32) fail("the kernel " + kernel.key() + " does not run 32 lanes at a time", nil);
             if (static_cast<int>(made.maxTotalThreadsPerThreadgroup) < lanes) fail("the kernel " + kernel.key() + " needs too many registers", nil);
+            if (shared + made.staticThreadgroupMemoryLength > m->device.maxThreadgroupMemoryLength)
+              fail("the kernel " + kernel.key() + " needs too much threadgroup memory", nil);
             const std::lock_guard<std::mutex> lock(m->pipelines_mutex);
             m->pipelines[&pipe] = made;
           }
@@ -452,10 +453,11 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
     hurry(pipe);
 
   auto p = std::make_unique<Prepared>();
+  p->shared = shared;
   if (own)
-    p->lanes = MTLSizeMake(kernel.lanes, 1, 1), p->shared = aligned(kernel.constants[0], 16);
+    p->lanes = MTLSizeMake(kernel.lanes, 1, 1);
   else
-    p->lanes = MTLSizeMake(known->second.lanes[0], known->second.lanes[1], known->second.lanes[2]), p->shared = 0;
+    p->lanes = MTLSizeMake(known->second.lanes[0], known->second.lanes[1], known->second.lanes[2]);
   int buffers = 1, textures = 0;  // the first buffer has the arguments
   for (size_t i = 0; i < binds.size(); ++i) {
     const Bind& b = binds[i];

@@ -108,6 +108,7 @@ export function needs(adapter: GPUAdapter): GPUDeviceDescriptor {
       maxComputeWorkgroupStorageSize,
       maxStorageBufferBindingSize,
       maxBufferSize,
+      maxTextureDimension2D: adapter.limits.maxTextureDimension2D,
     },
   };
 }
@@ -162,13 +163,17 @@ export class Rife {
       nvidia: device.adapterInfo?.vendor === 'nvidia',
       fp16: rife.half,
       busy: options.busy ?? 140,
-      groupMemory: Math.min(device.limits.maxComputeWorkgroupStorageSize, 64 * device.limits.maxComputeInvocationsPerWorkgroup),
+      groupMemory: Math.min(
+        device.limits.maxComputeWorkgroupStorageSize,
+        64 * Math.min(device.limits.maxComputeInvocationsPerWorkgroup, device.limits.maxComputeWorkgroupSizeX),
+      ),
       sharedInBuffer: options.sharedInBuffer ?? fast!.shared_in === 'buffer',
       mapsInImages: options.mapsInImages ?? fast!.maps_in === 'images',
       chromaLocation: options.chromaLocation ?? 1,
     };
     rife.plan = await Plan.open(options.plan, options.model, options.video, settings, {
       buffer: (id, size) => {
+        if (size > device.limits.maxBufferSize) throw new Error(`a buffer of ${size} bytes exceeds maxBufferSize (${device.limits.maxBufferSize})`);
         const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
         rife.buffers.set(id, device.createBuffer({ size, usage }));
       },
@@ -473,6 +478,8 @@ export class Rife {
 
   private image(id: number, width: number, height: number, vkFormat: number, memory: number, at: number): void {
     if (!FORMATS[vkFormat]) throw new Error(`no texture format for ${vkFormat}`);
+    const limit = this.device.limits.maxTextureDimension2D;
+    if (Math.max(width, height) > limit) throw new Error(`a texture of ${width}x${height} exceeds maxTextureDimension2D (${limit})`);
     const given = vkFormat === 9 || vkFormat === 70; // a plane of a frame
     const format = given ? FORMATS[vkFormat] : this.format(FORMATS[vkFormat]);
     const usage = GPUTextureUsage.TEXTURE_BINDING | (given ? GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST : GPUTextureUsage.STORAGE_BINDING);
@@ -511,6 +518,9 @@ export class Rife {
         entries.push({ binding, resource: image.createView() });
       } else {
         const buffer = this.buffers.get(b.id)!;
+        const { maxUniformBufferBindingSize, maxStorageBufferBindingSize } = this.device.limits;
+        const limit = kind === 'uniform' ? maxUniformBufferBindingSize : maxStorageBufferBindingSize;
+        if (buffer.size - b.at > limit) throw new Error(`${role}: a ${kind} binding of ${buffer.size - b.at} bytes exceeds the limit of ${limit}`);
         buffer.label ||= role;
         entries.push({ binding, resource: { buffer, offset: b.at } });
       }
