@@ -37,38 +37,38 @@ Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` 
 
 | card | level | | mean | P95 | P99 | memory | arithmetic |
 |---|---|---|---:|---:|---:|---:|---:|
-| Quadro RTX 6000 (Turing) | 360 lines, block 3 | Vulkan | 0.533 | 0.538 | 0.540 | 21% | 3% |
+| Quadro RTX 6000 (Turing) | 360-4 | Vulkan | 0.533 | 0.538 | 0.540 | 21% | 3% |
 | | | CUDA | 0.502 | 0.507 | 0.513 | 22% | 4% |
-| | 480 lines, block 3 | Vulkan | 0.615 | 0.621 | 0.624 | 19% | 5% |
+| | 480-4 | Vulkan | 0.615 | 0.621 | 0.624 | 19% | 5% |
 | | | CUDA | 0.594 | 0.598 | 0.617 | 20% | 6% |
-| | 720 lines, block 3 | Vulkan | 0.762 | 0.768 | 0.769 | 20% | 10% |
+| | 720-4 | Vulkan | 0.762 | 0.768 | 0.769 | 20% | 10% |
 | | | CUDA | 0.701 | 0.709 | 0.718 | 21% | 10% |
-| | 720 lines, block 4 | Vulkan | 1.011 | 1.020 | 1.023 | 21% | 13% |
+| | 720-5 | Vulkan | 1.011 | 1.020 | 1.023 | 21% | 13% |
 | | | CUDA | 0.958 | 0.971 | 0.976 | 22% | 13% |
-| | all lines, block 4 | Vulkan | 1.677 | 1.696 | 1.703 | 31% | 17% |
+| | full-5 | Vulkan | 1.677 | 1.696 | 1.703 | 31% | 17% |
 | | | CUDA | 1.588 | 1.606 | 1.614 | 32% | 18% |
-| A40 (Ampere) | 360 lines, block 3 | Vulkan | 0.514 | 0.518 | 0.521 | 23% | 4% |
+| A40 (Ampere) | 360-4 | Vulkan | 0.514 | 0.518 | 0.521 | 23% | 4% |
 | | | CUDA | 0.484 | 0.486 | 0.487 | 25% | 4% |
-| | 480 lines, block 3 | Vulkan | 0.584 | 0.588 | 0.590 | 22% | 6% |
+| | 480-4 | Vulkan | 0.584 | 0.588 | 0.590 | 22% | 6% |
 | | | CUDA | 0.552 | 0.554 | 0.556 | 24% | 7% |
-| | 720 lines, block 3 | Vulkan | 0.722 | 0.726 | 0.729 | 23% | 11% |
+| | 720-4 | Vulkan | 0.722 | 0.726 | 0.729 | 23% | 11% |
 | | | CUDA | 0.675 | 0.678 | 0.680 | 24% | 11% |
-| | 720 lines, block 4 | Vulkan | 0.965 | 0.971 | 0.974 | 24% | 13% |
+| | 720-5 | Vulkan | 0.965 | 0.971 | 0.974 | 24% | 13% |
 | | | CUDA | 0.887 | 0.890 | 0.892 | 26% | 14% |
-| | all lines, block 4 | Vulkan | 1.633 | 1.646 | 1.653 | 35% | 18% |
+| | full-5 | Vulkan | 1.633 | 1.646 | 1.653 | 35% | 18% |
 | | | CUDA | 1.493 | 1.504 | 1.510 | 38% | 19% |
-| L40S (Ada) | 360 lines, block 3 | Vulkan | 0.284 | 0.286 | 0.287 | in the cache | 3% |
+| L40S (Ada) | 360-4 | Vulkan | 0.284 | 0.286 | 0.287 | in the cache | 3% |
 | | | CUDA | 0.273 | 0.274 | 0.275 | in the cache | 4% |
-| | 480 lines, block 3 | Vulkan | 0.321 | 0.323 | 0.324 | in the cache | 6% |
+| | 480-4 | Vulkan | 0.321 | 0.323 | 0.324 | in the cache | 6% |
 | | | CUDA | 0.302 | 0.304 | 0.304 | in the cache | 6% |
-| | 720 lines, block 3 | Vulkan | 0.381 | 0.383 | 0.384 | in the cache | 10% |
+| | 720-4 | Vulkan | 0.381 | 0.383 | 0.384 | in the cache | 10% |
 | | | CUDA | 0.358 | 0.359 | 0.360 | in the cache | 11% |
-| | 720 lines, block 4 | Vulkan | 0.519 | 0.521 | 0.522 | in the cache | 12% |
+| | 720-5 | Vulkan | 0.519 | 0.521 | 0.522 | in the cache | 12% |
 | | | CUDA | 0.471 | 0.473 | 0.473 | in the cache | 14% |
-| | all lines, block 4 | Vulkan | 0.849 | 0.854 | 0.857 | 5% | 17% |
+| | full-5 | Vulkan | 0.849 | 0.854 | 0.857 | 5% | 17% |
 | | | CUDA | 0.740 | 0.749 | 0.754 | 6% | 20% |
 
-The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720 lines and block 4, Vulkan -> CUDA in us: the encoder 130 -> 107 on the Quadro, 113 -> 82 on the A40 and 48 -> 41 on the
+The L40S has a last cache of 96 MB, which holds a frame's maps. Largest differences, 720-5, Vulkan -> CUDA in us: the encoder 130 -> 107 on the Quadro, 113 -> 82 on the A40 and 48 -> 41 on the
 L40S, the 8 ResConvs of block 4 195 -> 178, 164 -> 157 and 102 -> 96 (before the Quadro's went through group memory: now 156 and 164). The ResConvs of the small blocks 0 to 3 take 7, 20 and 16% longer than with Vulkan.
 Blackwell (RTX PRO 6000) was tested for right pictures.
 Opening takes 0.1 s, also the first time: the kernels are compiled already. With Vulkan the driver compiles them once, which takes about a second.

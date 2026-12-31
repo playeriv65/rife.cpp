@@ -70,12 +70,12 @@ const figure = (heading: string, name: string, column = 1) => {
 
 const FRAMES = 'One new 1080p frame';
 export const method = 'one-new-1080p-frame-ms';
-const LEVELS = ['original weights', 'all/4', '720/4', '720/3', '480/3', '360/3']; // the columns of that table
+const LEVELS = ['original weights', 'full-5', '720-5', '720-4', '480-4', '360-4']; // the columns of that table
 const on = (device: string, level: string) => Number(figure(FRAMES, device, LEVELS.indexOf(level) + 1));
 
 // A film in 4K on a GPU in a processor, what a phone takes in the player with 1080p, and the package for the command line under Windows, program and model
-export const laptop4K = figure('In use', '4K, `720/3`, timed as the 1080p frames above', 2);
-export const phoneWatts = figure('Power', "OnePlus 15, RIFE Kit's player, 1080p from 24 to 60, `720/4`, GPU and DSP, on battery");
+export const laptop4K = figure('In use', '4K, `720-4`, timed as the 1080p frames above', 2);
+export const phoneWatts = figure('Power', "OnePlus 15, RIFE Kit's player, 1080p from 24 to 60, `720-5`, GPU and DSP, on battery");
 export const packageSize = Number(figure('Sizes', 'download: program, with model')).toFixed(0);
 
 // Other engines and rife.cpp on one graphics card
@@ -85,21 +85,21 @@ export const compared = {
     .map((name) => ({ name, ms: Number(figure('Beside other engines', name)) }))
     .sort((a, b) => b.ms - a.ms),
   same: on(QUADRO, 'original weights'),
-  quality: on(QUADRO, '720/4'),
-  balanced: on(QUADRO, '720/3'),
+  quality: on(QUADRO, '720-5'),
+  balanced: on(QUADRO, '720-4'),
 };
 
 // The three presets as they are where nobody has timed the GPU (docs/levels.md)
 export const presets = (
   [
-    [360, 3],
-    [720, 3],
+    [360, 4],
     [720, 4],
+    [720, 5],
   ] as const
-).map(([lines, block]) => ({ lines, block, ms: on('Radeon 780M', `${lines}/${block}`) }));
+).map(([lines, runs]) => ({ lines, runs, ms: on('Radeon 780M', `${lines}-${runs}`) }));
 
 // The second of them on three devices
-export const speeds = [QUADRO, 'Radeon 780M', 'Snapdragon 8 Elite Gen 5'].map((row) => ({ device: row.replace(', Vulkan', ''), ms: on(row, '720/3') }));
+export const speeds = [QUADRO, 'Radeon 780M', 'Snapdragon 8 Elite Gen 5'].map((row) => ({ device: row.replace(', Vulkan', ''), ms: on(row, '720-4') }));
 
 // Where RIFE Kit runs in the browser: a folder of this site, or a site of its own
 export const kit = process.env['RIFE_KIT'] ?? '/kit/';

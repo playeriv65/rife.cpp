@@ -95,8 +95,8 @@ filters of the blocks 0 and 1.
 
 | | products | GPU: sampling and output, measured | with 0.5 to 1.5 ms for HVX and DMA | the GPU alone today |
 |---|---:|---:|---:|---:|
-| 480 lines, block 3 | 1.1 ms | 4.3 ms | 6 ms | 30 ms |
-| 720 lines, block 3 | 2.4 ms | about 5 ms | 9 ms | 56 ms |
+| 480-4 | 1.1 ms | 4.3 ms | 6 ms | 30 ms |
+| 720-4 | 2.4 ms | about 5 ms | 9 ms | 56 ms |
 
 The blocks 0 and 1 in fp16 on HVX would take 3 ms at 480 lines instead of 0.1.
 
@@ -106,25 +106,25 @@ The published model (`rife-4.25-lite-enhanced` of 2026-12-23), 1080p, bear of DA
 63.2 with the GPU alone.
 
 ms from the submission to the end of the work. At full load it is one new frame with one output, and the GPU runs at 1225 MHz; "24 to 60" is `bench --play 24` with the GPU at 700 MHz at most, all the
-work between two frames of the film, for which there are 41.7 ms (480 of them, 240 at 360/3; none was late):
+work between two frames of the film, for which there are 41.7 ms (480 of them, 240 at 360-4; none was late):
 
 | level | | mean | P90 | P95 | P99 | max |
 |---|---|---:|---:|---:|---:|---:|
-| 360/3, full load | GPU alone | 3.05 | 3.31 | 3.56 | 6.48 | 10.2 |
+| 360-4, full load | GPU alone | 3.05 | 3.31 | 3.56 | 6.48 | 10.2 |
 | | GPU and DSP | **2.39** | 2.60 | 2.64 | 2.74 | 4.2 |
-| 720/3, full load | GPU alone | 5.29 | 5.67 | 8.04 | 8.58 | 9.9 |
+| 720-4, full load | GPU alone | 5.29 | 5.67 | 8.04 | 8.58 | 9.9 |
 | | GPU and DSP | **3.60** | 3.79 | 3.85 | 3.95 | 4.2 |
-| 720/4, full load | GPU alone | 7.64 | 9.99 | 10.3 | 10.9 | 12.5 |
+| 720-5, full load | GPU alone | 7.64 | 9.99 | 10.3 | 10.9 | 12.5 |
 | | GPU and DSP | **4.97** | 5.01 | 5.06 | 5.18 | 5.4 |
-| 360/3, 24 to 60 | GPU alone | 10.6 | 13.1 | 14.0 | 16.4 | 24.3 |
+| 360-4, 24 to 60 | GPU alone | 10.6 | 13.1 | 14.0 | 16.4 | 24.3 |
 | | GPU and DSP | **7.0** | 7.3 | 7.6 | 9.4 | 16.3 |
-| 720/3, 24 to 60 | GPU alone | 14.8 | 18.2 | 19.3 | 22.0 | 28.2 |
+| 720-4, 24 to 60 | GPU alone | 14.8 | 18.2 | 19.3 | 22.0 | 28.2 |
 | | GPU and DSP | **8.5** | 8.8 | 9.0 | 11.3 | 20.6 |
-| 720/4, 24 to 60 | GPU alone | 20.3 | 23.2 | 23.7 | 26.6 | 27.9 |
+| 720-5, 24 to 60 | GPU alone | 20.3 | 23.2 | 23.7 | 26.6 | 27.9 |
 | | GPU and DSP | **10.1** | 10.4 | 10.6 | 12.8 | 18.1 |
 
 (P90 to P99 of "24 to 60": the worse one of two times 10 s.) The processor works 80 to 160 ms per second instead of 30 to 50: a thread waits for the DSP. A network with means as inputs and 4 ResConvs
-in block 4, not the published one: 3.72 and 4.79 ms at full load, 720/3 and 720/4.
+in block 4, not the published one: 3.72 and 4.79 ms at full load, 720-4 and 720-5.
 
 At 4K with 1080 lines and a network with means as inputs and 4 ResConvs in block 4, at full load, one new frame with one output, 2026-12-29:
 
@@ -142,22 +142,22 @@ frame, of which there are 41.7; none was late. 720 lines: 1080p, the published m
 
 | level | GPU at most | | W | mean | P90 | P95 | P99 | max |
 |---|---:|---|---:|---:|---:|---:|---:|---:|
-| 360/3 | 700 MHz | GPU alone | 0.51 (0.59, 0.43) | 10.5 | 12.8 | 13.8 | 15.8 | 29.5 |
+| 360-4 | 700 MHz | GPU alone | 0.51 (0.59, 0.43) | 10.5 | 12.8 | 13.8 | 15.8 | 29.5 |
 | | | GPU and DSP | 0.55 (0.54, 0.57) | 7.0 | 7.3 | 7.6 | 9.4 | 16.1 |
-| 720/3 | 700 MHz | GPU alone | 0.67 (0.68, 0.66) | 15.0 | 17.8 | 18.8 | 20.7 | 29.5 |
+| 720-4 | 700 MHz | GPU alone | 0.67 (0.68, 0.66) | 15.0 | 17.8 | 18.8 | 20.7 | 29.5 |
 | | | GPU and DSP | 0.73 (0.78, 0.68) | 8.5 | 8.8 | 8.9 | 10.0 | 17.4 |
 | | 1200 MHz | GPU alone | 1.48 (1.42, 1.54) | 8.6 | 11.7 | 12.4 | 15.2 | 29.0 |
 | | | GPU and DSP | 1.16 (1.04, 1.27) | 5.5 | 5.9 | 6.1 | 7.2 | 16.5 |
-| 720/4 | 700 MHz | GPU alone | 1.10 (1.09, 1.10) | 20.1 | 23.0 | 23.4 | 25.0 | 31.5 |
+| 720-5 | 700 MHz | GPU alone | 1.10 (1.09, 1.10) | 20.1 | 23.0 | 23.4 | 25.0 | 31.5 |
 | | | GPU and DSP | 0.96 (1.00, 0.93) | 10.1 | 10.4 | 10.9 | 12.6 | 19.0 |
 | | 1200 MHz | GPU alone | 2.32 (2.27, 2.36) | 11.2 | 14.0 | 14.7 | 17.3 | 29.3 |
 | | | GPU and DSP | 1.44 (1.36, 1.52) | 6.9 | 7.2 | 7.4 | 8.9 | 21.4 |
-| 1080/3, 4K | 700 MHz | GPU alone | 2.30 (2.33, 2.28) | 30.2 | 33.5 | 34.3 | 36.5 | 37.6 |
+| 1080-4, 4K | 700 MHz | GPU alone | 2.30 (2.33, 2.28) | 30.2 | 33.5 | 34.3 | 36.5 | 37.6 |
 | | | GPU and DSP | 2.12 (2.14, 2.11) | 20.7 | 21.6 | 22.4 | 24.2 | 25.3 |
 | | 1200 MHz | GPU alone | 3.96 (3.84, 4.08) | 16.8 | 19.6 | 21.0 | 23.0 | 40.7 |
 | | | GPU and DSP | 3.21 (3.24, 3.17) | 12.4 | 12.6 | 12.9 | 14.4 | 25.9 |
 
-- At 700 MHz the DSP saves little power: 13% at 720/4, 8% at 4K, nothing at 720/3 and 360/3, where the difference is that of the passes. At 1200 MHz it saves 19 to 38%.
+- At 700 MHz the DSP saves little power: 13% at 720-5, 8% at 4K, nothing at 720-4 and 360-4, where the difference is that of the passes. At 1200 MHz it saves 19 to 38%.
 - 700 MHz takes less than 1200 MHz at every level, with the DSP or without it.
 - What the DSP always gives is time: 26 to 50% less in the mean, 34 to 53% at P99.
 
@@ -196,7 +196,7 @@ frame, of which there are 41.7; none was late. 720 lines: 1080p, the published m
 
 A picture must be 512 to about 2000 columns wide with its padding, and its maps and the largest layer must fit the on-chip memory. `Hexagon::fits` asks the DSP; pictures without room are computed by the
 GPU alone. In 8 MB there is room for 1080 lines of a 4K video (16:9), tried with the network with means. In 4 MB, tried on the OnePlus 15 with `bench --on-chip`, the published model at 1080p has room at 360 lines, at the same speed (2.43 ms
-per new frame and output, P99 2.77), and none at 720 lines: those need 6 MB (3.71 and 5.14 ms with block 3 and 4, as with 8 MB). `bench` then says `"room": false` and computes with the GPU alone.
+per new frame and output, P99 2.77), and none at 720 lines: those need 6 MB (3.71 ms at 720-4 and 5.14 at 720-5, as with 8 MB). `bench` then says `"room": false` and computes with the GPU alone.
 
 ## Where the instructions are documented
 
