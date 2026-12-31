@@ -17,7 +17,20 @@ import pytest
 import reference
 import sampler
 import torch
-from cases import AVERAGED, CALLS, CASES, LUMA_ONLY, compare, pictures, psnr, untrained
+from cases import (
+    AVERAGED,
+    CALLS,
+    CASES,
+    LUMA_ONLY,
+    WIDTHS,
+    check_width,
+    compare,
+    pictures,
+    psnr,
+    untrained,
+    width_frames,
+    width_model,
+)
 from codes import write_codes
 from conftest import ABOUT, BACKEND, GPU, LAVAPIPE, ROOT, built, random_state
 from convert import checked, layers, write
@@ -98,6 +111,22 @@ def test_every_case(request, engine, tmp_path, case):
                 yield [network.interpolate(a, b, t, level) for level, t in CALLS]
 
     compare(request, 'processor' if isinstance(engine, OnProcessor) else BACKEND, case, make)
+
+
+@pytest.mark.parametrize('engine', [None] if GPU else ['16', '16 fp32', 'cpu'], indirect=True)
+@pytest.mark.parametrize('bits', [8, 10])
+@pytest.mark.parametrize('format', ['rgb', '444', '420'])
+def test_every_case_of_width(engine, tmp_path, bits, format):
+    """A row of coefficients can end in the middle of a four-texel store."""
+    model = width_model(tmp_path / 'width.gguf')
+    net = Reference(model)
+    sub, rgb = format == '420', format == 'rgb'
+    for w in WIDTHS:
+        films = width_frames(w, bits, sub)
+        video = Video(w, 16, bits, sub, sub, rgb)
+        with engine.open(model, video, gpu=engine.gpu(GPU) if GPU else 0, cache=tmp_path, off=ALL_PARTS) as network:
+            made = network.interpolate(*(frame(f, i, full_range=True) for i, f in enumerate(films)), 0.5, 0)
+        check_width(net, films, made, bits, rgb)
 
 
 @pytest.mark.parametrize('colours, size', [(1, None), (3, None), (3, (128, 256)), (3, (192, 256))])

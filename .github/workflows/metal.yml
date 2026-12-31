@@ -56,7 +56,7 @@ jobs:
         run: |
           build/rife device.describe backend=vulkan
           export RIFE_GPU=$(build/rife device.list backend=vulkan | python3 -c 'import json, sys; print(json.load(sys.stdin)["items"][0]["uuid"])') RIFE_BACKEND=vulkan
-          .venv/bin/python -m pytest -q -ra -m engine tests/test_engine.py --durations=5 -k 'every_case or layer or memory_of_their_own'
+          .venv/bin/python -m pytest -q -ra -m engine tests/test_engine.py --durations=5 -k 'every_case or layer or memory_of_their_own or of_width'
           build/bench_vulkan build/models/rife-4.25-lite-enhanced-20261223.gguf clip.bin --seconds 0.1 | grep check
       - name: One after the other in the program, and in Python
         run: |

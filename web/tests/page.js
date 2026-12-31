@@ -103,7 +103,7 @@ export function planes(rife, data) {
   return (_, textures) =>
     textures.forEach((texture, i) => {
       const { width, height } = rife.planes[i];
-      rife.device.queue.writeTexture({ texture }, parts[i], { bytesPerRow: width }, [width, height]);
+      rife.device.queue.writeTexture({ texture }, parts[i], { bytesPerRow: width * data.BYTES_PER_ELEMENT }, [width, height]);
     });
 }
 
@@ -116,16 +116,16 @@ function stored(rife, data) {
   return (encoder, to) => textures.forEach((texture, i) => encoder.copyTextureToTexture({ texture }, { texture: to[i] }, [texture.width, texture.height]));
 }
 
-async function read(rife, call) {
+async function read(rife, call, sample = 1) {
   const { size } = rife.output;
   const host = rife.device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   await call((encoder) => encoder.copyBufferToBuffer(rife.output, 0, host, 0, size));
   await host.mapAsync(GPUMapMode.READ);
   const all = new Uint8Array(host.getMappedRange());
-  const made = new Uint8Array(rife.planes.reduce((n, p) => n + p.width * p.height, 0));
+  const made = new Uint8Array(sample * rife.planes.reduce((n, p) => n + p.width * p.height, 0));
   let to = 0;
   for (const { width, height, at, words } of rife.planes)
-    for (let y = 0; y < height; ++y, to += width) made.set(all.subarray(4 * (at + y * words), 4 * (at + y * words) + width), to);
+    for (let y = 0; y < height; ++y, to += width * sample) made.set(all.subarray(4 * (at + y * words), 4 * (at + y * words) + width * sample), to);
   host.destroy();
   return made;
 }
@@ -166,6 +166,28 @@ async function answer(folder, rife, count, calls, first) {
     await fetch(`${folder}/out/${first + i}`, { method: 'PUT', body: made });
   }
   return first + calls.length;
+}
+
+// Each width needs a plan of its own. Keep one device and release each network after its picture.
+export async function widths(folder, sizes, bits, rgb, off) {
+  const gpu = await device();
+  const model = await bytes(`${folder}/model.gguf`),
+    plan = await WebAssembly.compileStreaming(fetch('/dist/plan.wasm'));
+  for (const width of sizes) {
+    const video = { width, height: 16, bits, rgb };
+    const rife = await Rife.open(gpu, { video, model, plan, fullRange: true, chromaLocation: 0, sharedInBuffer: true, realtime: false, off });
+    await rife.prepare(0);
+    const frames = [];
+    for (const id of [0, 1]) {
+      const data = await bytes(`${folder}/${width}-${id}`);
+      frames.push({ id, source: planes(rife, bits === 8 ? new Uint8Array(data) : new Float16Array(data)) });
+    }
+    const made = await read(rife, (record) => rife.interpolate(frames[0], frames[1], 0.5, 0, record), bits === 8 ? 1 : 2);
+    await fetch(`${folder}/out/${width}`, { method: 'PUT', body: made });
+    rife.destroy();
+  }
+  gpu.destroy();
+  return sizes.length;
 }
 
 export async function gpu() {

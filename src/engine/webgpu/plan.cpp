@@ -74,7 +74,8 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   size_t end = 0;
   for (const Texel& t : texels) {
     Img i;
-    i.w = w, i.h = h, i.texel = t.bytes, i.at = end, i.pitch = static_cast<size_t>(tiles(w * t.bytes, 16)) * 16;
+    // The plan names buffer kernels for rows of four texels. WebGPU writes the images directly.
+    i.w = w, i.h = h, i.texel = t.bytes, i.at = end, i.pitch = aligned(static_cast<size_t>(w) * t.bytes, std::max(16, 4 * t.bytes));
     end += i.pitch * h;
     all.push_back(i);
   }

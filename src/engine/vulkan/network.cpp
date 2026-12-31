@@ -99,9 +99,7 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
     for (Slot& s : slot) {
       const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
       const int texel = 1 << together(i), h = plane[i].size.h, w = plane[i].size.w;
-      const Img& c = s.coefficients[i] = vk.images(w, h, {{formats[together(i) - 1], texel}}, &s.coefficients_memory[i])[0];
-      const size_t four = 4 * static_cast<size_t>(texel);
-      if (c.pitch % four || c.pitch < ::tiles(w, 4) * four) vk.refuse("its images do not have whole groups of four texels per row");
+      s.coefficients[i] = vk.images(w, h, {{formats[together(i) - 1], texel}}, &s.coefficients_memory[i])[0];
     }
   for (int l = 0; l < 3; ++l) {
     const int h = ::tiles(v.height, 1 << l), w = ::tiles(v.width, 1 << l);
@@ -217,10 +215,20 @@ Program Frames::prepare(int s) {
     const Size n = plane[i].size;
     std::vector<Bind> binds;
     for (int k = 0; k < 3; ++k) binds.emplace_back(f.plane[std::min(i + k, 2)], linear);
-    binds.emplace_back(f.coefficients_memory[i]);
-    const CoefficientArgs c = {n.h, n.w, static_cast<int>(f.coefficients[i].pitch / (together(i) == 1 ? 8 : 16)), gain};
-    p.push_back(
-        vk_.launch("coefficients_" + std::to_string(together(i)), "coefficients", binds, c, ::tiles(n.w, COEFFICIENTS_W), ::tiles(n.h, COEFFICIENTS_H)));
+    // Buffer stores write four texels at once, including any past the right edge. Otherwise write the image one texel at a time.
+    const Img& to = f.coefficients[i];
+    const size_t four = 4 * static_cast<size_t>(to.texel);
+    const auto fits = [&](size_t pitch) { return pitch % four == 0 && pitch >= ::tiles(n.w, 4) * four; };
+#ifdef RIFE_EMULATED
+    // Also try rows aligned to 16 bytes or with no padding. The buffer itself still has the real driver's pitch.
+    const bool packed_rows = fits(to.pitch) && fits(aligned(static_cast<size_t>(n.w) * to.texel, vk_.d.fp32 ? 1 : 16));
+#else
+    const bool packed_rows = fits(to.pitch);
+#endif
+    binds.push_back(packed_rows ? Bind(f.coefficients_memory[i]) : Bind(to));
+    const CoefficientArgs c = {n.h, n.w, static_cast<int>(to.pitch / (together(i) == 1 ? 8 : 16)), gain};
+    const std::string kernel = "coefficients_" + std::to_string(together(i)) + (packed_rows ? "" : "_image");
+    p.push_back(vk_.launch(kernel, "coefficients", binds, c, ::tiles(n.w, COEFFICIENTS_W), ::tiles(n.h, COEFFICIENTS_H)));
   }
   return p;
 }
