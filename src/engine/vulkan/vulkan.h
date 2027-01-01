@@ -166,7 +166,7 @@ class Vulkan {
     shared_.size = size;
   }
   bool staged() const { return !shared_.m; }
-  void discard_import();  // FastRPC refused it before any bindings
+  void discard_import();  // FastRPC refused it or the transfer probe failed
 #endif
   bool sharing = false;
   Buf shared_buffer(size_t size);
@@ -351,7 +351,7 @@ class Vulkan {
     uint32_t type = 0;
   } shared_;
 #ifdef RIFE_HEXAGON
-  bool dma_buf_ = false;
+  bool memory_fd_ = false, dma_buf_ = false;
 #endif
   PFN_vkCmdBindTileMemoryQCOM CmdBindTileMemoryQCOM = nullptr;
 

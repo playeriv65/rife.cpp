@@ -19,6 +19,7 @@
 #include "../src/core/warm_up.h"
 #include "../src/engine/copies.h"
 #include "../src/engine/vulkan/compiler.h"
+#include "../src/engine/vulkan/hexagon/dsp/calls.h"
 #include "../src/engine/vulkan/hexagon/relay.h"
 #include "../src/engine/vulkan/steps.h"
 #include "../src/engine/vulkan/unpack.h"
@@ -302,4 +303,20 @@ EXPORT int too_large(int add) { return INT_MAX + add; }
 
 EXPORT int faster_with_dsp(const double* gpu, const double* dsp) {
   return faster_with_hexagon([&](bool both) { return both ? *dsp++ : *gpu++; });
+}
+
+EXPORT int shared_patterns() {
+  uint8_t p[PROBE_BYTES];
+  for (unsigned i = 0; i < 4; ++i) {
+    probe_fill(p, i);
+    if (!probe_matches(p, i)) return 0;
+    for (unsigned j = 0; j < 4; ++j)
+      if (j != i && probe_matches(p, j)) return 0;
+    for (const size_t at : {size_t{0}, sizeof(p) / 2, sizeof(p) - 1}) {
+      p[at] ^= 1;
+      if (probe_matches(p, i)) return 0;
+      p[at] ^= 1;
+    }
+  }
+  return 1;
 }

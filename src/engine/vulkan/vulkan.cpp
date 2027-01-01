@@ -618,7 +618,8 @@ void Vulkan::create_device() {
     want(e);
 
 #ifdef RIFE_HEXAGON
-  dma_buf_ = driver.has("VK_KHR_external_memory_fd") && driver.has("VK_EXT_external_memory_dma_buf");
+  memory_fd_ = driver.has("VK_KHR_external_memory_fd");
+  dma_buf_ = driver.has("VK_EXT_external_memory_dma_buf");
 #endif
   auto& f = wanted.f;
   VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR fe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR};
@@ -1065,7 +1066,9 @@ static constexpr VkBufferUsageFlags kSharedUsage = VK_BUFFER_USAGE_STORAGE_BUFFE
 
 #ifdef RIFE_HEXAGON
 void Vulkan::require_import() const {
-  if (!dma_buf_) refuse("no VK_EXT_external_memory_dma_buf");
+  if (!memory_fd_) refuse("no VK_KHR_external_memory_fd");
+  // Experimental: an undeclared handle type cannot be qualified by the extension query.
+  if (!dma_buf_) return;
   INSTANCE(GetPhysicalDeviceExternalBufferProperties);
   const VkPhysicalDeviceExternalBufferInfo info = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO, nullptr, 0, kSharedUsage,
                                                    VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
@@ -1129,7 +1132,7 @@ std::string Vulkan::share(int dma_buf, size_t size) {
     if (result == VK_SUCCESS) {
       memory_.push_back(shared_.m);
       shared_.size = size, shared_.used = 0, shared_.type = i;
-      return std::string(detail) + " type=" + std::to_string(i) + (images ? " direct" : " direct (external linear images not advertised)");
+      return std::string(detail) + " type=" + std::to_string(i) + (dma_buf_ ? "" : " undeclared") + (images ? "" : " (external linear images not advertised)");
     }
     close(fd.fd);  // only success transfers ownership
   }

@@ -12,6 +12,7 @@
 #include "../../../core/failure.h"
 
 extern "C" {
+#include "dsp/calls.h"
 #include "dsp/net.h"
 }
 
@@ -102,13 +103,29 @@ struct HexagonNetwork::Events {
   VkEvent features[SLOTS] = {}, blocks[MAX_BLOCKS] = {};
 };
 
+// Before installing weights, reuse the first 16 KiB of the actual allocation. Neither direction uses the CPU mapping of rpcmem.
+static void probe_import(Vulkan& vk, const Hexagon& dsp, const Buf& host) {
+  const Buf shared = vk.shared_view(0, PROBE_BYTES);
+  auto* bytes = reinterpret_cast<uint8_t*>(host.host);
+  const VkBufferCopy region = {0, 0, PROBE_BYTES};
+  for (unsigned round = 0; round < 2; ++round) {
+    probe_fill(bytes, 2 * round);
+    vk.run([&](VkCommandBuffer c) { vk.CmdCopyBuffer(c, host.b, shared.b, 1, &region); });
+    dsp.probe(round);
+    vk.run([&](VkCommandBuffer c) { vk.CmdCopyBuffer(c, shared.b, host.b, 1, &region); });
+    if (!probe_matches(bytes, 2 * round + 1)) throw Failure(RIFE_FAILED, "DSP to GPU probe");
+  }
+}
+
 void HexagonNetwork::share(Vulkan& vk, Hexagon& dsp, size_t bytes, const std::vector<uint16_t>& filters) {
   const size_t length = filters.size() * sizeof(uint16_t);
   using Heap = Hexagon::Heap;
   std::string why;
-  bool direct = false;
+  bool direct = false, mapped = false;
+  Buf host;
   try {
     vk.require_import();
+    host = vk.buffer(PROBE_BYTES, true);
     direct = true;
   } catch (const Failure& e) {
     why = e.what();
@@ -123,22 +140,28 @@ void HexagonNetwork::share(Vulkan& vk, Hexagon& dsp, size_t bytes, const std::ve
         why += vk.share(dsp.dma_buf, dsp.size);
         imported = true;
         dsp.map();
+        mapped = true;
+        probe_import(vk, dsp, host);
+        why += " direct (2 x 16384 bytes each way verified)";
         direct = true;
         break;
       } catch (const DspFailure&) {
         throw;  // the setup call timed out and ended the DSP process
       } catch (const Failure& e) {
         if (imported) vk.discard_import(), why += ": ";
-        dsp.release();
         why += e.what();
         direct = false;
+        if (mapped) break;  // keep the FastRPC mapping for staged transfers
+        dsp.release();
       }
     }
   if (!direct) {
-    dsp.allocate(bytes + length, Heap::uncached);
-    dsp.map();
+    if (!mapped) {
+      dsp.allocate(bytes + length, Heap::uncached);
+      dsp.map();
+    }
     vk.stage(dsp.size);
-    why += ", CPU copies via coherent Vulkan buffers and uncached rpcmem";
+    why += ", CPU copies via coherent Vulkan buffers and rpcmem";
     why += dsp.stage_latency();
   }
   dsp.shared_diagnostic = why;

@@ -228,6 +228,11 @@ void Hexagon::map() {
   check(call(session_, CALL_MAP, &map, sizeof(map)), "shared memory");
 }
 
+void Hexagon::probe(unsigned round) const {
+  const ProbeCall c = {static_cast<uint32_t>(dma_buf), round};
+  check(call(session_, CALL_PROBE, &c, sizeof(c)), "GPU to DSP probe");
+}
+
 Hexagon::~Hexagon() {
   if (session_) end_session(session_);
   release();

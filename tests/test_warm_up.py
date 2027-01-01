@@ -155,3 +155,7 @@ def test_dsp_must_beat_the_gpu_after_warmup(core):
     gpu = doubles([500, 10, 11, 9])
     for dsp, faster in [([1, 15, 12, 8], 0), ([1, 10, 10, 10], 0), ([900, 9, 8, 80], 1)]:
         assert core.faster_with_dsp(gpu, doubles(dsp)) == faster
+
+
+def test_shared_probe_rejects_stale_data_and_partial_writes(core):
+    assert core.shared_patterns()

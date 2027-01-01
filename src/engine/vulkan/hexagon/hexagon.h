@@ -31,6 +31,7 @@ class Hexagon {
   enum class Heap { cached, uncached };
   void allocate(size_t bytes, Heap heap);
   void map();
+  void probe(unsigned round) const;
   void release();
   int load(size_t description);  // a NetDesc at this byte of the memory: the number of the network
   // Stages first .. last of it: 0 is the encoder for the frame in `slot`, k + 1 block k. Returns when they are done; us: dsp/net.h

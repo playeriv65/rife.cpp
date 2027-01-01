@@ -17,6 +17,26 @@ static void stop(void) {
   atomic_store(&owner, 0);
 }
 static int map(const MapCall* c) { return rt_map(c->fd, c->size); }
+// Use the same DMA path as the network. The setup call has a host watchdog.
+static void copy_probe(void* dst, const void* src) {
+  volatile Dma d;
+  dma_set(&d, dst, src, PROBE_BYTES, 1, PROBE_BYTES, PROBE_BYTES);
+  dma_start(&d);
+  do {
+    unsigned status;
+    asm volatile("%0 = dmpoll" : "=r"(status) : : "memory");
+  } while (!d.done);
+  asm_sync();
+}
+static int probe(const ProbeCall* c) {
+  uint8_t* p = rt_ptr(c->fd);
+  if (!p || rt.vtcm_size < PROBE_BYTES || c->round > 1) return AEE_EBADPARM;
+  copy_probe(rt.vtcm, p);
+  if (!probe_matches(rt.vtcm, 2 * c->round)) return AEE_EFAILED;
+  probe_fill(rt.vtcm, 2 * c->round + 1);
+  copy_probe(p, rt.vtcm);
+  return 0;
+}
 static int load(const LoadCall* c, int32_t* index) {
   uint8_t* p = rt_ptr(c->fd);
   *index = p ? net_load(p, (const NetDesc*)(p + c->desc)) : -1;
@@ -43,14 +63,15 @@ __attribute__((visibility("default"))) int rife_dsp_skel_handle_invoke(remote_ha
   union {
     StartCall start;
     MapCall map;
+    ProbeCall probe;
     LoadCall load;
     RunCall run;
     NetDesc fits;
   } c;
   static const uint16_t sizes[][2] = {
-      [CALL_START] = {sizeof(c.start)},  [CALL_MATRIX] = {0, 4},      [CALL_MAP] = {sizeof(c.map)}, [CALL_FITS] = {sizeof(c.fits), 4},
-      [CALL_LOAD] = {sizeof(c.load), 4}, [CALL_RUN] = {sizeof(c.run)}};
-  if (method < CALL_START || method > CALL_RUN || in.nLen != sizes[method][0] || (method != CALL_RUN && out.nLen != sizes[method][1])) return AEE_EBADPARM;
+      [CALL_START] = {sizeof(c.start)},  [CALL_MATRIX] = {0, 4},           [CALL_MAP] = {sizeof(c.map)}, [CALL_FITS] = {sizeof(c.fits), 4},
+      [CALL_LOAD] = {sizeof(c.load), 4}, [CALL_PROBE] = {sizeof(c.probe)}, [CALL_RUN] = {sizeof(c.run)}};
+  if (method < CALL_START || method > CALL_PROBE || in.nLen != sizes[method][0] || (method != CALL_RUN && out.nLen != sizes[method][1])) return AEE_EBADPARM;
   if (method != CALL_START && h != owner) return AEE_EBADSTATE;
   memcpy(&c, in.pv, in.nLen);
   switch (method) {
@@ -64,6 +85,8 @@ __attribute__((visibility("default"))) int rife_dsp_skel_handle_invoke(remote_ha
     case CALL_FITS:
       *(int32_t*)out.pv = net_fits(&c.fits);
       return 0;
+    case CALL_PROBE:
+      return probe(&c.probe);
     case CALL_LOAD:
       return load(&c.load, out.pv);
     default:

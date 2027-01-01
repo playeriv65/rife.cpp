@@ -1,4 +1,5 @@
 #include "rt.h"
+#include "calls.h"
 
 #include <limits.h>
 #include <stdlib.h>
@@ -154,6 +155,7 @@ static struct Map* find(int fd) {
   return 0;
 }
 int rt_map(int fd, uint32_t size) {
+  if (size < PROBE_BYTES) return AEE_EBADPARM;
   struct Map* m = 0;
   for (int i = 0; !m && i < MAPS; ++i)
     if (!maps[i].size) m = &maps[i];

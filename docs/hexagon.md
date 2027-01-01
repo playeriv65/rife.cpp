@@ -34,7 +34,12 @@ common, excluding protected and lazily allocated types. The bench reports the ex
 takes a DMA buffer descriptor. Neither an [opaque Vulkan fd](https://docs.vulkan.org/refpages/latest/refpages/source/VkExternalMemoryHandleTypeFlagBits.html)
 nor the [Android hardware buffer API](https://developer.android.com/ndk/reference/group/a-hardware-buffer) supplies that contract.
 
-Without a usable import, the CPU copies between uncached rpcmem and host-visible, coherent Vulkan buffers. The GPU submits the input with a
+This experimental branch also attempts the DMA-BUF handle with VK_KHR_external_memory_fd alone, outside the advertised Vulkan contract.
+Before the usual picture check the GPU writes a pattern to the first 16 KiB of the imported allocation. DSP DMA reads it into VTCM,
+checks every byte and writes a different pattern back. A GPU copy reads the reply for comparison. The test repeats with changed
+contents in both directions. A mismatch leaves the mapped allocation to the staged path.
+
+Without a usable import, the CPU copies between rpcmem and host-visible, coherent Vulkan buffers. The GPU submits the input with a
 [barrier](https://docs.vulkan.org/spec/latest/chapters/synchronization.html#synchronization-pipeline-barriers) for host access. The submitter
 [waits for its fence](https://docs.vulkan.org/refpages/latest/refpages/source/vkWaitForFences.html) before the copy. Each DSP call covers one
 encoder or one block and returns after the DMA workers finish. The submitter copies the result before submitting the next GPU commands.
