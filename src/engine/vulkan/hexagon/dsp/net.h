@@ -21,6 +21,7 @@ typedef struct NetDesc {
   // Output: flow (4 fp16 per pixel of the block's grid), mask (1), features (2 planes of 4). The full-resolution block has no features, and the rest on a
   // quarter of its grid
   Plane flow[MAX_BLOCKS], mask[MAX_BLOCKS], g[MAX_BLOCKS][2];
+  int32_t head_rows;  // rows per dispatch of the final input, zero when a fence separates every stage
 } NetDesc;
 
 // Words of the shared buffer behind NetDesc by which GPU and DSP wait for each other; each has a cache line of its own. The host clears them before the GPU
@@ -36,10 +37,11 @@ enum {
 };
 // WORD_LUMA, from the GPU, and WORD_FEATURES, from the DSP: 1 when they are there.
 // WORD_OUTPUT, from the DSP: k + 1 when the output of block k is there.
-// WORD_INPUT, from the GPU: k + 1 when the input of the coarse block k is there. That of a full-resolution block comes in strips of HEAD_ROWS rows, a multiple
-// of the 15 of a group of head.slang, and each counts one more, so that the DSP can work behind the GPU
-enum { HEAD_ROWS = 45 };
-static inline int input_word(const NetDesc* d, int k, int row) { return k + 1 + (d->scale[k] == 1 ? row / HEAD_ROWS : 0); }
+// The GPU publishes a new input after each coarse block and each complete group of rows of the last block.
+static inline int input_word(const NetDesc* d, int k, int row) {
+  if (!d->head_rows) return 0;
+  return k + 1 + (d->scale[k] == 1 ? row / d->head_rows : 0);
+}
 
 #ifdef __hexagon__
 bool net_fits(const NetDesc* d);                  // whether the picture (all fields up to `luma`) has room in the on-chip memory

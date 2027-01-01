@@ -1,7 +1,8 @@
-// One helper per network runs FastRPC while the submitter signals GPU events.
+// One helper per network runs FastRPC while the submitter watches for timeout.
 #pragma once
 #include <chrono>
 #include <condition_variable>
+#include <cstring>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -23,14 +24,24 @@ class DspRelay {
   DspRelay(const DspRelay&) = delete;
   DspRelay& operator=(const DspRelay&) = delete;
 
+  // Reuse the idle FastRPC worker. Both halves finish before CPU access to the DMA buffer ends.
+  void copy(char* to, const char* from, size_t bytes) {
+    if (bytes < 256 * 1024) {
+      std::memcpy(to, from, bytes);
+      return;
+    }
+    const size_t half = bytes / 2;
+    run([&] { std::memcpy(to, from, half); }, [&] { std::memcpy(to + half, from + half, bytes - half); });
+  }
+
   // One frame at a time. Each side handles its own failures and releases the other before returning.
-  template <class Call, class Events>
-  void run(const Call& call, const Events& events) {
+  template <class Call, class Watch>
+  void run(const Call& call, const Watch& watch) {
     std::unique_lock<std::mutex> lock(mutex_);
     job_ = std::cref(call);
     lock.unlock();
     change_.notify_one();
-    events();
+    watch();
     lock.lock();
     change_.wait(lock, [&] { return !job_; });
   }
@@ -57,7 +68,7 @@ class DspRelay {
   std::thread worker_;
 };
 
-// The last output word can precede the return from FastRPC. Bound that wait on the thread watching the words.
+// Bound the wait for FastRPC on the submitting thread.
 class DspReturn {
  public:
   void finish() {

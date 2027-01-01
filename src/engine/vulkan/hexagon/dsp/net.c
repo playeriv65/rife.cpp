@@ -526,7 +526,7 @@ static void dma_role(int me, const Move* m, int n, int slot, int input, int outp
         asm_sync();
         for (int i = 0; i < 2; ++i)
           if (m[done].set[i]) set(m[done].set[i]);
-        if (m[done].tell) write_word(output, m[done].tell);
+        if (m[done].tell && net->d.head_rows) write_word(output, m[done].tell);
         ++done, idle = ticks();
         continue;
       }
@@ -835,7 +835,7 @@ static void build_encoder(void) {
   out->base = chip(out->ring * out->pitch);
   Move* first = &net->move[IN][net->moves[IN]];
   rows_in(luma, d->luma, W * 2, d->luma_slot);
-  for (int y = 0; y < H; ++y) first[y].gate = 1;
+  for (int y = 0; y < H; ++y) first[y].gate = d->head_rows != 0;
   for (int t = 0; t < G + 3 * LAG; ++t)
     for (int i = 0; i < 4; ++i) {
       const int y = t - i * LAG;

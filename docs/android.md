@@ -143,7 +143,10 @@ What `Vulkan::ask_for_clock` (`src/engine/vulkan/android.cpp`) does, once for ea
   On the OnePlus 15, 58% gives 726 MHz where the limit does not hold. Without this the clock falls to 380 MHz between frames,
   and a new frame takes 19 ms instead of 14. After another program the clock comes back by itself in 1 to 3 s
   when the work comes every 17 to 36 ms, as in a film; with one piece of 8 ms every 40 or 50 ms it stayed at 967 MHz or above in the shell, and why is not known.
-- GPUs whose clock the kernel sets, not the GPU's own controller, take no percentage. There the engine leaves the driver as it is.
+- The public SM8350 [KGSL interface](https://github.com/LineageOS/android_kernel_oneplus_sm8350/blob/lineage-22.2/include/uapi/linux/msm_kgsl.h#L1209-L1216)
+  specifies minimum and maximum only. The driver [applies a constraint on flagged work](https://github.com/LineageOS/android_kernel_oneplus_sm8350/blob/lineage-22.2/drivers/gpu/msm/adreno_ringbuffer.c#L738-L752)
+  and [expires it after an idle interval](https://github.com/LineageOS/android_kernel_oneplus_sm8350/blob/lineage-22.2/drivers/gpu/msm/kgsl_pwrctrl.c#L249-L290).
+  The percentage request can be rejected. An MHz argument is a request, and a reading after the last fence can already reflect idle time.
 - `VK_QCOM_queue_perf_hint` is made for this; the driver of this phone (0842.21) does not have it.
 
 [Android](https://android.googlesource.com/platform/system/sepolicy/+/refs/heads/main/private/app.te#393) lets ordinary non-isolated apps issue ioctls on `gpu_device` and read files of type `sysfs_gpu`.
@@ -155,9 +158,9 @@ nor [Vulkan's queue hint](https://docs.vulkan.org/refpages/latest/refpages/sourc
 `bench/clock` checks it with a second process. The clock can be read without root: `kgsl_buslevel` and `kgsl_pwrlevel` in `/sys/kernel/tracing/events/kgsl` carry the
 level, 0 for 1200 MHz, 5 for 726 and 6 for 646.
 
-For each timing interval `bench` reads the clock after the last frame where the system allows it. KGSL's `gpuclk` and `devfreq/cur_freq` under
+With `--wall`, `bench` samples the clock after submission and retains the reading only if its fence is still pending. Other modes can read after the last frame. KGSL's `gpuclk` and `devfreq/cur_freq` under
 `/sys/class/kgsl/kgsl-3d0/` give Hz. The Galaxy S23 Ultra exposes `/sys/kernel/gpu/gpu_clock` in MHz. If no clock is available, `mhz` is null and
-`probe_tflops` gives the throughput of a separate multiply-add kernel ([bench/README.md](../bench/README.md)). A rate measured on one GPU cannot calibrate another.
+where reported, `probe_tflops` gives the throughput of a separate multiply-add kernel ([bench/README.md](../bench/README.md)). A rate measured on one GPU cannot calibrate another.
 
 In RIFE Kit on 2026-12-29, 1080p from 24 to 60 with 720-5 on GPU and DSP, a second program working for half a second at the start of each of 12 films: none ran at 1200 MHz, 14.1 ms per source frame of 41.7 (P95 22.8, P99 33.3, max 51),
 3 of 2407 late, 2.53 W for the whole phone (2.38 to 2.99, six films). With the limit alone every one of them ran at 1200 MHz, at 3.24 W. Ten minutes of playback: battery 30.9 to 31.3 C, glass 32 C, no sample above 726 MHz.

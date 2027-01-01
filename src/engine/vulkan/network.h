@@ -167,7 +167,7 @@ class Network {
     const Img* map;
   };
   std::vector<std::vector<Map>> stages(int slot, int last) const;
-  virtual bool only_gpu() const { return true; }  // else its launches wait for that unit, and belong into one submission
+  virtual bool only_gpu() const { return true; }
 
   static std::vector<Cuts::Cut> ways(const Device& d, bool rgb, const std::string& layer, bool layouts);
   void cut_again(bool layouts = false) { parts.clear(), timing_maps = layouts; }  // the launches made from now on are cut as Device::cuts says

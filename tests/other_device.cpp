@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+#include "../src/engine/vulkan/shared_memory.h"
 #include "../src/engine/vulkan/vulkan.h"
 
 namespace {
@@ -226,4 +227,10 @@ EXPORT bool other_read(Other* o, int memory, void* data, uint64_t value) {
     std::memcpy(data, to.host, m.bytes);
     return true;
   });
+}
+
+EXPORT uint32_t shared_types(uint32_t external, uint32_t buffer) {
+  VkPhysicalDeviceMemoryProperties mem = {};
+  for (const uint32_t flags : {0x1u, 0xbu, 0xfu, 0x1u, 0x7u, 0x21u, 0x11u}) mem.memoryTypes[mem.memoryTypeCount++].propertyFlags = flags;
+  return shared_memory_types(mem, external, buffer);
 }

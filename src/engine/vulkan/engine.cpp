@@ -1,4 +1,4 @@
-// The network with Vulkan: frames of the host in and out, one submission per output frame.
+// The network with Vulkan: frames of the host in and out, one submission per output frame when the GPU works alone without gaps.
 #include "../engine.h"
 
 #include <algorithm>
@@ -102,8 +102,7 @@ class VulkanEngine : public Engine {
   int pick(double most, int best) override;
   bool with_dsp() const override;
 #ifdef RIFE_HEXAGON
-  bool needs_gpu_alone() const override;
-
+  bool used_dsp() const override;
   void prepare_check(int level, float time) override;
 #endif
   bool stop() override;
@@ -118,7 +117,7 @@ class VulkanEngine : public Engine {
 struct VulkanEngine::State {
   struct Job {  // what one call needs of its own, so that a call can copy while another one computes
     Buf in[2], out, motion, cells;
-    std::vector<VkCommandBuffer> pieces;  // of the commands of a call; one without a gap
+    std::vector<VkCommandBuffer> pieces;  // separated by gaps or DSP calls
     // With Device::copies_beside: `in` and `out` once more in the memory of the GPU, made when they are first needed, and what brings one to the other
     Buf near_in[2], near_out;
     VkCommandBuffer bring[2] = {}, fetch = VK_NULL_HANDLE;
@@ -223,6 +222,7 @@ struct VulkanEngine::State {
 #endif
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
+  std::atomic<bool> last_dsp{true};
   std::vector<Size> on_dsp;  // the pictures that it has room for; the GPU does the others alone
 #elif defined(RIFE_EMULATED)
   bool dsp = false;
@@ -230,6 +230,9 @@ struct VulkanEngine::State {
   struct Sized {  // the network for one size of its picture, made when a level first needs it
     Size size;
     std::unique_ptr<Network> network;
+#ifdef RIFE_HEXAGON
+    Sized* gpu = nullptr;  // same size, computed by the GPU alone
+#endif
     uint64_t encoded[Frames::kSlots] = {kNone, kNone, kNone};  // the frames whose features are in the slots
   };
   std::vector<std::unique_ptr<Sized>> networks;
@@ -238,10 +241,16 @@ struct VulkanEngine::State {
     int block;
     std::vector<const Pipe*> kernels = {};  // once its launches are made
     std::atomic<bool> made{false};          // they are
+#ifdef RIFE_HEXAGON
+    bool compare = false;
+#endif
     Speed(Sized* s, int b) : sized(s), block(b) {}
   };
   std::deque<Speed> speeds;  // of the levels
   void make(Speed& speed, bool behind, float check_time = 0);
+#ifdef RIFE_HEXAGON
+  void choose(Speed& speed, Job& job, const rife_frame& a, const rife_frame& b);
+#endif
   bool compiled(const Speed& speed) const;
   using Run = std::tuple<const Sized*, int, uint64_t, uint64_t, float>;  // of a network: its last block, both frames, the time
   Run run;                                                               // whose flow and mask are still there
@@ -387,7 +396,7 @@ void VulkanEngine::State::make(Speed& speed, bool behind, [[maybe_unused]] float
   if (realtime) add(frames.shrink(0, 0));
 #ifdef RIFE_HEXAGON
   if (check_time > 0) {
-    // Queue just the checked output variant. Avoid signaling a DSP job before the real submission.
+    // Queue just the checked output variant.
     Network& n = *speed.sized->network;
     const float at = off & RIFE_SHARED_RUN ? check_time : Network::kMiddle;
     add(n.Network::encode(0, false, 0));
@@ -395,7 +404,21 @@ void VulkanEngine::State::make(Speed& speed, bool behind, [[maybe_unused]] float
     add(n.output(0, 1, check_time, at, speed.block, 0));
   } else
 #endif
+  {
     add(speed.sized->network->every_kernel(speed.block));
+#ifdef RIFE_HEXAGON
+    if (vk.staged() && !speed.sized->network->only_gpu()) {
+      Sized*& gpu = speed.sized->gpu;
+      if (!gpu) {
+        const Size size = speed.sized->size;
+        networks.push_back(std::unique_ptr<Sized>(new Sized{size, std::make_unique<Network>(vk, weights, frames, size, off)}));
+        gpu = networks.back().get();
+      }
+      add(gpu->network->every_kernel(speed.block));
+      speed.compare = true;
+    }
+#endif
+  }
   std::set<const Pipe*> kernels;
   for (const Launch& l : all)
     if (l.pipe) kernels.insert(l.pipe);
@@ -476,8 +499,7 @@ std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& opt
 }
 
 #ifdef RIFE_HEXAGON
-bool VulkanEngine::needs_gpu_alone() const { return state_->on_dsp.size() < state_->networks.size(); }
-
+bool VulkanEngine::used_dsp() const { return with_dsp() && state_->last_dsp; }
 void VulkanEngine::prepare_check(int level, float time) { state_->make(state_->speeds[level], false, time); }
 #endif
 
@@ -606,8 +628,8 @@ double VulkanEngine::State::time_alone(int level) {
   return ms * reference_ms / beside;
 }
 
-// The commands of a call: one submission, or pieces of about kPiece ms. How long a launch takes changes with the clock of the GPU and with what else it does,
-// so calls in pieces are timed launch by launch, for the next one. All of it with `order`
+// Calls with gaps are timed launch by launch to cut the next one into pieces of about kPiece ms.
+// When the DSP runs between pieces, one pair of timestamps measures the whole call. All of it with `order`.
 class VulkanEngine::State::Recording {
  public:
   // copies_beside: frames with the samples of a pixel side by side may take the queues that only copy, and their time does not count
@@ -636,6 +658,16 @@ class VulkanEngine::State::Recording {
     if (!remaining) return;
     if (remaining > 0) --remaining;
 #endif
+#ifdef RIFE_HEXAGON
+    if (l.dsp) {
+      changes = true;
+      vk.barrier(commands());
+      vk.end(commands());
+      dsp.push_back(l.dsp);
+      begin();
+      return;
+    }
+#endif
     constexpr float kPiece = 1.5f;
     const bool room = stamps + 4 < kStamps;
     if (cut && !l.same_submit && room && length > 0 && length + *l.took > kPiece) end(), begin();
@@ -663,6 +695,9 @@ class VulkanEngine::State::Recording {
   Job& job;
   const bool cut;
   size_t pieces = 0;
+#ifdef RIFE_HEXAGON
+  std::vector<std::function<void()>> dsp;  // one after each piece except the last
+#endif
   const bool beside;
   // The frame is on its way while the rest is recorded
   void bring(const Job& of, int i) {
@@ -685,7 +720,7 @@ class VulkanEngine::State::Recording {
     vk.begin(commands());
     vk.barrier(commands());
     if (pieces == 1) vk.forget(commands(), job.times, kStamps);
-    vk.stamp(commands(), job.times, stamps++);
+    if (pieces == 1 || cut) vk.stamp(commands(), job.times, stamps++);
   }
   void stamp() {
     vk.stamp(commands(), job.times, stamps);
@@ -700,25 +735,39 @@ class VulkanEngine::State::Recording {
   std::vector<Part> parts;
 };
 
-// In one, behind the pieces of the calls before
 VulkanEngine::State::Unsent::~Unsent() {
-  if (work.changes && !work.sent) std::fill(std::begin(s.held), std::end(s.held), kNone), s.run = {};
+  if (!work.changes || work.sent) return;
+  std::fill(std::begin(s.held), std::end(s.held), kNone);
+  for (const auto& n : s.networks) std::fill(std::begin(n->encoded), std::end(n->encoded), kNone);
+  s.run = {};
 }
 
+// Behind all pieces of earlier calls. Keep the slots until the final submission, even across DSP calls.
 void VulkanEngine::State::submit(Recording& work) {
   {
     std::unique_lock<std::mutex> l(turn_mutex);
     turn_change.wait(l, [&] { return turn == next_turn; });
   }
-  Job& job = work.job;
+  const Job& job = work.job;
   arrive(job);
+#ifdef RIFE_HEXAGON
+  if (!work.dsp.empty()) {
+    vk.send_setup();
+    for (size_t i = 0; i < work.dsp.size(); ++i) {
+      vk.send(Vulkan::kCompute, job.pieces[i], work.arrive, VK_NULL_HANDLE, job.done);
+      work.arrive.clear();
+      vk.wait(job.done);
+      work.dsp[i]();
+    }
+  }
+#endif
   if (work.arrive.empty() && !work.fetches) {
-    vk.submit(job.pieces.front(), job.done);
+    vk.submit(work.commands(), job.done);
   } else {
     std::vector<VkSemaphore> made;
     if (work.fetches) made.push_back(job.made);
     vk.send_setup();
-    vk.send(Vulkan::kCompute, job.pieces.front(), work.arrive, work.fetches ? job.made : VK_NULL_HANDLE, work.fetches ? VK_NULL_HANDLE : job.done);
+    vk.send(Vulkan::kCompute, work.commands(), work.arrive, work.fetches ? job.made : VK_NULL_HANDLE, work.fetches ? VK_NULL_HANDLE : job.done);
     work.arrive.clear();
     if (work.fetches) vk.send(Vulkan::kOut, job.fetch, made, VK_NULL_HANDLE, job.done);
   }
@@ -990,6 +1039,42 @@ void VulkanEngine::State::compute_beside(Recording& work, const int slots[2], co
 }
 #endif
 
+#ifdef RIFE_HEXAGON
+// With order held, once per level. Upload the actual pair once. Measure one new frame,
+// including every CPU copy, FastRPC call and fence, without compiling in the timed runs.
+void VulkanEngine::State::choose(Speed& speed, Job& job, const rife_frame& a, const rife_frame& b) {
+  Recording upload(vk, job, false, false);
+  const Unsent unsent{*this, upload};
+  int slots[2] = {-1, -1};
+  const int first = first_of(a, b);
+  for (const int i : {first, 1 - first}) slots[i] = place(upload, i, i ? b : a, slots[1 - i]);
+  upload.end();
+  submit(upload);
+  vk.wait(job.done);
+
+  run = {};
+  const auto program = [&](Sized& size) {
+    Network& n = *size.network;
+    const int i = slots[0], j = slots[1];
+    size.encoded[i] = size.encoded[j] = kNone;
+    vk.run(n.encode(i, full_range(a, i), a.chroma_location));
+    Program p = n.encode(j, full_range(b, j), b.chroma_location);
+    const auto add = [&](const Program& q) { p.insert(p.end(), q.begin(), q.end()); };
+    add(n.flow_at(i, j, Network::kMiddle, speed.block));
+    add(n.output(i, j, Network::kMiddle, Network::kMiddle, speed.block, a.chroma_location));
+    return p;
+  };
+  const Program gpu = program(*speed.sized->gpu), both = program(*speed.sized);
+  const bool faster = faster_with_hexagon([&](bool together) {
+    const auto start = Clock::now();
+    vk.run(together ? both : gpu);
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+  });
+  if (!faster) speed.sized = speed.sized->gpu;
+  speed.compare = false;
+}
+#endif
+
 // again: the output shared a run, and is only right with one of its own. out: where the frame goes instead of the job's own memory, or none
 double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_frame& b, float t, int level, int outputs, bool& again, const rife_output& out,
                                     const Beside* beside) {
@@ -999,6 +1084,9 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
   if (dsp) dsp->require();
 #endif
   if (!compiled(speed)) make(speed, false);
+#ifdef RIFE_HEXAGON
+  if (speed.compare) choose(speed, job, a, b);
+#endif
   Network& network = *speed.sized->network;
   ++calls;
   Recording work(vk, job, gap > 0 && network.only_gpu(), !realtime);
@@ -1063,6 +1151,9 @@ double VulkanEngine::interpolate(const rife_frame& given_a, const rife_frame& gi
   if (again) ms += s.compute(job, a, b, t, level, 1, again, out, beside);
   s.hand_over(job, out);
   s.signal(job, out);
+#ifdef RIFE_HEXAGON
+  s.last_dsp = !s.speeds[level].sized->network->only_gpu();
+#endif
   if (s.choice) {
     const std::lock_guard<std::mutex> lock(s.choice_mutex);
     if (s.choice->is_ready(level)) s.choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());

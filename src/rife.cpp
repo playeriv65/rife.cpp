@@ -156,9 +156,9 @@ struct rife {
   const rife_video video;
   std::shared_ptr<const Model> model;  // none: the other library has it
   Levels levels;
-  std::vector<std::string> names;  // of the levels
-  std::string kernels, alone;      // what it computes with; since the DSP has failed
-  std::atomic<int> in_use{-1};     // the last level that rife_pick_level chose
+  std::vector<std::string> names;           // of the levels
+  std::string kernels, gpu_kernels, alone;  // selected, GPU without the DSP, replacement after a failure
+  std::atomic<int> in_use{-1};              // the last level that rife_pick_level chose
 
   rife(const rife_options& o, const rife_video& v);
   ~rife() {
@@ -171,7 +171,12 @@ struct rife {
   bool ready(int level);
   int pick(double milliseconds, int level);
   void set_gap(float gap);
-  const char* computes_with() const { return state_ == kReplaced ? alone.c_str() : kernels.c_str(); }
+  const char* computes_with() const {
+#ifdef RIFE_HEXAGON
+    if (state_ == kWhole && with_dsp(kernels) && !engine()->used_dsp()) return gpu_kernels.c_str();
+#endif
+    return state_ == kReplaced ? alone.c_str() : kernels.c_str();
+  }
   // For what does not need the network
   std::shared_ptr<Engine> engine() const {
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -246,6 +251,13 @@ rife::rife(const rife_options& o, const rife_video& v)
   options_.output_filter = o.output_filter ? filter_.c_str() : nullptr, options_.arithmetic = o.arithmetic ? arithmetic_.c_str() : nullptr;
   auto m = std::make_shared<Model>(o.model);
   kernels = checked_kernels(*m, o, *device_);
+#ifdef RIFE_HEXAGON
+  if (with_dsp(kernels)) {
+    // Both networks share one device and its kernel set. Never time an unchecked GPU variant.
+    const std::string gpu = checked_kernels(*m, o, *device_, false);
+    if (gpu != without_dsp(kernels)) kernels = gpu;
+  }
+#endif
   change(*m, o), model = std::move(m);
   try {
     engine_ = opened(kernels);
@@ -255,14 +267,18 @@ rife::rife(const rife_options& o, const rife_video& v)
     note_dsp_failure(whole, o, *device_, kernels, false, e.what());
     kernels = checked_kernels(whole, o, *device_, false), engine_ = opened(kernels);
   }
-  if (with_dsp(kernels) && engine_->needs_gpu_alone()) {
-    // Some or all sizes of this film have no room on the DSP.
+#ifdef RIFE_HEXAGON
+  if (!engine_->with_dsp()) kernels = without_dsp(kernels);  // already checked before the speed comparison
+#else
+  if (with_dsp(kernels) && !engine_->with_dsp()) {  // no room for this size of video
     const std::string gpu = checked_kernels(Model(file_), o, *device_, false);
     if (gpu != without_dsp(kernels)) engine_ = opened(gpu);
-    if (!engine_->with_dsp()) kernels = gpu;
+    kernels = gpu;
   }
-  if (const std::string alone = without_dsp(kernels), why = why_slower(*device_, alone, options_.cache); !why.empty())
-    warn(device_->name + " computes with the kernels \"" + alone + "\", which are slower than \"" + device_->kernels.front() + "\": " + why);
+#endif
+  gpu_kernels = without_dsp(kernels);
+  if (const std::string why = why_slower(*device_, gpu_kernels, options_.cache); !why.empty())
+    warn(device_->name + " computes with the kernels \"" + gpu_kernels + "\", which are slower than \"" + device_->kernels.front() + "\": " + why);
   name_levels(*model, v);
 }
 

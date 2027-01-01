@@ -148,3 +148,10 @@ def test_dsp_reuses_rpc_thread_and_signals_on_submitter_after_failure(core):
 
 def test_a_stuck_dsp_call_is_stopped_even_after_its_last_output(core):
     assert core.dsp_stalled_return()
+
+
+def test_dsp_must_beat_the_gpu_after_warmup(core):
+    """The cold frame and one stall cannot choose the device. Ties stay on GPU."""
+    gpu = doubles([500, 10, 11, 9])
+    for dsp, faster in [([1, 15, 12, 8], 0), ([1, 10, 10, 10], 0), ([900, 9, 8, 80], 1)]:
+        assert core.faster_with_dsp(gpu, doubles(dsp)) == faster

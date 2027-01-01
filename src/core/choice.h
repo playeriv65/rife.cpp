@@ -151,3 +151,24 @@ class LevelChoice {
   Time since_;
   std::deque<std::pair<Time, bool>> turns_;  // of the level in use: whether they were late
 };
+
+// Time the same new frame on the GPU alone and with Hexagon. Alternate who starts,
+// discard one warm-up each and compare medians so a single stall cannot decide.
+template <class Measure>
+bool faster_with_hexagon(const Measure& measure) {
+  double gpu[3], both[3];
+  measure(true);
+  measure(false);
+  for (int i = 0; i < 3; ++i) {
+    if (i == 1) {
+      both[i] = measure(true);
+      gpu[i] = measure(false);
+    } else {
+      gpu[i] = measure(false);
+      both[i] = measure(true);
+    }
+  }
+  std::sort(gpu, gpu + 3);
+  std::sort(both, both + 3);
+  return both[1] < gpu[1];
+}

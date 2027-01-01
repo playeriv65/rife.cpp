@@ -43,6 +43,12 @@ void wait_for(const uint32_t* word, uint32_t value, const std::atomic<bool>& ove
 
 Plane plane(const Buf& memory, const Img& image) { return {static_cast<uint32_t>(memory.at + image.at), static_cast<uint32_t>(image.pitch)}; }
 
+// For separate images, copy the entire linear layout, including the row pitch.
+void transfer(Program& p, const Buf& from, const Buf& to) {
+  p.emplace_back();
+  p.back().role = "copy DSP map", p.back().from = from.b, p.back().to = to.b, p.back().bytes = from.size;
+}
+
 // The network for this size of its picture, without its addresses
 void describe(NetDesc& d, const Model& model, Size picture) {
   d.H = picture.h, d.W = picture.w, d.blocks = static_cast<int>(model.blocks.size());
@@ -98,10 +104,45 @@ struct HexagonNetwork::Events {
 
 void HexagonNetwork::share(Vulkan& vk, Hexagon& dsp, size_t bytes, const std::vector<uint16_t>& filters) {
   const size_t length = filters.size() * sizeof(uint16_t);
-  dsp.allocate(bytes + length);
-  vk.share(dsp.dma_buf, dsp.size);
+  using Heap = Hexagon::Heap;
+  std::string why;
+  bool direct = false;
+  try {
+    vk.require_import();
+    direct = true;
+  } catch (const Failure& e) {
+    why = e.what();
+  }
+  if (direct)
+    for (const Heap heap : {Heap::cached, Heap::uncached}) {
+      if (!why.empty()) why += ", ";
+      why += heap == Heap::cached ? "cached rpcmem: " : "uncached rpcmem: ";
+      bool imported = false;
+      try {
+        dsp.allocate(bytes + length, heap);
+        why += vk.share(dsp.dma_buf, dsp.size);
+        imported = true;
+        dsp.map();
+        direct = true;
+        break;
+      } catch (const DspFailure&) {
+        throw;  // the setup call timed out and ended the DSP process
+      } catch (const Failure& e) {
+        if (imported) vk.discard_import(), why += ": ";
+        dsp.release();
+        why += e.what();
+        direct = false;
+      }
+    }
+  if (!direct) {
+    dsp.allocate(bytes + length, Heap::uncached);
+    dsp.map();
+    vk.stage(dsp.size);
+    why += ", CPU copies via coherent Vulkan buffers and uncached rpcmem";
+  }
+  dsp.shared_diagnostic = why;
   const Buf to = vk.shared_buffer(length);
-  std::memcpy(dsp.memory + to.at, filters.data(), length);
+  dsp.write(to.at, filters.data(), length);
   dsp.weights = static_cast<uint32_t>(to.at), dsp.weight_bytes = static_cast<uint32_t>(length);
 }
 
@@ -117,42 +158,91 @@ size_t HexagonNetwork::memory(const Model& model, Size picture) {
 }
 
 HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, const Frames& f, Size picture, int off)
-    : Network(vulkan, w, f, picture, off), dsp(unit), index(dsp.load(description(picture))), events(new Events(vulkan)) {}
+    : Network(vulkan, w, f, picture, off), dsp(unit), index(dsp.load(description(picture))), events(vk.staged() ? nullptr : new Events(vulkan)) {}
 HexagonNetwork::~HexagonNetwork() = default;
 
 size_t HexagonNetwork::description(Size picture) {
   static_assert(SLOTS == Frames::kSlots && MAX_BLOCKS == kMaxBlocks, "dsp/net.h does not fit the engine");
-  static_assert(sizeof(NetDesc) <= WORDS && kWordSeen + 4 <= SHARED_START, "the description runs into the words");
   if (!vk.d.constant_registers) vk.refuse("the DSP works beside the kernels for pixels only");
   const Model& model = weights.model;
-  const Buf page = vk.shared_buffer(SHARED_START);
-  d = reinterpret_cast<NetDesc*>(dsp.memory + page.at);
-  std::memset(static_cast<void*>(d), 0, SHARED_START);
-  for (int i = WORDS; i <= kWordSeen; i += WORD_STEP) words.push_back(vk.shared_view(page.at + i, WORD_STEP));
-  describe(*d, model, picture);
-  d->luma = plane(slots[0].luma_memory, slots[0].luma), d->features = plane(slots[0].features_memory, slots[0].features);
-  d->luma_slot = plane(slots[1].luma_memory, slots[1].luma).at - d->luma.at;
-  d->features_slot = plane(slots[1].features_memory, slots[1].features).at - d->features.at;
-  if (plane(slots[2].luma_memory, slots[2].luma).at - d->luma.at != 2 * d->luma_slot) throw Failure(RIFE_FAILED, "the slots do not follow each other");
-  for (int k = 0; k < d->blocks; ++k) {
-    const int hk = H / d->scale[k], wk = W / d->scale[k];
-    d->flow[k] = plane(level[k], flow[k]), d->mask[k] = plane(level[k], mask[k]);
-    if (d->scale[k] == 1) {
+  static_assert(sizeof(NetDesc) <= WORDS && kWordSeen + 4 <= SHARED_START);
+  const bool direct = !vk.staged();
+  const Buf page = vk.shared_buffer(direct ? SHARED_START : sizeof(NetDesc));
+  NetDesc d = {};
+  describe(d, model, picture);
+  if (direct) {
+    // Each group writes 7 or 15 rows after the halo in head.slang.
+    d.head_rows = vk.d.group_lanes < 256 ? 42 : 45;
+    description_ = reinterpret_cast<NetDesc*>(dsp.memory + page.at);
+    dsp.write(page.at, nullptr, SHARED_START);
+    for (int i = WORDS; i <= kWordSeen; i += WORD_STEP) words.push_back(vk.shared_view(page.at + i, WORD_STEP));
+  }
+  for (int i = 0; i < SLOTS; ++i) {
+    luma[i] = direct ? slots[i].luma_memory : vk.shared_buffer(slots[i].luma_memory.size);
+    encoded[i] = direct ? slots[i].features_memory : vk.shared_buffer(slots[i].features_memory.size);
+  }
+  d.luma = plane(luma[0], slots[0].luma), d.features = plane(encoded[0], slots[0].features);
+  d.luma_slot = plane(luma[1], slots[1].luma).at - d.luma.at;
+  d.features_slot = plane(encoded[1], slots[1].features).at - d.features.at;
+  if (plane(luma[2], slots[2].luma).at - d.luma.at != 2 * d.luma_slot || plane(encoded[2], slots[2].features).at - d.features.at != 2 * d.features_slot)
+    throw Failure(RIFE_FAILED, "the slots do not follow each other");
+  for (int k = 0; k < d.blocks; ++k) {
+    const int hk = H / d.scale[k], wk = W / d.scale[k];
+    result[k] = direct ? level[k] : vk.shared_buffer(level[k].size);
+    d.flow[k] = plane(result[k], flow[k]), d.mask[k] = plane(result[k], mask[k]);
+    if (d.scale[k] == 1) {
       rows = vk.shared_buffer(static_cast<size_t>(H) / 2 * (W / 2) * 32);
-      d->half = {static_cast<uint32_t>(rows.at), static_cast<uint32_t>(W / 2 * 32)};
+      d.half = {static_cast<uint32_t>(rows.at), static_cast<uint32_t>(W / 2 * 32)};
       continue;
     }
-    for (int i = 0; i < 2; ++i) d->g[k][i] = plane(level[k], g[k][i]);
+    for (int i = 0; i < 2; ++i) d.g[k][i] = plane(result[k], g[k][i]);
     ConvMap& m = cat[k];  // split by parity, 32 channels per pixel, no margin
     m.h = hk / 2, m.w = m.pitch = wk / 2, m.channels = m.ps = m.ps1 = 32, m.cs = 16, m.plane = m.h * m.w, m.parity = true;
     m.buf = vk.shared_buffer(static_cast<size_t>(4) * m.plane * 64);
-    d->cat[k] = {static_cast<uint32_t>(m.buf.at), static_cast<uint32_t>(m.w * 64)}, d->cat_plane[k] = static_cast<uint32_t>(m.plane * 64);
+    // The first input shader writes 16 of the 32 fp16 channels read by HMX.
+    if (!k) {
+      if (vk.staged())
+        std::memset(m.buf.host, 0, m.buf.size);
+      else
+        dsp.write(m.buf.at, nullptr, m.buf.size);
+    }
+    d.cat[k] = {static_cast<uint32_t>(m.buf.at), static_cast<uint32_t>(m.w * 64)}, d.cat_plane[k] = static_cast<uint32_t>(m.plane * 64);
   }
-  d->weights = dsp.weights, d->weight_bytes = dsp.weight_bytes;
+  d.weights = dsp.weights, d.weight_bytes = dsp.weight_bytes;
+  dsp.write(page.at, &d, sizeof(d));
   return page.at;
 }
 
-uint32_t* HexagonNetwork::word(int at) const { return reinterpret_cast<uint32_t*>(reinterpret_cast<char*>(d) + at); }
+void HexagonNetwork::stage(Program& p, int number, int slot, const Buf& in, const Buf& out) {
+  p.emplace_back();
+  p.back().role = "DSP";
+  p.back().dsp = [this, number, slot, in, out] {
+    const auto copy = [&](const Buf& map, bool to_dsp) {
+      const auto start = std::chrono::steady_clock::now();
+      dsp.copy(relay, map.at, map.host, map.size, to_dsp);
+      dsp.copy_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+      dsp.copied_bytes += map.size;
+    };
+    copy(in, true);
+    DspReturn returned;
+    std::string failed;
+    relay.run(
+        [&] {
+          try {
+            dsp.dsp_ms += dsp.run(index, number, number, slot)[1] / 1000;
+          } catch (const std::exception& e) {
+            failed = e.what();
+          }
+          returned.finish();
+        },
+        [&] { returned.wait(std::chrono::seconds(1), [&] { dsp.lose("the DSP stage did not return"); }); });
+    if (!failed.empty()) dsp.lose(failed);
+    dsp.require();
+    copy(out, false);
+  };
+}
+
+uint32_t* HexagonNetwork::word(int at) const { return reinterpret_cast<uint32_t*>(reinterpret_cast<char*>(description_) + at); }
 
 void HexagonNetwork::wait(Program& p, std::vector<VkEvent> list) const {
   p.emplace_back();
@@ -164,17 +254,25 @@ void HexagonNetwork::tell(Program& p, int at, uint32_t value) const {
 }
 
 Program HexagonNetwork::encode(int slot, bool full_range, int chroma_location) {
+  if (!events) return Network::encode(slot, full_range, chroma_location);
   encodes.push_back(slot);
   for (const int w : {WORD_LUMA, WORD_FEATURES}) __atomic_store_n(word(w + slot * WORD_STEP), 0, __ATOMIC_RELEASE);
   events->reset(vk.dev, events->features[slot]);
   return Network::encode(slot, full_range, chroma_location);
 }
 void HexagonNetwork::features(Program& p, int slot) {
+  if (!events) {
+    transfer(p, slots[slot].luma_memory, luma[slot]);
+    stage(p, 0, slot, luma[slot], encoded[slot]);
+    transfer(p, encoded[slot], slots[slot].features_memory);
+    return;
+  }
   tell(p, WORD_LUMA + slot * WORD_STEP, 1);
   if (weights.model.area_inputs) wait(p, {events->features[slot]});  // their means come next
 }
 
 Program HexagonNetwork::flow_at(int i, int j, float run, int last) {
+  if (!events) return Network::flow_at(i, j, run, last);
   last_ = last;
   for (const int w : {static_cast<int>(WORD_INPUT), static_cast<int>(WORD_OUTPUT), kWordSeen}) __atomic_store_n(word(w), 0, __ATOMIC_RELEASE);
   for (const VkEvent e : events->blocks) events->reset(vk.dev, e);
@@ -182,20 +280,32 @@ Program HexagonNetwork::flow_at(int i, int j, float run, int last) {
 }
 
 void HexagonNetwork::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
+  if (!events) {
+    input(p, k, slot0, slot1, cat[k]);
+    stage(p, k + 1, 0, cat[k].buf, result[k]);
+    transfer(p, result[k], level[k]);
+    return;
+  }
   if (k)
     wait(p, {events->blocks[k - 1]});
   else
     wait(p, {events->features[slot0], events->features[slot1]});
   input(p, k, slot0, slot1, cat[k]);
-  tell(p, WORD_INPUT, input_word(d, k, 0));
+  tell(p, WORD_INPUT, input_word(description_, k, 0));
   if (last) wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);
 }
 
 void HexagonNetwork::full_resolution_block(Program& p, int k, int slot0, int slot1) {
+  if (!events) {
+    head(p, k, slot0, slot1, "b4_stem_rows", rows, W / 2, 0, 0, 0, H / 2);
+    stage(p, k + 1, 0, rows, result[k]);
+    transfer(p, result[k], level[k]);
+    return;
+  }
   wait(p, {events->blocks[k - 1]});
-  for (int y = 0; y < H / 2; y += HEAD_ROWS) {
-    head(p, k, slot0, slot1, "b4_stem_rows", rows, W / 2, 0, 0, y, HEAD_ROWS);
-    tell(p, WORD_INPUT, input_word(d, k, y));
+  for (int y = 0; y < H / 2; y += description_->head_rows) {
+    head(p, k, slot0, slot1, "b4_stem_rows", rows, W / 2, 0, 0, y, description_->head_rows);
+    tell(p, WORD_INPUT, input_word(description_, k, y));
   }
   wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);
 }
@@ -221,6 +331,7 @@ void HexagonNetwork::meanwhile() {
     try {
       const auto await = [&](int at, uint32_t value, VkEvent event) {
         wait_for(word(at), value, over);
+        // Historical Adreno behavior: setting an event after submitting its wait is outside VUID-vkSetEvent-event-09543.
         if (event) events->set(vk.dev, event);
       };
       for (const int slot : slots_now) await(WORD_FEATURES + slot * WORD_STEP, 1, events->features[slot]);

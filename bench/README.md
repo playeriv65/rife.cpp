@@ -15,6 +15,11 @@ python bench/budget.py log --probe probe.log --cache 6                how busy e
 ```
 
 Use `--wall` for the same submission-to-completion timing on the GPU alone as with the DSP. `slow` counts frames taking at least 1.8 times the case median.
+Use `--wall --gpu-only` for the baseline. A shared DSP submission reports its total wall time. For GPU-only and staged execution, `gpu_ms` sums GPU timestamp intervals, one per submission. `fence_ms` measures CPU time blocked in the waits,
+including GPU execution during those waits. Do not add it to `gpu_ms`. `dsp_call_ms` includes `cpu_copy_ms`, DSP worker time through the final output DMA
+(`dsp_ms`) and the remaining host and FastRPC overhead. These times are per timed frame, excluding warmup.
+On Android, `--wall` reads the system GPU frequency once per frame, rotating through the submissions. Only samples with the GPU fence still pending
+after the read count towards `mhz_samples`, `mhz` (median), `mhz_min` and `mhz_max`. Missing readings yield `mhz: null`.
 
 Playback on an Android phone, GPU alone or with the DSP (build with `-DRIFE_HEXAGON=ON`, docs/hexagon.md):
 
@@ -92,6 +97,13 @@ This catches changes at the sampled positions. A local error elsewhere can go un
 The DSP and newly tuned kernels may round differently, so those runs allow one 8-bit code of difference (scaled for higher bit depths).
 `checked` includes warmup. `first_wrong` is one-based, zero for no error. Each inclusive span in `wrong_runs` gives its largest code difference and whether the following
 output recovered (`null` if the run ends with the last output). On a failed first picture, `--soak` and `--end-to-end` recheck the full picture when the samples change.
+
+For `--wall` and `--play`, a failed reference or repeat check marks the timing with `picture_wrong: true`. The case still runs to completion and returns failure.
+For a shared run of an fp16 luma model, set `RIFE_WRONG_MAP` to the destination file and put `stages.bin` in the working directory to save the first wrong map.
+Each reference in `stages.bin` has a line `lines last_block older_slot count` and that many fp32 values from `tools/check.py`'s `Watched.stages()`, for the clip's input
+pair in that order. The bench compares both encoder slots and the stages of the flow at the same 48 places as the model check. The dump contains the first stage
+below 25 dB or the output planes if every sampled stage passed. Each plane starts with a line `name slot component width height bytes_per_texel` followed by tightly
+packed rows (fp16 for network maps, the clip's sample format for output planes). A block holds flow then mask. The bench reads the submission that failed, without a replay.
 
 ### A borrowed Android phone
 

@@ -102,10 +102,15 @@ struct Launch {
   bool parallel = false;                                       // independent of the next launch, timed together even when the driver needs a barrier
   std::shared_ptr<float> took = std::make_shared<float>(0.f);  // ms, when any copy of this launch was timed last
   int time_at = -1;                                            // byte in `args` of the time of the output frame, if the kernel uses it
+#ifdef RIFE_HEXAGON
   // Where another unit of the chip works between the launches of a program (hexagon/)
   std::vector<VkEvent> after;  // the host sets them when that unit is done; waited for before the launch
   Buf word;                    // behind the launch this value goes into the word at the start of the buffer, for that unit to see
   uint32_t value = 0;
+  std::function<void()> dsp;  // between completed GPU submissions
+  VkBuffer from = VK_NULL_HANDLE, to = VK_NULL_HANDLE;
+  size_t bytes = 0;
+#endif
 };
 using Program = std::vector<Launch>;
 
@@ -152,8 +157,17 @@ class Vulkan {
   };
   // Images in rows of texels in one piece of memory that `whole` covers as a buffer: kernels sample them and write single values
   std::vector<Img> images(int w, int h, const std::vector<Texel>& texels, Buf* whole);
-  // Memory of another unit of the chip (a dma-buf). `shared_buffer` and, while `sharing`, `images` are in it, one behind the other
-  void share(int dma_buf, size_t size);
+  // A single allocation shared with the DSP. Only dma-buf can also back linear images.
+#ifdef RIFE_HEXAGON
+  void require_import() const;
+  std::string share(int dma_buf, size_t size);
+  void stage(size_t size) {
+    shared_ = {};
+    shared_.size = size;
+  }
+  bool staged() const { return !shared_.m; }
+  void discard_import();  // FastRPC refused it before any bindings
+#endif
   bool sharing = false;
   Buf shared_buffer(size_t size);
   Buf shared_view(size_t at, size_t size);  // a buffer over a part of it
@@ -225,14 +239,26 @@ class Vulkan {
   // much to do
   void ask_for_clock(int megahertz);
 #endif
-  // Records, submits, waits. meanwhile: called when the GPU has it
   void run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile = {});
   void run(const Program& p, const std::function<void()>& meanwhile = {}) {
-    run(
-        [&](VkCommandBuffer c) {
-          for (const Launch& l : p) record(c, l);
-        },
-        meanwhile);
+    auto first = p.begin();
+    const auto submit_until = [&](auto end) {
+      if (first == end) return;
+      run(
+          [&](VkCommandBuffer c) {
+            for (auto it = first; it != end; ++it) record(c, *it);
+          },
+          meanwhile);
+    };
+#ifdef RIFE_HEXAGON
+    for (auto it = first; it != p.end(); ++it) {
+      if (!it->dsp) continue;
+      submit_until(it);
+      it->dsp();
+      first = it + 1;
+    }
+#endif
+    submit_until(p.end());
   }
 
   static void check(VkResult r, const std::string& what);
@@ -301,7 +327,7 @@ class Vulkan {
 #endif
   VkBuffer make_buffer(size_t size, VkBufferUsageFlags usage, bool shared = false);
   VkImage make_image(int w, int h, VkFormat format, bool linear, VkImageUsageFlags usage, bool shared = false);
-  Buf shared_space(size_t size, size_t alignment, uint32_t types, const size_t* offset);
+  Buf shared_space(size_t size, size_t alignment, uint32_t types, const size_t* offset = nullptr);
   VkImageView view(VkImage i, VkFormat format);
   void ready(VkImage i, bool clear);
   VkDeviceMemory tile_block();
@@ -324,6 +350,9 @@ class Vulkan {
     size_t size = 0, used = 0;
     uint32_t type = 0;
   } shared_;
+#ifdef RIFE_HEXAGON
+  bool dma_buf_ = false;
+#endif
   PFN_vkCmdBindTileMemoryQCOM CmdBindTileMemoryQCOM = nullptr;
 
   std::map<std::string, Pipe> pipes_;

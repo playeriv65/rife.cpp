@@ -1,11 +1,15 @@
 #include "hexagon.h"
 
 #include <dlfcn.h>
+#include <linux/dma-buf.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -48,6 +52,7 @@ void check(int error, const char* what) {
   std::snprintf(code, sizeof(code), " (0x%x)", static_cast<unsigned>(error));
   throw Failure(RIFE_NO_DEVICE, "the DSP does not work: " + std::string(what) + code);
 }
+
 // The driver looks for that program in this variable's folders, with ; between them: that of this library, unless the caller has set it
 std::string folders() {
   if (const char* const given = std::getenv("ADSP_LIBRARY_PATH")) return given;
@@ -71,7 +76,7 @@ int call(uint64_t session, int method, const void* in, size_t in_bytes, void* ou
   if (in) args[n++].buf = {const_cast<void*>(in), in_bytes};
   if (out) args[n++].buf = {out, out_bytes};
   const auto run = [&] { return invoke(session, REMOTE_SCALARS_MAKE(method, in ? 1 : 0, out ? 1 : 0), args); };
-  if (method == CALL_RUN) return run();  // the thread watching the shared words also watches for return
+  if (method == CALL_RUN) return run();  // the submitter bounds the wait for each stage
   DspReturn returned;
   bool expired = false;
   std::thread watchdog([&] {
@@ -158,7 +163,7 @@ bool Hexagon::fits(const NetDesc& network) const {
   return yes != 0;
 }
 
-void Hexagon::allocate(size_t bytes) {
+void Hexagon::allocate(size_t bytes, Heap heap) {
   const auto alloc2 = driver<decltype(&rpcmem_alloc2)>("rpcmem_alloc2");
   // Check before rounding up: the old allocator takes an int and MapCall carries a uint32_t.
   const long page = sysconf(_SC_PAGESIZE);
@@ -166,21 +171,64 @@ void Hexagon::allocate(size_t bytes) {
   const auto alignment = static_cast<size_t>(page);
   if (alignment > UINT32_MAX || bytes > UINT32_MAX - (alignment - 1)) throw Failure(RIFE_FAILED, "the shared memory is too large to map on the DSP");
   size = (bytes + alignment - 1) / alignment * alignment;
+  const auto flags = heap == Heap::cached ? RPCMEM_DEFAULT_FLAGS : RPCMEM_FLAG_UNCACHED;
   if (!alloc2 && size > INT_MAX) throw Failure(RIFE_FAILED, "the shared memory size exceeds INT_MAX for rpcmem_alloc");
-  memory = static_cast<char*>(alloc2 ? alloc2(RPCMEM_HEAP_ID_SYSTEM, RPCMEM_DEFAULT_FLAGS, size)
-                                     : needed<decltype(&rpcmem_alloc)>("rpcmem_alloc")(RPCMEM_HEAP_ID_SYSTEM, RPCMEM_DEFAULT_FLAGS, static_cast<int>(size)));
+  memory = static_cast<char*>(alloc2 ? alloc2(RPCMEM_HEAP_ID_SYSTEM, flags, size)
+                                     : needed<decltype(&rpcmem_alloc)>("rpcmem_alloc")(RPCMEM_HEAP_ID_SYSTEM, flags, static_cast<int>(size)));
   if (!memory) throw Failure(RIFE_FAILED, std::to_string(size >> 20) + " MB of shared memory");
   dma_buf = needed<decltype(&rpcmem_to_fd)>("rpcmem_to_fd")(memory);
+  if (dma_buf < 0) throw Failure(RIFE_FAILED, "rpcmem_to_fd failed");
+}
+
+// DMA_BUF_IOCTL_SYNC handles CPU cache ownership. The caller waits for the producer separately.
+void Hexagon::sync(uint64_t flags) {
+  dma_buf_sync request = {flags};
+  for (;;) {
+    if (ioctl(dma_buf, DMA_BUF_IOCTL_SYNC, &request) == 0) return;
+    if (errno != EINTR && errno != EAGAIN) throw DspFailure(std::string("DMA_BUF_IOCTL_SYNC: ") + std::strerror(errno));
+  }
+}
+
+void Hexagon::write(size_t at, const void* from, size_t bytes) {
+  sync(DMA_BUF_SYNC_START | DMA_BUF_SYNC_WRITE);
+  if (from)
+    std::memcpy(memory + at, from, bytes);
+  else
+    std::memset(memory + at, 0, bytes);
+  sync(DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE);
+}
+
+void Hexagon::copy(DspRelay& relay, size_t at, char* host, size_t bytes, bool to_dsp) {
+  const auto access = to_dsp ? DMA_BUF_SYNC_WRITE : DMA_BUF_SYNC_READ;
+  sync(DMA_BUF_SYNC_START | access);
+  if (to_dsp)
+    relay.copy(memory + at, host, bytes);
+  else
+    relay.copy(host, memory + at, bytes);
+  sync(DMA_BUF_SYNC_END | access);
+}
+
+void Hexagon::map() {
   check(needed<decltype(&fastrpc_mmap)>("fastrpc_mmap")(CDSP_DOMAIN_ID, dma_buf, memory, 0, size, FASTRPC_MAP_FD), "shared memory");
+  mapped_ = true;
   const MapCall map = {static_cast<uint32_t>(dma_buf), static_cast<uint32_t>(size)};
   check(call(session_, CALL_MAP, &map, sizeof(map)), "shared memory");
 }
 
 Hexagon::~Hexagon() {
   if (session_) end_session(session_);
-  if (!memory) return;
-  if (const auto unmap = driver<decltype(&fastrpc_munmap)>("fastrpc_munmap")) unmap(CDSP_DOMAIN_ID, dma_buf, memory, size);
-  if (const auto free = driver<decltype(&rpcmem_free)>("rpcmem_free")) free(memory);
+  release();
+}
+
+void Hexagon::release() {
+  if (mapped_) {
+    if (const auto unmap = driver<decltype(&fastrpc_munmap)>("fastrpc_munmap")) unmap(CDSP_DOMAIN_ID, dma_buf, memory, size);
+    mapped_ = false;
+  }
+  if (memory) {
+    if (const auto free = driver<decltype(&rpcmem_free)>("rpcmem_free")) free(memory);
+  }
+  memory = nullptr, dma_buf = -1, size = 0;
 }
 
 void Hexagon::lose(const std::string& why) {

@@ -64,13 +64,16 @@ std::pair<int, int> Check::place(int i, int rows, int columns) {  // spread over
   return {at / columns, at % columns};
 }
 
-std::string Check::compare(int blocks, bool rgb, const std::vector<float>& made, const std::vector<float>& expected) {
+std::string Check::compare(int blocks, bool rgb, const std::vector<float>& made, const std::vector<float>& expected, size_t* first_wrong) {
   constexpr double kWrong = 25;  // dB; with right kernels every stage has more
   std::string first, all;
   size_t at = 0, count = 0;
-  for (const Stage& s : stages(blocks, rgb)) count += static_cast<size_t>(s.channels) * kPlaces;
+  const auto names = stages(blocks, rgb);
+  if (first_wrong) *first_wrong = names.size();
+  for (const Stage& s : names) count += static_cast<size_t>(s.channels) * kPlaces;
   if (made.size() != count || expected.size() != count) return "";
-  for (const Stage& s : stages(blocks, rgb)) {
+  for (size_t i = 0; i < names.size(); ++i) {
+    const Stage& s = names[i];
     double values = 0, errors = 0;
     for (const size_t end = at + static_cast<size_t>(s.channels) * kPlaces; at < end; ++at) {
       const double right = expected[at], d = made[at] - right;
@@ -79,7 +82,10 @@ std::string Check::compare(int blocks, bool rgb, const std::vector<float>& made,
     if (values == 0) continue;  // nothing was computed
     double db = 10 * std::log10(std::max(values, 1e-12) / std::max(errors, 1e-12));
     db = std::isnan(db) ? -99 : std::clamp(db, -99.0, 99.0);
-    if (first.empty() && db < kWrong) first = s.name;
+    if (first.empty() && db < kWrong) {
+      first = s.name;
+      if (first_wrong) *first_wrong = i;
+    }
     char number[16];
     std::snprintf(number, sizeof(number), " %.1f", db);
     all += (all.empty() ? "" : ", ") + s.name + number;

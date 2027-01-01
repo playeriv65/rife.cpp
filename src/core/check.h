@@ -1,6 +1,7 @@
 // A picture that every GPU has to compute as the model file says (docs/model_file.md, `rife.check`): a driver that computes wrongly stops nothing and looks
 // right at first sight.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -25,5 +26,5 @@ struct Check {
   static std::vector<Stage> stages(int blocks, bool rgb);          // of a network that ends after so many blocks
   static std::pair<int, int> place(int i, int rows, int columns);  // row and column of place `i` in a map
   // "wrong from block.1 on: picture 99.0, features 71.2, block.0 63.5, block.1 3.1, ...": the right values in dB of the errors. Empty if there are not as many
-  static std::string compare(int blocks, bool rgb, const std::vector<float>& made, const std::vector<float>& expected);
+  static std::string compare(int blocks, bool rgb, const std::vector<float>& made, const std::vector<float>& expected, size_t* first_wrong = nullptr);
 };

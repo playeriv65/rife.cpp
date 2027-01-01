@@ -13,7 +13,9 @@ set(CMAKE_C_COMPILER ${UVX} --from ziglang==0.17.1 python-zig cc -target ${RIFE_
 set(CMAKE_CXX_COMPILER ${UVX} --from ziglang==0.17.1 python-zig c++ -target ${RIFE_TARGET})
 # The system's `ar` writes no index for objects of a processor that it does not know, as of Windows on ARM
 foreach(language IN ITEMS C CXX)
-  set(CMAKE_${language}_CREATE_STATIC_LIBRARY "${UVX} --from ziglang==0.17.1 python-zig ar qcs <TARGET> <OBJECTS>")
+  set(CMAKE_${language}_CREATE_STATIC_LIBRARY
+      "<CMAKE_COMMAND> -E rm -f <TARGET>"
+      "${UVX} --from ziglang==0.17.1 python-zig ar qcs <TARGET> <OBJECTS>")
 endforeach()
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)

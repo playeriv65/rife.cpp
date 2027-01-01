@@ -34,6 +34,7 @@
 #endif
 #include "clip.h"
 #include "samples.h"
+#include "wrong.h"
 #ifdef RIFE_SEARCH
 #include "lab/search.h"
 #endif
@@ -131,7 +132,6 @@ class BenchClock : public Clock {
     return "\"mhz\": " + mhz_of(mhz);
   }
 
- private:
 #ifdef __ANDROID__
   static double system_mhz() {
     for (const char* path : {"/sys/class/kgsl/kgsl-3d0/gpuclk", "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq"}) {
@@ -140,9 +140,87 @@ class BenchClock : public Clock {
     }
     return std::atof(read_word("/sys/kernel/gpu/gpu_clock").c_str());
   }
+
+ private:
   static constexpr int kThreads = 1536 * 256;
   std::unique_ptr<Timed> probe;
 #endif
+};
+
+// Record anew as in Vulkan::run. Each timed interval ends before a DSP call or the return to the caller.
+class Wall {
+ public:
+  Wall(Vulkan& gpu, int last)
+      : vk(gpu), commands(vk.commands()), done(vk.fence()), queries(2 * static_cast<uint32_t>(last + 3)), pool(vk.timestamps(queries)) {}
+
+  void run(const Program& p) {
+    uint32_t n = 0;
+    auto first = p.begin();
+    const auto submit = [&](auto end) {
+      if (first == end) return;
+      vk.begin(commands);
+      vk.barrier(commands);
+      if (!n) vk.forget(commands, pool, queries);
+      vk.stamp(commands, pool, n++);
+      for (auto it = first; it != end; ++it) vk.record(commands, *it);
+      vk.barrier(commands);
+      vk.stamp(commands, pool, n++);
+      vk.end(commands);
+      vk.submit(commands, done);
+#ifdef __ANDROID__
+      // Rotate through the GPU portions. Reject readings taken when the submission has already finished.
+      if (n / 2 - 1 == sample && status) {
+        const double mhz = BenchClock::system_mhz();
+        if (mhz > 0 && status(vk.dev, done) == VK_NOT_READY) frequencies.push_back(mhz);
+      }
+#endif
+      const double start = now_ms();
+      vk.wait(done);
+      fence_ms += now_ms() - start;
+    };
+#ifdef RIFE_HEXAGON
+    for (auto it = first; it != p.end(); ++it) {
+      if (!it->dsp) continue;
+      submit(it);
+      const double start = now_ms();
+      it->dsp();
+      dsp_call_ms += now_ms() - start;
+      first = it + 1;
+    }
+#endif
+    submit(p.end());
+    if (!n) throw std::runtime_error("no GPU work for wall timing");
+    sample = (sample + 1) % (n / 2);
+    const auto ticks = vk.ticks(pool, n);
+    for (uint32_t i = 0; i < n; i += 2) gpu_ms += static_cast<double>(ticks[i + 1] - ticks[i]) * vk.d.tick_ns / 1e6;
+  }
+
+  void reset() {
+    gpu_ms = fence_ms = dsp_call_ms = 0;
+    frequencies.clear();
+  }
+
+  void report(double frames) const {
+    std::printf(", \"gpu_ms\": %.4f, \"fence_ms\": %.4f, \"dsp_call_ms\": %.4f, \"mhz\": %s, \"mhz_samples\": %zu", gpu_ms / frames, fence_ms / frames,
+                dsp_call_ms / frames, mhz_of(median(frequencies)).c_str(), frequencies.size());
+    if (!frequencies.empty()) {
+      const auto [low, high] = std::minmax_element(frequencies.begin(), frequencies.end());
+      std::printf(", \"mhz_min\": %.0f, \"mhz_max\": %.0f", *low, *high);
+    }
+  }
+
+ private:
+  Vulkan& vk;
+  VkCommandBuffer commands;
+  VkFence done;
+  const uint32_t queries;
+  VkQueryPool pool;
+#ifdef __ANDROID__
+  PFN_vkGetFenceStatus status = reinterpret_cast<PFN_vkGetFenceStatus>(vk.function("vkGetFenceStatus"));
+#endif
+  uint32_t sample = 0;
+  std::vector<double> frequencies;
+  double gpu_ms = 0, fence_ms = 0, dsp_call_ms = 0;
 };
 
 // Temperatures in degrees C that a phone's shell may read, as members of a JSON object
@@ -332,13 +410,13 @@ int reference(Vulkan& vk, const Frames& frames, const std::vector<char>& expecte
 struct FirstPicture {
   int error = 0;
   Pictures::Sample failed{};
-  void verify(Vulkan& vk, const Frames& frames, const std::vector<char>& expected, int last, Pictures& pictures) {
-    const auto& current = pictures.first.begin()->second;
-    if (!error || failed != current) error = reference(vk, frames, expected, last);
+  void verify(Vulkan& vk, const Frames& frames, const std::vector<char>& expected, Pictures::Key key, Pictures& pictures, const std::string& path = {}) {
+    const auto& current = pictures.first.at(key);
+    if (!error || failed != current || !path.empty()) error = reference(vk, frames, expected, std::get<0>(key), path);
     if (error) {
       failed = current;
       pictures.fail(error);
-      pictures.first.clear();
+      pictures.first.erase(key);
     }
   }
 };
@@ -469,7 +547,7 @@ void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std
       checks.read({last, 0, 0.5f});
       if (need_reference) {
         if (checks.pictures.checked)
-          first.verify(vk, frames, *expected, last, checks.pictures);
+          first.verify(vk, frames, *expected, {last, 0, 0.5f}, checks.pictures);
         else if (reference(vk, frames, *expected, last))
           throw std::runtime_error("the picture is wrong: less than 55 dB");
         compared = !first.error;
@@ -536,18 +614,25 @@ class Bench {
 #ifdef RIFE_HEXAGON
     const Hexagon::Unit u = Hexagon::unit();
     bool room = true;
-    if (use_dsp && !u.program_id().empty()) {
-      dsp = std::make_unique<Hexagon>(corner < 0 ? Hexagon::kEconomical : corner, static_cast<uint32_t>(on_chip * (1 << 20)));
-      room = HexagonNetwork::fits(*dsp, model, picture);
-      if (!room) dsp.reset();  // the GPU alone, as in the engine
+    try {
+      if (use_dsp && !u.program_id().empty()) {
+        dsp = std::make_unique<Hexagon>(corner < 0 ? Hexagon::kEconomical : corner, static_cast<uint32_t>(on_chip * (1 << 20)));
+        room = HexagonNetwork::fits(*dsp, model, picture);
+        if (!room) dsp.reset();  // the GPU alone, as in the engine
+      }
+      if (dsp) {
+        HexagonNetwork::share(vk, *dsp, HexagonNetwork::memory(model, picture), hexagon_filters(model));
+        std::fprintf(stderr, "DSP memory: %s\n", dsp->shared_diagnostic.c_str());
+        vk.sharing = true;
+        net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
+      }
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "GPU only: %s\n", e.what());
+      dsp.reset();
     }
+    vk.sharing = false;
     std::printf("{\"dsp\": \"v%d\", \"on_chip_mb\": %.1f, \"open\": %s, \"room\": %s, \"used\": %s}\n", u.generation, u.on_chip / 1048576.,
                 u.open ? "true" : "false", room ? "true" : "false", dsp ? "true" : "false");
-    if (dsp) {
-      HexagonNetwork::share(vk, *dsp, HexagonNetwork::memory(model, picture), hexagon_filters(model));
-      vk.sharing = true;
-      net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
-    }
 #else
     (void)use_dsp, (void)corner, (void)on_chip;
 #endif
@@ -588,7 +673,7 @@ class Bench {
       const bool need_reference = pictures.first.empty();
       samples.read(key);
       host += now_ms() - before;
-      if (need_reference) first.verify(vk, frames, *clip.picture(clip.lines, last, 0, clip.time), last, pictures);
+      if (need_reference) first.verify(vk, frames, *clip.picture(clip.lines, last, 0, clip.time), key, pictures);
       if (now_ms() - start >= next) {
         std::printf("{\"elapsed_s\": %.2f, \"frames\": %d, \"wrong\": %d}\n", (now_ms() - start) / 1000, pictures.checked, pictures.wrong);
         std::fflush(stdout);
@@ -605,10 +690,13 @@ class Bench {
 #endif
   }
 
-  int result() const { return checks->report() ? 0 : 1; }
+  int result() const {
+    if (checks->report()) return 0;
+    std::fprintf(stderr, "wrong output picture at frame %d\n", checks->pictures.runs.front().first);
+    return 1;
+  }
 
   void check(const std::string& pictures) {
-    bool right = true;
     for (const int last : clip.blocks) {
       run(net->encode(1, false, 0));
       // Prime the cached launches at a different time, then ask for the reference.
@@ -616,19 +704,10 @@ class Bench {
         Program p = interpolate(t, last);
         checks->append_to(p);
         run(p);
-        checks->read({last, 0, t});
-        const auto* expected = clip.picture(clip.lines, last, 0, t);
-        if (!expected) continue;
         const std::string path = pictures.empty() || t != clip.time ? "" : pictures + "/" + name_of({0, clip.lines, last, clip.shorter()}) + ".yuv";
-        if (const int error = reference(vk, frames, *expected, last, path)) {
-          checks->pictures.fail(error);
-          right = false;
-        }
+        compare(last, 0, t, true, path);
+        diagnose(last, 0);
       }
-    }
-    if (!right) {
-      checks->report();
-      throw std::runtime_error("the picture is wrong: less than 55 dB");
     }
   }
 
@@ -643,19 +722,44 @@ class Bench {
   void time_calls(double seconds) {
     if (seconds <= 0) return;
     for (const int last : clip.blocks) {
+      Wall timing(vk, last);
+#ifdef RIFE_HEXAGON
+      const bool shared = dsp && !vk.staged();
+#else
+      constexpr bool shared = false;
+#endif
       const auto call = [&] {
         const Program q = new_frame_and_output(last);
         const double start = now_ms();
-        run(q);
-        checks->read({last, 0, clip.time});
-        return now_ms() - start;
+        if (shared)
+          run(q);
+        else
+          timing.run(q);
+        compare(last, 0, clip.time, false);
+        const double ms = now_ms() - start;
+        diagnose(last, 0);
+        return ms;
       };
       keep_busy(warm_up, [&] { return std::vector<double>{call()}; });
+#ifdef RIFE_HEXAGON
+      if (dsp) dsp->copied_bytes = 0, dsp->copy_ms = dsp->dsp_ms = 0;
+#endif
+      timing.reset();
       std::vector<double> wall;
       for (const double end = now_ms() + seconds * 1e3; now_ms() < end;) wall.push_back(call());
       if (wall.empty()) return;
-      const auto reading = clock.reading();
-      std::printf("{\"frame\": \"new frame + output, wall\", \"blocks\": %d, %s, %s}\n", last + 1, reading.c_str(), mean_and_tail(wall).c_str());
+      std::printf("{\"frame\": \"new frame + output, wall\", \"blocks\": %d, %s", last + 1, mean_and_tail(wall).c_str());
+      if (shared)
+        std::printf(", %s", clock.reading().c_str());
+      else
+        timing.report(static_cast<double>(wall.size()));
+#ifdef RIFE_HEXAGON
+      if (dsp && !shared) std::printf(", \"dsp_ms\": %.4f", dsp->dsp_ms / wall.size());
+      if (dsp && dsp->copied_bytes)
+        std::printf(", \"cpu_copy_bytes\": %llu, \"cpu_copy_ms\": %.4f", static_cast<unsigned long long>(dsp->copied_bytes / wall.size()),
+                    dsp->copy_ms / wall.size());
+#endif
+      std::printf(", \"picture_wrong\": %s}\n", checks->pictures.wrong ? "true" : "false");
       std::fflush(stdout);
     }
   }
@@ -672,17 +776,8 @@ class Bench {
       append(p, net->output(older, 1 - older, t, run_for(t), last, 0));
       checks->append_to(p);
       run(p);
-      checks->read({last, older, t});
-      if (first) {
-        const auto* expected = clip.picture(clip.lines, last, older, t);
-        if (!expected || clip.off != off || !same_filter) {
-          std::puts(R"({"reference":"missing","comparison":"repeats only"})");
-        } else if (const int error = reference(vk, frames, *expected, last)) {
-          checks->pictures.fail(error);
-          checks->report();
-          throw std::runtime_error("the picture is wrong: less than 55 dB");
-        }
-      }
+      compare(last, older, t, first);
+      diagnose(last, older);
     }
   }
 
@@ -711,6 +806,7 @@ class Bench {
       const auto reading = clock.reading();
       const double n_work = static_cast<double>(work.size());
       std::printf("{\"play\": \"%d to 60\", \"blocks\": %d, \"s\": %.0f, %s, ", fps, last + 1, static_cast<double>(n) / fps, mean_and_tail(work).c_str());
+      std::printf("\"picture_wrong\": %s, ", checks->pictures.wrong ? "true" : "false");
       std::printf("%s, \"late\": %d, \"gpu_busy_percent\": %.1f, \"cpu_ms_per_s\": %.1f, \"uptime\": [%.1f, %.1f], %s}\n", reading.c_str(), late,
                   all > 0 ? 100 * busy / all : 0, used * fps / n_work, from, to, temperatures().c_str());
       std::fflush(stdout);
@@ -962,6 +1058,32 @@ class Bench {
   }
 
  private:
+  std::map<Pictures::Key, FirstPicture> references;
+  void compare(int last, int older, float t, bool full, const std::string& path = {}) {
+    const Pictures::Key key{last, older, t};
+    checks->read(key);
+    if (!full && (!references.count(key) || !references.at(key).error)) return;
+    const auto* expected = clip.picture(clip.lines, last, older, t);
+    if (!expected || clip.off != off || !same_filter) {
+      std::puts(R"({"reference":"missing","comparison":"repeats only"})");
+    } else if (checks->pictures.checked) {
+      references[key].verify(vk, frames, *expected, key, checks->pictures, path);
+    } else if (reference(vk, frames, *expected, last, path)) {
+      throw std::runtime_error("the picture is wrong: less than 55 dB");
+    }
+  }
+  void diagnose(int last, int older) {
+    if (!checks->pictures.wrong || diagnosed) return;
+    diagnosed = true;
+    if (const char* path = std::getenv("RIFE_WRONG_MAP")) {
+      try {
+        wrong_map(vk, *net, frames, clip.lines, last, older, path);
+      } catch (const std::exception& e) {
+        std::fprintf(stderr, "wrong map: %s\n", e.what());
+      }
+    }
+  }
+  bool diagnosed = false;
   void run(const Program& p) {
     vk.run(p, [&] { net->meanwhile(); });
   }

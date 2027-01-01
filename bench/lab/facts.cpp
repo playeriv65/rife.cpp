@@ -89,6 +89,31 @@ void describe(VkInstance instance, VkPhysicalDevice p) {
   for (uint32_t i = 0; i < memory.memoryTypeCount; ++i)
     std::printf("{\"memory_type\": %u, \"flags\": \"0x%x\", \"heap\": %u, \"heap_mb\": %.0f}\n", i, memory.memoryTypes[i].propertyFlags,
                 memory.memoryTypes[i].heapIndex, static_cast<double>(memory.memoryHeaps[memory.memoryTypes[i].heapIndex].size) / 1e6);
+  for (uint32_t i = 0; i < memory.memoryHeapCount; ++i)
+    std::printf("{\"memory_heap\": %u, \"bytes\": %llu, \"flags\": \"0x%x\"}\n", i, static_cast<unsigned long long>(memory.memoryHeaps[i].size),
+                memory.memoryHeaps[i].flags);
+  const struct {
+    const char* name;
+    const char* extension;
+    VkExternalMemoryHandleTypeFlagBits type;
+  } handles[] = {{"dma_buf", "VK_EXT_external_memory_dma_buf", VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT},
+                 {"opaque_fd", "VK_KHR_external_memory_fd", VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT},
+                 {"AHardwareBuffer", "VK_ANDROID_external_memory_android_hardware_buffer", VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID}};
+  for (const auto& [name, extension, type] : handles) {
+    if (!has(extension)) {
+      std::printf("{\"external_buffer\": \"%s\", \"missing\": \"%s\"}\n", name, extension);
+      continue;
+    }
+    constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    const VkPhysicalDeviceExternalBufferInfo info = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO, nullptr, 0, kUsage, type};
+    VkExternalBufferProperties out = {VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES, nullptr, {}};
+    vkGetPhysicalDeviceExternalBufferProperties(p, &info, &out);
+    const auto& e = out.externalMemoryProperties;
+    std::printf(
+        "{\"external_buffer\": \"%s\", \"handle\": \"0x%x\", \"usage\": \"0x%x\", \"features\": \"0x%x\", \"export_from_imported\": \"0x%x\", \"compatible\": "
+        "\"0x%x\"}\n",
+        name, type, kUsage, e.externalMemoryFeatures, e.exportFromImportedHandleTypes, e.compatibleHandleTypes);
+  }
   vkGetPhysicalDeviceQueueFamilyProperties(p, &n, nullptr);
   std::vector<VkQueueFamilyProperties> families(n);
   vkGetPhysicalDeviceQueueFamilyProperties(p, &n, families.data());

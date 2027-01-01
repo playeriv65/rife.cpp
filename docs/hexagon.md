@@ -8,11 +8,50 @@ ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run o
 (SM8850, Hexagon v81, Adreno 840); the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`,
 docs/hexagon.md.
 
+## Choosing the faster network
+
+At open the library checks the model picture on the GPU alone as well as with Hexagon. They can share the device when both pass with
+the same GPU kernels. If the GPU needs different kernels, it runs alone with the ones that passed. For each eligible level that needs CPU copies the engine
+uploads one pair, primes both encoders and measures the wall time of encoding one new frame, estimating flow and making the middle
+picture. The time includes CPU copies, FastRPC and fences. After one warm-up per path it alternates the starting order for three pairs,
+and uses Hexagon for this level only if its median is lower. Each size has separate network maps for the two paths.
+Real-time preparation can make this choice on its grey frames. Otherwise the first interpolation does it. The choice lasts for this
+open network. After an interpolation, `rife_kernels` reports the path that ran. Before the first one it reports the available kernels.
+`rife_tune` chooses GPU tile sizes independently.
+
 ## FastRPC on older phones
 
 The allocator signatures come from Qualcomm's public [inc/rpcmem.h](https://github.com/qualcomm/fastrpc/blob/cee3789f0dad7238908acf3c6fded7d17a71ba6a/inc/rpcmem.h#L158-L171).
 Both return `void*` and take an `int` heap and `uint32_t` flags. Use `rpcmem_alloc2` (`size_t` bytes) if present. Only when the symbol is absent, use
 `rpcmem_alloc` (`int` bytes) if the size rounded up to a page fits.
+
+The engine checks the same capabilities on every device. With
+[VK_EXT_external_memory_dma_buf](https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_external_memory_dma_buf.html)
+and VK_KHR_external_memory_fd, it checks that storage and transfer buffers allow a non-dedicated import, then tries cached and uncached system rpcmem.
+The [fd properties](https://docs.vulkan.org/refpages/latest/refpages/source/vkGetMemoryFdPropertiesKHR.html) and the buffer must have a memory type in
+common, excluding protected and lazily allocated types. The bench reports the external linear image query separately.
+[FastRPC](https://github.com/qualcomm/fastrpc/blob/cee3789f0dad7238908acf3c6fded7d17a71ba6a/inc/remote.h#L1389-L1419)
+takes a DMA buffer descriptor. Neither an [opaque Vulkan fd](https://docs.vulkan.org/refpages/latest/refpages/source/VkExternalMemoryHandleTypeFlagBits.html)
+nor the [Android hardware buffer API](https://developer.android.com/ndk/reference/group/a-hardware-buffer) supplies that contract.
+
+Without a usable import, the CPU copies between uncached rpcmem and host-visible, coherent Vulkan buffers. The GPU submits the input with a
+[barrier](https://docs.vulkan.org/spec/latest/chapters/synchronization.html#synchronization-pipeline-barriers) for host access. The submitter
+[waits for its fence](https://docs.vulkan.org/refpages/latest/refpages/source/vkWaitForFences.html) before the copy. Each DSP call covers one
+encoder or one block and returns after the DMA workers finish. The submitter copies the result before submitting the next GPU commands.
+For copies of at least 256 KiB the submitting thread and the idle FastRPC worker each copy half the bytes inside one CPU access interval.
+Both finish before the next device starts.
+
+On a shared allocation the encoder and all blocks of one new frame run in one FastRPC call alongside one GPU submission.
+The GPU writes progress words. The submitting thread reads the DSP output words and signals events for the GPU.
+This path retains two driver dependencies of the original implementation. The OnePlus 15 accepts linear images on the allocation
+even though its external image format query rejects them. Signalling an event already waited on by a pending command buffer
+also conflicts with [VUID-vkSetEvent-event-09543](https://docs.vulkan.org/refpages/latest/refpages/source/vkSetEvent.html).
+
+[FASTRPC_MAP_FD](https://github.com/qualcomm/fastrpc/blob/cee3789f0dad7238908acf3c6fded7d17a71ba6a/inc/remote.h#L685-L691) leaves cache maintenance
+to the application. CPU copies and initialization use [DMA_BUF_IOCTL_SYNC](https://docs.kernel.org/driver-api/dma-buf.html#cpu-access-to-dma-buffer-objects),
+including writes of the weights and description. The original shared path uses atomic accesses to progress words. The DSP moves map data by DMA between shared memory and VTCM. The bench reports the selected
+path and, with `--wall` for staged runs, mean `cpu_copy_bytes` and `cpu_copy_ms` per new frame after warmup. These include layout padding and CPU
+cache synchronization, excluding device waits.
 
 Even [FastRPC v0.1.0](https://github.com/qualcomm/fastrpc/tree/v0.1.0/inc) declares both allocators and all the functions below. It gives no list of exports
 by DSP generation. On a Galaxy S23 Ultra (v73, Android 14), `bench` found no `rpcmem_alloc2`.
@@ -36,7 +75,7 @@ The QTimer conversion of the firmware sets the deadlines and converts all three 
 ## Starting a frame
 
 Each HexagonNetwork starts one FastRPC thread before the first submission. It sleeps on a condition variable between jobs. The submitter watches
-the shared words and sets Vulkan events. The submission lock covers both sides. Closing the network joins the worker. No call stays open between frames.
+for completion of each FastRPC call. The submission lock covers both sides. Closing the network joins the worker. No call stays open between frames.
 
 At 1080p, 720-5, two 15 s runs per method on Snapdragon 8 Gen 2 gave means of 11.45/11.40 ms with a new thread per frame (P99 25.3/25.0 ms, 33/29 frames at least 1.8 times the median), 11.10/11.11 ms with FastRPC on the submitter (P99 12.0/12.0 ms, 0/0 slow frames) and 11.08/11.09 ms with the persistent thread (P99 12.0/12.0 ms, 1/0 slow frames), while on 8 Elite Gen 5 the faster persistent run took 4.58 ms, close to the per-frame thread (4.56/4.71 ms) and ahead of the submitter (4.84 ms).
 
@@ -51,10 +90,9 @@ For a candidate device the engine checks the following before it processes a fil
   If it needs different kernels, the whole film uses those kernels on the GPU.
 - Use the model’s stored test pictures and the same 50 dB threshold as for the GPU ([vulkan.md](vulkan.md)).
   The cache key includes the DSP generation and program hash. A wrong picture rules out that combination.
-  Startup does not benchmark speed against the GPU.
+  The self-check tests correctness. Each eligible level compares speeds when it first runs.
 
-The DSP runs in a separate process. Its death reaches the host as a FastRPC failure. A stalled setup job, shared word or final
-RPC return has a one-second timeout. Recovery asks FastRPC to terminate the remote process and relies on the driver to release the call.
+The DSP runs in a separate process. Its death reaches the host as a FastRPC failure. A stalled setup job or stage call has a one-second timeout. Recovery asks FastRPC to terminate the remote process and relies on the driver to release the call.
 If a call fails during playback, the engine logs the reason once (Android tag `rife`). The same detail appears in `rife_checks`
 and the checks in `device.describe`. The failed interpolation waits for the GPU engine and runs again there, also in real time.
 Readiness queries can return unavailable during replacement. The GPU finishes the film. The next film can try again until three losses.
@@ -278,13 +316,11 @@ frame, of which there are 41.7; none was late. 720 lines: 1080p, the published m
 
 ## How it works
 
-- One submission per output frame. The GPU writes a word with `vkCmdFillBuffer` when an input is there, the DSP polls it; the DSP writes a word when its output is there, a thread of the host sleeps
-  on it (WFE) and sets the `VkEvent` that the submission waits for. 3.5 us for the way there and back. A second submission would cost 0.3 ms.
-- The seam in the engine: `HexagonNetwork` overrides `features`, `coarse_block` and `full_resolution_block` of `Network`; what follows the blocks (correction of the flow, output) is the
-  engine's; `Vulkan::share` puts everything that `Vulkan::images` makes into memory
-  that the DSP sees; a `Launch` may wait for events and write a word; `Network::meanwhile` runs the DSP after the submission. All maps between blocks are the engine's own images.
-- Where the blocks read means, the GPU makes those of the features when the DSP has the encoder ready.
-- The full-resolution block works in strips: the GPU writes its input 45 rows at a time while the DSP computes behind it. The other maps are handed over whole.
+- Without a shared buffer, each GPU input ends a command buffer. The DSP worker runs the corresponding stage between submissions.
+  With a shared buffer the last block consumes groups of rows as the GPU produces them.
+- `HexagonNetwork` overrides `features`, `coarse_block` and `full_resolution_block` of `Network`. The GPU still computes flow correction and output.
+  When linear images can share the DMA buffer they alias the maps directly. With separate images the GPU copies luma to a buffer and copies
+  features and block results back into the linear images. Where the blocks read means, the GPU computes them after the DSP encoder returns.
 
 ## Convolutions on the matrix unit (HMX)
 

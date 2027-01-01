@@ -262,6 +262,9 @@ EXPORT int dsp_frames() {
           event.set_value();
         });
     if (!on_caller || !same) return -1;
+    std::vector<char> source(1024 * 1024 + frame, static_cast<char>(frame + 1)), target(source.size() + 1);
+    relay.copy(target.data(), source.data(), source.size());
+    if (target.back() || !std::equal(source.begin(), source.end(), target.begin())) return -1;
   }
   return seen;
 }
@@ -296,3 +299,7 @@ EXPORT int past_the_end(int at) {
   return one[at];
 }
 EXPORT int too_large(int add) { return INT_MAX + add; }
+
+EXPORT int faster_with_dsp(const double* gpu, const double* dsp) {
+  return faster_with_hexagon([&](bool both) { return both ? *dsp++ : *gpu++; });
+}

@@ -27,6 +27,9 @@
 #endif
 #ifdef __ANDROID__
 #include <malloc.h>
+#ifdef RIFE_HEXAGON
+#include "shared_memory.h"
+#endif
 
 #include "android.h"
 #endif
@@ -612,6 +615,9 @@ void Vulkan::create_device() {
                               "VK_KHR_external_semaphore_win32", "VK_KHR_portability_subset"})
     want(e);
 
+#ifdef RIFE_HEXAGON
+  dma_buf_ = driver.has("VK_KHR_external_memory_fd") && driver.has("VK_EXT_external_memory_dma_buf");
+#endif
   auto& f = wanted.f;
   VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR fe = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR};
   VkPhysicalDeviceShaderClockFeaturesKHR clocks = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_CLOCK_FEATURES_KHR};
@@ -857,11 +863,11 @@ Vulkan::Place Vulkan::on_gpu(const VkMemoryRequirements& r) {
 }
 
 VkBuffer Vulkan::make_buffer(size_t size, VkBufferUsageFlags usage, bool shared) {
-  const VkExternalMemoryBufferCreateInfo dma_buf = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
-                                                    VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+  const VkExternalMemoryBufferCreateInfo external = {VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO, nullptr,
+                                                     VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
   const uint32_t families[] = {family_, copies_};
   const VkSharingMode mode = d.copies_beside ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE;
-  const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, shared ? &dma_buf : nullptr, 0, size, usage, mode, d.copies_beside ? 2u : 0u, families};
+  const VkBufferCreateInfo ci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, shared ? &external : nullptr, 0, size, usage, mode, d.copies_beside ? 2u : 0u, families};
   VkBuffer b = VK_NULL_HANDLE;
   check(CreateBuffer(dev, &ci, nullptr, &b), "buffer");
   buffers_.push_back(b);
@@ -987,7 +993,7 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   for (const Texel& t : texels) {
     Img im;
     im.w = w, im.h = h, im.texel = t.bytes;
-    im.i = make_image(w, h, t.format, true, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, sharing);
+    im.i = make_image(w, h, t.format, true, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, sharing && shared_.m);
     const VkImageSubresource sub = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0};
     VkSubresourceLayout l;
     GetImageSubresourceLayout(dev, im.i, &sub, &l);
@@ -1007,8 +1013,8 @@ std::vector<Img> Vulkan::images(int w, int h, const std::vector<Texel>& texels, 
   }
   whole->size = aligned(end, 256);
   Place place{};
-  if (sharing) {
-    *whole = shared_space(whole->size, alignment, types, nullptr), place = {shared_.m, whole->at};
+  if (sharing && shared_.m) {
+    *whole = shared_space(whole->size, alignment, types), place = {shared_.m, whole->at};
   } else {
     whole->b = make_buffer(whole->size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT);
     VkMemoryRequirements r;
@@ -1053,29 +1059,102 @@ void Vulkan::try_images() {
 }
 #endif
 
-void Vulkan::share(int dma_buf, size_t size) {
-#ifdef _WIN32
-  (void)dma_buf, (void)size;
-  refuse("there is no shared memory on this system");
-#else
-  const auto properties = reinterpret_cast<PFN_vkGetMemoryFdPropertiesKHR>(function("vkGetMemoryFdPropertiesKHR"));
-  if (!properties) refuse("its driver cannot use the memory of another unit");
-  VkMemoryFdPropertiesKHR p = {VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
-  check(properties(dev, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dma_buf, &p), "shared memory");
-  // the driver closes the descriptor that it gets; an allocation for one buffer or image alone is refused
-  shared_.type = static_cast<uint32_t>(memory_type(p.memoryTypeBits, 0));
-  const VkImportMemoryFdInfoKHR from = {VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, nullptr, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dup(dma_buf)};
-  const VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &from, size, shared_.type};
-  check(AllocateMemory(dev, &ai, nullptr, &shared_.m), "shared memory");
-  memory_.push_back(shared_.m);
-  shared_.size = size, shared_.used = 0;
-#endif
+static constexpr VkBufferUsageFlags kSharedUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+
+#ifdef RIFE_HEXAGON
+void Vulkan::require_import() const {
+  if (!dma_buf_) refuse("no VK_EXT_external_memory_dma_buf");
+  INSTANCE(GetPhysicalDeviceExternalBufferProperties);
+  const VkPhysicalDeviceExternalBufferInfo info = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO, nullptr, 0, kSharedUsage,
+                                                   VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+  VkExternalBufferProperties p = {VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
+  GetPhysicalDeviceExternalBufferProperties(phys_, &info, &p);
+  const VkExternalMemoryProperties& m = p.externalMemoryProperties;
+  if (!(m.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) || !(m.compatibleHandleTypes & info.handleType))
+    refuse("no import for storage and transfer buffers");
+  if (m.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT) refuse("only dedicated buffer imports");
 }
+
+std::string Vulkan::share(int dma_buf, size_t size) {
+  const auto properties = reinterpret_cast<PFN_vkGetMemoryFdPropertiesKHR>(function("vkGetMemoryFdPropertiesKHR"));
+  if (!properties) refuse("no vkGetMemoryFdPropertiesKHR");
+  VkMemoryFdPropertiesKHR p = {VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
+  check(properties(dev, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, dma_buf, &p), "dma-buf properties");
+  const uint32_t external = p.memoryTypeBits;
+  if (!external) refuse("dma-buf memoryTypeBits=0");
+  VkImportMemoryFdInfoKHR fd = {VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR, nullptr, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, -1};
+  VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &fd, size};
+  const VkBuffer probe = make_buffer(256, kSharedUsage, true);
+  VkMemoryRequirements r;
+  GetBufferMemoryRequirements(dev, probe, &r);
+  DestroyBuffer(dev, probe, nullptr);
+  buffers_.pop_back();
+  const uint32_t types = shared_memory_types(mem_, external, r.memoryTypeBits);
+  char detail[128];
+  std::snprintf(detail, sizeof(detail), "handle=0x%x external=0x%x buffer=0x%x usable=0x%x",
+                static_cast<unsigned>(VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT), external, r.memoryTypeBits, types);
+  if (!types) refuse(std::string("no shared memory type: ") + detail);
+  // The original shared network binds linear images over the buffer. Adreno accepts that layout even on drivers
+  // reporting VK_ERROR_FORMAT_NOT_SUPPORTED for external linear images. Keep the discrepancy visible in the diagnostic.
+  bool images = true;
+  {
+    INSTANCE(GetPhysicalDeviceImageFormatProperties2);
+    for (const VkFormat format : {VK_FORMAT_R16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT}) {
+      const VkPhysicalDeviceExternalImageFormatInfo from = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO, nullptr,
+                                                            VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT};
+      const VkPhysicalDeviceImageFormatInfo2 of = {
+          VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2,
+          &from,
+          format,
+          VK_IMAGE_TYPE_2D,
+          VK_IMAGE_TILING_LINEAR,
+          VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+          0};
+      VkExternalImageFormatProperties how = {VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+      VkImageFormatProperties2 all = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, &how};
+      const auto& features = how.externalMemoryProperties.externalMemoryFeatures;
+      if (GetPhysicalDeviceImageFormatProperties2(phys_, &of, &all) != VK_SUCCESS || !(features & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
+          (features & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT))
+        images = false;
+    }
+  }
+  VkResult result = VK_ERROR_INVALID_EXTERNAL_HANDLE;
+  for (uint32_t i = 0; i < mem_.memoryTypeCount; ++i) {
+    if (!(types & (1u << i))) continue;
+    ai.memoryTypeIndex = i;
+    if ((fd.fd = dup(dma_buf)) < 0) refuse("cannot duplicate the dma-buf descriptor");
+    result = AllocateMemory(dev, &ai, nullptr, &shared_.m);
+    if (result == VK_SUCCESS) {
+      memory_.push_back(shared_.m);
+      shared_.size = size, shared_.used = 0, shared_.type = i;
+      return std::string(detail) + " type=" + std::to_string(i) + (images ? " direct" : " direct (external linear images not advertised)");
+    }
+    close(fd.fd);  // only success transfers ownership
+  }
+  refuse(std::string("shared memory: ") + detail + " Vulkan error " + std::to_string(result));
+}
+
+void Vulkan::discard_import() {
+  FreeMemory(dev, shared_.m, nullptr);
+  memory_.pop_back();
+  shared_ = {};
+}
+#endif
 
 Buf Vulkan::shared_space(size_t size, size_t alignment, uint32_t types, const size_t* offset) {
   Buf b;
   b.size = size;
-  b.b = make_buffer(size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+#ifdef RIFE_HEXAGON
+  if (staged()) {
+    const size_t at = aligned(shared_.used, alignment);
+    if (at > shared_.size || size > shared_.size - at) refuse("not enough rpcmem");
+    b = buffer(size, true);
+    b.at = at;
+    shared_.used = at + size;
+    return b;
+  }
+#endif
+  b.b = make_buffer(size, kSharedUsage, true);
   VkMemoryRequirements r;
   GetBufferMemoryRequirements(dev, b.b, &r);
   if (!((r.memoryTypeBits & types) >> shared_.type & 1)) refuse("the shared memory has the wrong type for a buffer or image");
@@ -1088,7 +1167,7 @@ Buf Vulkan::shared_space(size_t size, size_t alignment, uint32_t types, const si
 }
 
 Buf Vulkan::shared_view(size_t at, size_t size) { return shared_space(size, 1, ~0u, &at); }
-Buf Vulkan::shared_buffer(size_t size) { return shared_space(aligned(size, 256), 256, ~0u, nullptr); }
+Buf Vulkan::shared_buffer(size_t size) { return shared_space(aligned(size, 256), 256, ~0u); }
 
 VkImageView Vulkan::view(VkImage i, VkFormat format) {
   const VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, i, VK_IMAGE_VIEW_TYPE_2D, format, {}, kWhole};
@@ -1440,17 +1519,25 @@ void Vulkan::barrier(VkCommandBuffer c) const {
 }
 
 void Vulkan::record(VkCommandBuffer c, const Launch& l) const {
+#ifdef RIFE_HEXAGON
   if (!l.after.empty()) {
     const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_HOST_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
     CmdWaitEvents(c, static_cast<uint32_t>(l.after.size()), l.after.data(), VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 1, &b, 0, nullptr,
                   0, nullptr);
   }
-  if (l.pipe) dispatch(c, l);
   if (l.word.b) {
     barrier(c);
     CmdFillBuffer(c, l.word.b, 0, 4, l.value);
     barrier(c);
   }
+  if (l.bytes) {
+    barrier(c);
+    const VkBufferCopy all = {0, 0, l.bytes};
+    CmdCopyBuffer(c, l.from, l.to, 1, &all);
+    barrier(c);
+  }
+#endif
+  if (l.pipe) dispatch(c, l);
 }
 
 void Vulkan::dispatch(VkCommandBuffer c, const Launch& l) const {

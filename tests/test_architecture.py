@@ -31,6 +31,7 @@ RULES = [  # folder, what its files may include beside the standard library and 
                 'malloc.h',
                 'sys/ioctl.h',
                 'sys/mman.h',
+                'linux/dma-buf.h',
                 'dlfcn.h',
                 'unistd.h',
                 'windows.h',
