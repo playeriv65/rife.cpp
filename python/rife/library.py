@@ -187,7 +187,8 @@ class Library:
             getattr(lib, f'rife_{name}').restype = c.c_char_p
         lib.rife_kernels.restype, lib.rife_kernels.argtypes = c.c_char_p, [c.c_void_p]
         lib.rife_checks.argtypes = [c.POINTER(Gpu), c.c_char_p, c.POINTER(c.POINTER(Check))]
-        lib.rife_open.restype = c.c_void_p
+        lib.rife_open.restype = lib.rife_open_sized.restype = c.c_void_p
+        lib.rife_open_sized.argtypes = [c.POINTER(Options), c.c_size_t, c.POINTER(Video)]
         lib.rife_compare.restype = _COMPARED
         lib.rife_motion_of.argtypes = [Change]
         lib.rife_shown_at.argtypes = [c.c_double] * 3
@@ -288,7 +289,7 @@ class Network:
 
     def __init__(self, library: Library, options: Options, video: Video) -> None:
         self.library, self.lib, self.video = library, library.lib, video
-        self.handle = self.lib.rife_open(c.byref(options), c.byref(video))
+        self.handle = self.lib.rife_open_sized(c.byref(options), c.sizeof(options), c.byref(video))
         if not self.handle:
             raise library.error()
         self.close = weakref.finalize(self, self.lib.rife_close, self.handle)

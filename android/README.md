@@ -40,9 +40,9 @@ By [JitPack](https://jitpack.io):
 ```kotlin
 repositories { maven("https://jitpack.io") }
 dependencies {
-    implementation("com.github.playeriv65:rife.cpp:v0.2.3")               // rife-android
+    implementation("com.github.playeriv65:rife.cpp:v0.2.4")               // rife-android
     // rife-media3, if you want it: the two lines together
-    implementation("com.github.playeriv65:rife.cpp:v0.2.3:media3@aar")
+    implementation("com.github.playeriv65:rife.cpp:v0.2.4:media3@aar")
     implementation("androidx.media3:media3-effect:1.11.2")
 }
 ```

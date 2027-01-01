@@ -34,6 +34,9 @@
 
 namespace {
 
+constexpr size_t kOriginalOptions = offsetof(rife_options, npu_wait);
+static_assert(kOriginalOptions == (sizeof(void*) == 8 ? 64 : 40));
+
 thread_local std::string last_error;
 thread_local rife_status last_code = RIFE_OK;
 
@@ -57,6 +60,13 @@ rife_status status(F f) noexcept {
 
 void require(bool ok, const std::string& what) {
   if (!ok) throw Failure(RIFE_BAD_ARGUMENT, what);
+}
+
+rife_options read_options(const rife_options* given, size_t size) {
+  require(size == kOriginalOptions || size >= sizeof(rife_options), "invalid rife_options size");
+  rife_options options{};
+  if (given) std::memcpy(&options, given, std::min(size, sizeof(options)));
+  return options;
 }
 // Programs that were built with 0.2.1 give structures of this shape
 static_assert(sizeof(void*) != 8 || (sizeof(rife_frame) == 72 && offsetof(rife_frame, buffer) == 64 && offsetof(rife_frame, shared) == 64));
@@ -425,14 +435,17 @@ static void require_video(const rife_video* video) {
   require(w <= INT32_MAX / 16 && h <= INT32_MAX / 16 && (int64_t{w} + 3) * (h + 1) <= INT32_MAX / 4, "the video is too large");
 }
 
-rife* rife_open(const rife_options* options, const rife_video* video) {
+rife* rife_open(const rife_options* options, const rife_video* video) { return rife_open_sized(options, kOriginalOptions, video); }
+
+rife* rife_open_sized(const rife_options* given, size_t options_size, const rife_video* video) {
   return guarded(
       [&] {
-        require(options && options->model, "no model file is given");
+        const rife_options options = read_options(given, options_size);
+        require(options.model, "no model file is given");
         require_video(video);
-        require(options->network_height >= 0 && options->network_height <= 16384, "network_height is not a number of lines");
-        require((options->off & ~RIFE_ALL_PARTS) == 0, "off names a part that does not exist");
-        return new rife(*options, *video);
+        require(options.network_height >= 0 && options.network_height <= 16384, "network_height is not a number of lines");
+        require((options.off & ~RIFE_ALL_PARTS) == 0, "off names a part that does not exist");
+        return new rife(options, *video);
       },
       static_cast<rife*>(nullptr));
 }
@@ -705,35 +718,43 @@ static rife_status measured(int gpu, rife_rates* rates, bool briefly) {
 rife_status rife_measure_gpu(int gpu, rife_rates* rates) { return measured(gpu, rates, false); }
 rife_status rife_measure_gpu_briefly(int gpu, rife_rates* rates) { return measured(gpu, rates, true); }
 
-rife_status rife_try_kernels(const rife_options* options) {
+rife_status rife_try_kernels(const rife_options* options) { return rife_try_kernels_sized(options, kOriginalOptions); }
+
+rife_status rife_try_kernels_sized(const rife_options* given, size_t options_size) {
   return status([&] {
-    require(options && options->model, "no model file is given");
-    use_semaphore(options->npu_wait);
-    const Engine::Gpu* const g = gpu_at(options->gpu);
+    const rife_options options = read_options(given, options_size);
+    require(options.model, "no model file is given");
+    use_semaphore(options.npu_wait);
+    const Engine::Gpu* const g = gpu_at(options.gpu);
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
-    checked_kernels(Model(options->model), *options, *g);
+    checked_kernels(Model(options.model), options, *g);
   });
 }
 
 rife_status rife_tune(const rife_options* options, const rife_video* videos, int count, int (*progress)(void*, double), void* user) {
+  return rife_tune_sized(options, kOriginalOptions, videos, count, progress, user);
+}
+
+rife_status rife_tune_sized(const rife_options* given, size_t options_size, const rife_video* videos, int count, int (*progress)(void*, double), void* user) {
   return status([&] {
-    require(options && options->model && videos && count > 0, "no model file or no kind of video is given");
-    require(!options->backend || !std::strcmp(options->backend, kOwn), "only this library's own backend is tuned");
+    const rife_options options = read_options(given, options_size);
+    require(options.model && videos && count > 0, "no model file or no kind of video is given");
+    require(!options.backend || !std::strcmp(options.backend, kOwn), "only this library's own backend is tuned");
     for (int i = 0; i < count; ++i) require_video(videos + i);
-    use_semaphore(options->npu_wait);
-    const Engine::Gpu* const g = gpu_at(options->gpu);
+    use_semaphore(options.npu_wait);
+    const Engine::Gpu* const g = gpu_at(options.gpu);
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
-    require(options->gpu != RIFE_PROCESSOR, "only GPUs are tuned");
-    const Model model(options->model);
-    const std::string kernels = checked_kernels(model, *options, *g, false);
+    require(options.gpu != RIFE_PROCESSOR, "only GPUs are tuned");
+    const Model model(options.model);
+    const std::string kernels = checked_kernels(model, options, *g, false);
     const std::vector<rife_video> all(videos, videos + count);
-    const Tuning found = Engine::tune(model, *options, kernels, all, [&](double done) { return !progress || progress(user, done); });
+    const Tuning found = Engine::tune(model, options, kernels, all, [&](double done) { return !progress || progress(user, done); });
     for (const rife_video& v : all) {  // the next film finds its kernels in the cache
-      const std::unique_ptr<Engine> engine = Engine::open(model, *options, v, kernels, false, found.cuts);
+      const std::unique_ptr<Engine> engine = Engine::open(model, options, v, kernels, false, found.cuts);
       for (int l = static_cast<int>(model.levels_for(v.width, v.height).size()); l-- > 0;)
         while (!engine->ready(l)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    remember(*g, options->cache, kernels, found);
+    remember(*g, options.cache, kernels, found);
   });
 }
 

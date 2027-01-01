@@ -521,3 +521,20 @@ def test_another_exit_is_checked_even_after_takeover(start, film, checks):
     assert start('matrix=first') == (PLAIN, 2)
     assert film(False, 'dsp=lost matrix=first')[1] == PLAIN
     assert (MATRIX, 'wrong') in results(checks)
+
+
+def test_options_from_0_2_3_end_after_backend(model, tmp_path):
+    """The word following the old struct belongs to the caller, even when it looks like an invalid wait."""
+    import ctypes as c
+
+    from rife.library import Options, Video
+
+    lib = Library(built('rife_stub_shared')).lib
+    video = Video(64, 64, 8, 1, 1, 0)
+    options = Options(model=bytes(model), cache=bytes(tmp_path), npu_wait=b'poison')
+    handle = lib.rife_open(c.byref(options), c.byref(video))
+    assert handle, lib.rife_error()
+    lib.rife_close(c.c_void_p(handle))
+    assert lib.rife_try_kernels(c.byref(options)) == 0
+    assert not lib.rife_open_sized(c.byref(options), Options.npu_wait.offset - 1, c.byref(video))
+    assert b'size' in lib.rife_error()

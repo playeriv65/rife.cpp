@@ -137,7 +137,7 @@ final class Network: @unchecked Sendable {  // rife.h: its functions may be call
         }
         return npuWait.withCString { wait in
           options.npu_wait = wait
-          return rife_open(&options, &video)
+          return rife_open_sized(&options, MemoryLayout<rife_options>.size, &video)
         }
       }
     }

@@ -327,7 +327,7 @@ Future<int> _open(String model, int? device, String? cache, String? npuWait, _Ki
       ..gpu = device ?? rife_best_gpu()
       ..cache = cache == null ? nullptr : _chars(cache, arena)
       ..npu_wait = npuWait == null ? nullptr : _chars(npuWait, arena);
-    final network = rife_open(options, _video(kind, arena));
+    final network = rife_open_sized(options, sizeOf<rife_options>(), _video(kind, arena));
     return network == nullptr ? throw _error() : network.address;
   }),
 );

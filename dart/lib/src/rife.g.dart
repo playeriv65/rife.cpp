@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 57005a8d6ea26e06
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 6e0d70cfd0994a5d
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -263,6 +263,13 @@ RifeMotion rife_motion_of(rife_change change) {
 @ffi.Native<ffi.Pointer<rife> Function(ffi.Pointer<rife_options>, ffi.Pointer<rife_video>)>()
 external ffi.Pointer<rife> rife_open(ffi.Pointer<rife_options> options, ffi.Pointer<rife_video> video);
 
+@ffi.Native<ffi.Pointer<rife> Function(ffi.Pointer<rife_options>, ffi.Size, ffi.Pointer<rife_video>)>()
+external ffi.Pointer<rife> rife_open_sized(
+  ffi.Pointer<rife_options> options,
+  int options_size,
+  ffi.Pointer<rife_video> video,
+);
+
 /// A frame that is given, in the size and the format of those that come back: a player that shows both has them look alike
 @ffi.Native<ffi.UnsignedInt Function(ffi.Pointer<rife>, ffi.Pointer<rife_frame>, ffi.Pointer<rife_output>)>(
   symbol: 'rife_pass',
@@ -329,6 +336,13 @@ RifeStatus rife_try_kernels(ffi.Pointer<rife_options> options) {
   return RifeStatus.fromValue(_rife_try_kernels(options));
 }
 
+@ffi.Native<ffi.UnsignedInt Function(ffi.Pointer<rife_options>, ffi.Size)>(symbol: 'rife_try_kernels_sized')
+external int _rife_try_kernels_sized(ffi.Pointer<rife_options> options, int options_size);
+
+RifeStatus rife_try_kernels_sized(ffi.Pointer<rife_options> options, int options_size) {
+  return RifeStatus.fromValue(_rife_try_kernels_sized(options, options_size));
+}
+
 /// Times other ways to cut the layers of the network into waves on this very GPU, inside of whole frames of these kinds of video, and remembers in the folder
 /// of `cache` those that are faster beyond the noise: every rife_open of this user takes them from then on, until driver or library change or the next
 /// rife_tune. They add up in another order, so the pictures are rounded differently than before: 63 to 74 dB between both, single samples up to 13 of 255 apart.
@@ -361,6 +375,36 @@ RifeStatus rife_tune(
   return RifeStatus.fromValue(_rife_tune(options, videos, count, progress, user));
 }
 
+@ffi.Native<
+  ffi.UnsignedInt Function(
+    ffi.Pointer<rife_options>,
+    ffi.Size,
+    ffi.Pointer<rife_video>,
+    ffi.Int,
+    ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<ffi.Void> user, ffi.Double done)>>,
+    ffi.Pointer<ffi.Void>,
+  )
+>(symbol: 'rife_tune_sized')
+external int _rife_tune_sized(
+  ffi.Pointer<rife_options> options,
+  int options_size,
+  ffi.Pointer<rife_video> videos,
+  int count,
+  ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<ffi.Void> user, ffi.Double done)>> progress,
+  ffi.Pointer<ffi.Void> user,
+);
+
+RifeStatus rife_tune_sized(
+  ffi.Pointer<rife_options> options,
+  int options_size,
+  ffi.Pointer<rife_video> videos,
+  int count,
+  ffi.Pointer<ffi.NativeFunction<ffi.Int Function(ffi.Pointer<ffi.Void> user, ffi.Double done)>> progress,
+  ffi.Pointer<ffi.Void> user,
+) {
+  return RifeStatus.fromValue(_rife_tune_sized(options, options_size, videos, count, progress, user));
+}
+
 @ffi.Native<ffi.UnsignedInt Function(ffi.Pointer<rife_gpu>, ffi.Pointer<ffi.Char>)>(symbol: 'rife_untune')
 external int _rife_untune(ffi.Pointer<rife_gpu> gpu, ffi.Pointer<ffi.Char> cache);
 
@@ -389,9 +433,9 @@ const int RIFE_PROCESSOR = -1;
 
 const int RIFE_VERSION_MAJOR = 0;
 
-const int RIFE_VERSION_MINOR = 3;
+const int RIFE_VERSION_MINOR = 2;
 
-const int RIFE_VERSION_PATCH = 0;
+const int RIFE_VERSION_PATCH = 4;
 
 enum RifeFormat {
   /// no texture: rows of samples as `bits` and `order` of the video say; it must have an order
@@ -920,6 +964,7 @@ final class rife_memory_info extends ffi.Struct {
     ..ref.modifier = modifier;
 }
 
+/// The original entry points read through backend. To use npu_wait, pass sizeof(rife_options) to the corresponding _sized function.
 final class rife_options extends ffi.Struct {
   /// file made by tools/convert.py
   external ffi.Pointer<ffi.Char> model;

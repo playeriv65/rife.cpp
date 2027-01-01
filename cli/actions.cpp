@@ -157,7 +157,7 @@ Json try_device(const Arguments& a, const Run& run) {
   rife_options options = {};
   options.model = model.c_str(), options.gpu = gpu, options.npu_wait = a.text("npu_wait").c_str();
   std::future<rife_status> checked = std::async(std::launch::async, [&] {
-    const rife_status s = rife_try_kernels(&options);
+    const rife_status s = rife_try_kernels_sized(&options, sizeof(options));
     if (s == RIFE_BAD_ARGUMENT) throw Error("bad_argument", rife_error(), kNotRun);
     if (s) throw Error(s == RIFE_WRONG_PICTURE ? "wrong_picture" : "device_failed", rife_error());
     return s;

@@ -67,7 +67,7 @@ class Network {
     const std::lock_guard<std::mutex> lock(kept.mutex);
     if (kept.network && kept.network->key_ == key) return std::move(kept.network);
     kept.network.reset();  // its memory may be needed now
-    rife* r = rife_open(&o, &v);
+    rife* r = rife_open_sized(&o, sizeof(o), &v);
     if (!r && rife_error_code() == RIFE_WRONG_PICTURE) throw WrongPicture(rife_error());
     if (!r) throw std::runtime_error(rife_error());
     return std::unique_ptr<Network>(new Network(key, r));

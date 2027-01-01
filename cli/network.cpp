@@ -79,12 +79,12 @@ rife* Interpolator::open(const Computing& c, const rife_video& video, bool realt
   rife_options options{c.model.c_str(),   c.gpu, 0, realtime, given(c.cache), c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str(),
                        c.npu_wait.c_str()};
   if (c.backend == kBackendHere && c.cache.empty()) check_kernels(c.model, c.gpu, c.npu_wait);
-  if (rife* const r = rife_open(&options, &video)) return r;
+  if (rife* const r = rife_open_sized(&options, sizeof(options), &video)) return r;
   if (!c.named && processor_instead()) {
     static std::once_flag once;
     std::call_once(once, [] { std::fprintf(stderr, "%s\n", instead_of_gpu().c_str()); });
     options.gpu = gpu_ = RIFE_PROCESSOR;
-    if (rife* const r = rife_open(&options, &video)) return r;
+    if (rife* const r = rife_open_sized(&options, sizeof(options), &video)) return r;
   }
   const int why = rife_error_code();
   throw Error(why == RIFE_BAD_ARGUMENT ? "bad_argument"

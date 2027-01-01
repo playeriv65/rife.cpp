@@ -65,14 +65,14 @@ JNIEXPORT jlong NATIVE(open)(JNIEnv* env, jclass type, jstring model, jstring ca
   const int gpu = on_processor ? RIFE_PROCESSOR : rife_best_gpu();
   rife_options options = {.model = texts[0], .cache = texts[1], .npu_wait = texts[3], .gpu = on_processor || gpu >= 0 ? gpu : 0};
   session* s = calloc(1, sizeof(session));
-  s->width = width, s->height = height, s->engine = rife_open(&options, &video);
+  s->width = width, s->height = height, s->engine = rife_open_sized(&options, sizeof(options), &video);
   if (!s->engine && chosen_here && !on_processor && processor_instead()) {  // such as a wrong test picture, which only the model can show
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_WARN, "rife", "the processor computes: %s", rife_error());
 #else
     fprintf(stderr, "rife: the processor computes: %s\n", rife_error());
 #endif
-    options.gpu = RIFE_PROCESSOR, s->engine = rife_open(&options, &video);
+    options.gpu = RIFE_PROCESSOR, s->engine = rife_open_sized(&options, sizeof(options), &video);
   }
   s->on_processor = options.gpu == RIFE_PROCESSOR;
   // Without a wish the best picture on a GPU, and on the processor what takes a fraction of the time of it

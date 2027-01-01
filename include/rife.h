@@ -10,8 +10,8 @@
 #include <stdint.h>
 
 #define RIFE_VERSION_MAJOR 0
-#define RIFE_VERSION_MINOR 3
-#define RIFE_VERSION_PATCH 0
+#define RIFE_VERSION_MINOR 2
+#define RIFE_VERSION_PATCH 4
 
 #if !defined(RIFE_BUILD)  // by the build of the shared library only
 #define RIFE_API
@@ -145,6 +145,7 @@ typedef enum rife_part {
 // of it too
 #define RIFE_PROCESSOR (-1)
 
+// The original entry points read through backend. To use npu_wait, pass sizeof(rife_options) to the corresponding _sized function.
 typedef struct rife_options {
   const char* model;   // file made by tools/convert.py
   int gpu;             // 0 to rife_gpu_count() - 1, or RIFE_PROCESSOR
@@ -181,6 +182,7 @@ typedef struct rife rife;
 // wrong too it fails with RIFE_WRONG_PICTURE: show the video as it is, or open RIFE_PROCESSOR if nobody has chosen the GPU. What it has found lies in the
 // folder of `cache`; a program that cannot write there has it for as long as it runs. Open the network on a thread of its own if a film plays meanwhile
 RIFE_API rife* rife_open(const rife_options* options, const rife_video* video);
+RIFE_API rife* rife_open_sized(const rife_options* options, size_t options_size, const rife_video* video);
 RIFE_API void rife_close(rife* r);
 
 // The frame at time t between frame a (t = 0) and frame b (t = 1), written to `out` when the call returns. The two frames need not be neighbours. Levels
@@ -364,6 +366,7 @@ RIFE_API int rife_checks(const rife_gpu* gpu, const char* cache, const rife_chec
 // program that has a film to lose calls it before, in a process of its own that has a time limit, as `rife device.try` does. RIFE_WRONG_PICTURE: no kernels are
 // right there
 RIFE_API rife_status rife_try_kernels(const rife_options* options);
+RIFE_API rife_status rife_try_kernels_sized(const rife_options* options, size_t options_size);
 
 // How long a new frame of a level takes on the GPU, without copies: as it is, and with what rife_tune has found, the same if that gains nothing there
 typedef struct rife_gain {
@@ -377,6 +380,8 @@ typedef struct rife_gain {
 // Seconds to minutes of full load, so only when a person asks for it, at a quiet moment. progress: called with 0 to 1, returns 0 to stop (RIFE_FAILED), may be
 // NULL. Whoever fails has changed nothing. Vulkan only
 RIFE_API rife_status rife_tune(const rife_options* options, const rife_video* videos, int count, int (*progress)(void* user, double done), void* user);
+RIFE_API rife_status rife_tune_sized(const rife_options* options, size_t options_size, const rife_video* videos, int count,
+                                     int (*progress)(void* user, double done), void* user);
 // What rife_tune has found on a GPU. Returns how many, which is 0 before it has run there, and -1 where that was for another driver or version of the library
 // and is not used any more. They stay until the next call in this thread
 RIFE_API int rife_gains(const rife_gpu* gpu, const char* cache, const rife_gain** gains);
