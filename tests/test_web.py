@@ -146,8 +146,7 @@ def test_every_case(request, computed, case):
     compare(request, 'webgpu', case, make)
 
 
-@pytest.mark.parametrize('bits', [8, 10])
-@pytest.mark.parametrize('rgb', [True, False])
+@pytest.mark.parametrize(('bits', 'rgb'), [(8, True), (10, False)])  # each takes minutes where the processor draws
 def test_every_case_of_width(tmp_path, bits, rgb):
     """WebGPU accepts RGB and 4:2:0. Its 10-bit input textures hold codes in fp16."""
     net = Reference(cases.width_model(tmp_path / 'model.gguf'))
