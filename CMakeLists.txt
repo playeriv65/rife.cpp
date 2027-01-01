@@ -70,7 +70,7 @@ function(rife_alone name)
   endif()
   if(UNIX AND NOT APPLE)
     # The libraries for Vulkan and CUDA export the same names. Each must call its own functions.
-    target_link_options(${name} PRIVATE -static-libstdc++ -static-libgcc -Wl,-Bsymbolic-functions -Wl,--version-script=${PROJECT_SOURCE_DIR}/cmake/names.map)
+    target_link_options(${name} PRIVATE -static-libstdc++ -static-libgcc -Wl,-Bsymbolic -Wl,--version-script=${PROJECT_SOURCE_DIR}/cmake/names.map)
     set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/cmake/names.map)
   endif()
 endfunction()

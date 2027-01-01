@@ -54,6 +54,9 @@ case ${1:?part} in
     cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-windows-gnu -DRIFE_TESTS=ON \
       -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)" -DRIFE_CUDA=ON
     cmake --build "$build" --parallel "$jobs"
+    # and the library for Linux, as the release has it: zig's linker knows fewer options
+    cmake -S . -B "$build-linux" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-linux-gnu.2.28
+    cmake --build "$build-linux" --parallel "$jobs" --target librife.so
     ;;
   playback) # real time: nothing else should keep the processors busy
     uv run pytest -q -ra -n "$jobs" --durations=6 tests/test_films.py
