@@ -61,6 +61,39 @@ The 16 x 8 path also needs K = 8 for short channel counts and 16 x 16 x 16 for t
 
 How long whole frames take, on every device and beside other engines, is in [numbers.md](numbers.md). Here is why.
 
+## Why the output reads tiles
+
+A pixel needs four bilinear samples from each of two coefficient images. Neighbouring pixels reuse the same rows.
+A [Tile4 block](https://docs.mesa3d.org/isl/tiling.html) groups short pieces of adjacent rows together.
+[The address bits](https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/src/intel/isl/isl.c#L855) put four 16-byte pieces in 64 bytes.
+This illustrates the locality. Vulkan leaves the exact layout to the driver.
+
+Each thread reads one RGBA16F image for four output pixels with small displacements. Rates are in billions of bilinear samples per second.
+The Arc used unnormalized coordinates with performance queries, the Quadro normalized coordinates with timestamps alone.
+
+| GPU | Image | Rows | Tiled |
+|---|---|---:|---:|
+| Arc 140V | 64 × 64 | 100.2 | 100.1 |
+| Arc 140V | 512 × 512 | 30.1 | 100.2 |
+| Arc 140V | 3840 × 2160 | 9.0 | 45.7 |
+| Quadro RTX 6000 | 3840 × 2160 | 126.1 | 125.7 |
+
+On [Xe2](https://cdrdv2-public.intel.com/824434/2024_Intel_Tech%20Tour%20TW_Xe2%20and%20Lunar%20Lakes%20GPU.pdf)
+under Windows 11 (32.0.101.9033) the cost appears when the sampler refills its cache.
+At 512 × 512 over 99.9% of those reads hit L3. Rows need 0.192 L3 reads per sample against 0.056.
+At 4K the sampler also gets fewer requests through per second. Replaying the 480-4 output gave 13.5 million sampler cache misses either way.
+Rows issued 21.0 million L3 reads at 2.25 billion per second, tiles 13.3 million at 7.01 billion per second.
+The number of bytes read from memory differed by only 8%. Changing the row pitch moved the time from 9.33 to 6.07 ms at best. Tiles took 1.83 to 1.93 ms.
+The counters leave open how the sampler combines requests and which banks they reach.
+
+For 4K the two frames need 66.36 million coefficient samples. A separate run without counters gave 9.51 and 42.48 billion per second on the Arc.
+That gives 6.98 and 1.56 ms for those samples alone. The whole output took 7.33 and 1.76 ms with plain convolutions.
+The Quadro took 0.720 and 0.718 ms. The 780M took 3.31 and 3.14 ms, the Adreno 840 on a cold start 3.76 and 3.22 ms.
+
+Use optimal tiling for dense output reads when the format supports filtering. Measure sparse reads separately.
+At 1080p 720-5, tiling just the luma and encoder features took the block inputs from 0.75 to 0.36 ms on the Arc
+and from 0.094 to 0.103 ms on the Quadro. These times exclude the cost of producing the maps.
+
 ## Right numbers
 
 - `tests/test_engine.py` runs the kernels on lavapipe (Mesa's Vulkan on the CPU) with the matrix step and the filters written out. No phone or GPU.
