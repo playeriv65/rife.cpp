@@ -23,6 +23,7 @@
 #include "../src/engine/vulkan/hexagon/relay.h"
 #include "../src/engine/vulkan/steps.h"
 #include "../src/engine/vulkan/unpack.h"
+#include "metal_limits.h"
 
 #ifdef _WIN32
 #define EXPORT extern "C" __declspec(dllexport)

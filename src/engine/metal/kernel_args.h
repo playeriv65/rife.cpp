@@ -17,8 +17,30 @@ struct MetalConvArgs {
   int level_pitch, mask_pitch;           // and values per row
 };
 
-// Rows and columns of the half-resolution grid that a group of the encoder computes: its maps fit in 32 KB
-enum { ENCODER_ROWS = 12, ENCODER_COLUMNS = 22 };
+// A group computes one tile of the half-resolution grid with a halo of three pixels.
+enum { ENCODER_ROWS = 12, ENCODER_COLUMNS = 22, ENCODER_SMALL_ROWS = 6, ENCODER_SMALL_COLUMNS = 14, ENCODER_CHANNELS = 16 };
+
+template <int Rows, int Columns>
+struct MetalEncoderTile {
+  static_assert(Columns + 2 >= 16, "A run of 16 pixels can cross only one row boundary");
+  enum {
+    H0 = Rows + 6,
+    W0 = Columns + 6,
+    H1 = Rows + 4,
+    W1 = Columns + 4,
+    H2 = Rows + 2,
+    W2 = Columns + 2,
+    // Runs of 16 pixels per layer, and the pixels of the maps including what the last run reads behind them.
+    T1 = ((H1 - 1) * W0 + W1 + 15) / 16,
+    T2 = ((H2 - 1) * W1 + W2 + 15) / 16,
+    T3 = ((Rows - 1) * W2 + Columns + 15) / 16,
+    P0 = T1 * 16 + 2 * W0 + 2,
+    P1 = T2 * 16 + 2 * W1 + 2,
+    P2 = T3 * 16 + 2 * W2 + 2,
+    PA = P0 > P2 ? P0 : P2,
+    bytes = (PA + P1) * ENCODER_CHANNELS * 2
+  };
+};
 
 struct MetalEncoderArgs {
   int h, w;    // half-resolution grid

@@ -67,6 +67,12 @@ def main():
         for name, file, *defines in lines(SHADERS / 'kernels.txt')
     }
     names = [name for (name,) in lines(HERE / 'kernels.txt')]
+    # Network::head chooses rows at launch. Metal needs a separate function for each group size.
+    for name in names.copy():
+        file, defines = known[name]
+        if file == 'head':
+            names.append(name + '_small')
+            known[name + '_small'] = file, [*defines, 'SMALL_HEAD']
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         entries = list(pool.map(lambda name: translated(a.slangc, name, *known[name], a.out), names))
         if a.source_only:

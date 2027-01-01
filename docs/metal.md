@@ -50,10 +50,13 @@ The passes of one engine differ by up to a quarter there. Vulkan was measured wi
 
 - The C++ of the Vulkan engine (`engine.cpp`, `network.cpp`, `tune.cpp`, `weights.cpp` in `src/engine/vulkan`) is compiled with another body of its class `Vulkan`: `src/engine/metal/metal.mm`, on Apple's framework. The headers of Vulkan are needed
   for the names of types, nothing of Vulkan is linked.
-- 36 kernels are the Slang files of the other engines, translated by `slangc` (`kernels.txt`, `build.py`): inputs, pyramids, corrections, output, conversion of frames and the first convolution of block 4. What Vulkan calls specialization
+- 39 kernels are the Slang files of the other engines, translated by `slangc` (`kernels.txt`, `build.py`): inputs, pyramids, corrections, output, conversion of frames and the first convolution of block 4. What Vulkan calls specialization
   constants are Metal's function constants, with the same numbers.
 - Two are written for Apple's GPUs, on `simdgroup_matrix` of 8 x 8: the convolutions (`conv.metal`) and the encoder (`encoder.metal`). Slang has no such type. A map has all channels of a pixel side by side, a SIMD-group computes up to 32 pixels and 32 channels at a time
   and loads every matrix once for all of them. In a small map several SIMD-groups share a tile, or most cores would have nothing to do. Layers are fused as in the other engines.
+- Each pipeline must fit both its thread limit and the device's threadgroup memory, including static and dynamic allocations.
+  The encoder uses 29,696 bytes for 12 × 22 pixels or 13,824 for 6 × 14. The first convolution of block 4 can use 8 rows instead of 16.
+  Other convolutions can give each group fewer pixels or split the sum among fewer SIMD-groups. The grid changes with the group.
 - The sums are in fp32. On the virtual M1 they took as long as sums in fp16 (`SUM` in `matrix.h`), and are more exact.
 - Maps, weights and frames are in memory that processor and GPU share. A frame is still copied in and out once.
 - Xcode compiles all kernels into one library for macOS 13 or iOS 16, which is a part of the binary. When a video is opened the system makes pipelines of them, 32 for the default model in about a second on the virtual Mac.

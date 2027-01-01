@@ -3,6 +3,7 @@ import CoreMedia
 import CoreVideo
 import CryptoKit
 import Foundation
+import Metal
 import Testing
 
 @testable import Rife
@@ -62,6 +63,9 @@ func psnr(_ a: [UInt8], _ b: [UInt8]) -> Double {
 
 @Test func aDeviceRunsTheEngine() {
   print("version \(Rife.version), devices \(Rife.devices)")
+  if let gpu = MTLCreateSystemDefaultDevice() {
+    print("Metal devices: \(gpu.name), maxThreadgroupMemoryLength \(gpu.maxThreadgroupMemoryLength), maxThreadsPerThreadgroup \(gpu.maxThreadsPerThreadgroup)")
+  }
   #expect(Rife.devices.contains { $0.missing == nil && !$0.name.isEmpty })
 }
 

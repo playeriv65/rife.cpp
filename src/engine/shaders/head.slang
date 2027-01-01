@@ -18,7 +18,9 @@ ARGS(HeadArgs, 14);
 #define FLOWS_ID 1
 #include "warped.slang"
 #define SIDE 16
-#if defined(CUDA) || defined(METAL)
+#if defined(METAL) && defined(SMALL_HEAD)
+static const int HEIGHT = 8, THREADS = 128;
+#elif defined(CUDA) || defined(METAL)
 static const int HEIGHT = 16, THREADS = 256;
 #else
 GROUP_CONSTANT(2, HEIGHT, 16);

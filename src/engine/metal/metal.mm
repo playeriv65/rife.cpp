@@ -14,7 +14,8 @@
 #include <cstring>
 
 #include "../../core/failure.h"
-#include "../vulkan/vulkan.h"
+#include "../vulkan/network.h"
+#include "groups.h"
 #include "kernels.h"
 
 namespace {
@@ -40,8 +41,10 @@ struct Binding {
 };
 struct Prepared {  // what the descriptor set of a launch stands for
   std::vector<Binding> bindings;
-  MTLSize lanes;
-  size_t shared;  // bytes of group memory that the kernel gets as an argument
+};
+struct Compiled {
+  id<MTLComputePipelineState> pipeline;
+  MetalGroup group;
 };
 struct Fence {
   std::vector<id<MTLCommandBuffer>> work;  // since the last wait
@@ -54,7 +57,7 @@ struct Stamps {
   std::vector<Stamp> stamps;
 };
 struct Step {  // one of these
-  id<MTLComputePipelineState> pipeline;
+  Compiled compiled{};
   const Prepared* prepared = nullptr;
   std::vector<char> args = {};
   MTLSize groups = {};
@@ -94,15 +97,16 @@ class Encoding {
     }
     if (copies_) [copies_ endEncoding], copies_ = nil;
     if (!launches_) launches_ = [work_ computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent];
-    [launches_ setComputePipelineState:s.pipeline];
+    [launches_ setComputePipelineState:s.compiled.pipeline];
     if (!s.args.empty()) [launches_ setBytes:s.args.data() length:s.args.size() atIndex:0];
     for (const Binding& b : s.prepared->bindings) {
       if (b.buffer) [launches_ setBuffer:b.buffer offset:b.offset atIndex:b.place];
       if (b.texture) [launches_ setTexture:b.texture atIndex:b.place];
       if (b.sampler) [launches_ setSamplerState:b.sampler atIndex:b.place];
     }
-    if (s.prepared->shared) [launches_ setThreadgroupMemoryLength:s.prepared->shared atIndex:0];
-    [launches_ dispatchThreadgroups:s.groups threadsPerThreadgroup:s.prepared->lanes];
+    const MetalGroup& g = s.compiled.group;
+    if (g.shared()) [launches_ setThreadgroupMemoryLength:g.shared() atIndex:0];
+    [launches_ dispatchThreadgroups:s.groups threadsPerThreadgroup:MTLSizeMake(g.x, g.y, g.z)];
     if (!s.parallel) [launches_ memoryBarrierWithScope:MTLBarrierScopeBuffers | MTLBarrierScopeTextures];
   }
   void send() {
@@ -245,9 +249,9 @@ struct Vulkan::Metal {
   std::vector<std::unique_ptr<Stamps>> stamps;
   std::vector<std::unique_ptr<Work>> work;
   std::mutex pipelines_mutex;
-  std::map<const Pipe*, id<MTLComputePipelineState>> pipelines;
+  std::map<const Pipe*, Compiled> pipelines;
 
-  id<MTLComputePipelineState> of(const Pipe* p) {
+  Compiled of(const Pipe* p) {
     const std::lock_guard<std::mutex> lock(pipelines_mutex);
     return pipelines.at(p);
   }
@@ -281,6 +285,7 @@ Vulkan::Vulkan(int gpu, const std::string&, bool, const std::string&) : metal_(s
     d.units = cores ? cores : 5;  // a phone does not tell; those from A14 on have 4 to 6
     d.busy = 6 * d.units, d.M = 32, d.N = 8, d.K = {8}, d.lanes = 32, d.matrix = d.asked = d.interleaved = true, d.tick_ns = 1;
     d.group_memory = m.device.maxThreadgroupMemoryLength;
+    d.group_lanes = static_cast<int>(m.device.maxThreadsPerThreadgroup.width);
   }
   compiler_ = std::make_shared<Compiler>(Compiler::threads_here(), [] {});
 }
@@ -430,22 +435,55 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
   const auto [it, is_new] = pipes_.emplace(kernel.key(), Pipe{});
   Pipe& pipe = it->second;
   const auto known = metal_kernels().find(kernel.name);
-  const bool own = known == metal_kernels().end();  // conv.metal, encoder.metal: `lanes` per group, whose first constant is the group memory that they share
-  const int lanes = own ? kernel.lanes : known->second.lanes[0] * known->second.lanes[1] * known->second.lanes[2];
-  const size_t shared = own ? aligned(kernel.constants[0], 16) : 0;
+  const bool own = known == metal_kernels().end();
   if (is_new)
     pipe.compiled = compiler_->add(
-        [m = metal_, &pipe, kernel, lanes, own, shared] {
+        [m = metal_, &pipe, kernel, known, own] {
           @autoreleasepool {
-            NSError* error = nil;
-            const id<MTLComputePipelineState> made = pipeline(m->device, m->with(kernel), kernel, &error);
-            if (!made) fail("the kernel " + kernel.key(), error);
-            if (own && made.threadExecutionWidth != 32) fail("the kernel " + kernel.key() + " does not run 32 lanes at a time", nil);
-            if (static_cast<int>(made.maxTotalThreadsPerThreadgroup) < lanes) fail("the kernel " + kernel.key() + " needs too many registers", nil);
-            if (shared + made.staticThreadgroupMemoryLength > m->device.maxThreadgroupMemoryLength)
-              fail("the kernel " + kernel.key() + " needs too much threadgroup memory", nil);
-            const std::lock_guard<std::mutex> lock(m->pipelines_mutex);
-            m->pipelines[&pipe] = made;
+            MetalGroup group{MetalGroup::Fixed, kernel.lanes, 1, 1};
+            const size_t memory = m->device.maxThreadgroupMemoryLength;
+            if (kernel.name == "encoder") {
+              group.kind = MetalGroup::Encoder;
+              group.small = memory < MetalEncoderTile<ENCODER_ROWS, ENCODER_COLUMNS>::bytes;
+            } else if (kernel.name == "conv") {
+              const auto& c = kernel.constants;
+              group = {MetalGroup::Conv, kernel.lanes, 1, 1, c[2], c[3], c[4]};
+            } else if (own) {
+              fail("unknown kernel " + kernel.name, nil);
+            } else {
+              const auto& lanes = known->second.lanes;
+              group = {MetalGroup::Fixed, lanes[0], lanes[1], lanes[2]};
+              if (metal_kernels().count(kernel.name + "_small")) {
+                group.kind = MetalGroup::Head;
+                group.y = kernel.constants[2];
+                group.small = group.y == 8;
+              }
+            }
+            for (;;) {
+              Kernel choice = kernel;
+              if (group.small) choice.name += "_small";
+              if (own) choice.lanes = group.x;
+              if (group.kind == MetalGroup::Conv) {
+                choice.constants[0] = static_cast<int>(group.shared());
+                choice.constants[3] = group.sharing;
+                choice.constants[4] = group.pixels;
+              }
+              NSError* error = nil;
+              const id<MTLComputePipelineState> made = pipeline(m->device, m->with(choice), choice, &error);
+              if (!made) fail("the kernel " + choice.key(), error);
+              if (own && made.threadExecutionWidth != 32) fail("the kernel " + choice.key() + " does not run 32 lanes at a time", nil);
+              const MetalLimits limit{memory, made.maxTotalThreadsPerThreadgroup};
+              const size_t fixed = made.staticThreadgroupMemoryLength;
+              if (group.fits(limit, fixed)) {
+                const std::lock_guard<std::mutex> lock(m->pipelines_mutex);
+                m->pipelines[&pipe] = {made, group};
+                break;
+              }
+              if (!group.reduce(limit, fixed))
+                fail("the kernel " + choice.key() + " needs " + std::to_string(group.threads()) + " threads and " + std::to_string(fixed + group.shared()) +
+                         " bytes of threadgroup memory, limits " + std::to_string(limit.threads) + " and " + std::to_string(memory),
+                     nil);
+            }
           }
         },
         !behind);
@@ -453,11 +491,6 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
     hurry(pipe);
 
   auto p = std::make_unique<Prepared>();
-  p->shared = shared;
-  if (own)
-    p->lanes = MTLSizeMake(kernel.lanes, 1, 1);
-  else
-    p->lanes = MTLSizeMake(known->second.lanes[0], known->second.lanes[1], known->second.lanes[2]);
   int buffers = 1, textures = 0;  // the first buffer has the arguments
   for (size_t i = 0; i < binds.size(); ++i) {
     const Bind& b = binds[i];
@@ -479,8 +512,19 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
 void Vulkan::record(VkCommandBuffer c, const Launch& l) const {
   compiler_->wait(l.pipe->compiled);
   Step s;
-  s.pipeline = metal_->of(l.pipe), s.prepared = handle<Prepared*>(l.set);
+  s.compiled = metal_->of(l.pipe), s.prepared = handle<Prepared*>(l.set);
   s.args = l.args, s.groups = MTLSizeMake(l.groups[0], l.groups[1], l.groups[2]), s.parallel = l.parallel;
+  const MetalGroup& g = s.compiled.group;
+  s.groups.width *= g.more;
+  if (g.small && g.kind == MetalGroup::Encoder) {
+    int size[2];  // h and w at the start of MetalEncoderArgs
+    std::memcpy(size, s.args.data(), sizeof(size));
+    s.groups = MTLSizeMake(tiles(size[1], ENCODER_SMALL_COLUMNS), tiles(size[0], ENCODER_SMALL_ROWS), 1);
+  } else if (g.small && g.kind == MetalGroup::Head && l.kernel.constants[2] != g.y) {
+    int height;
+    std::memcpy(&height, s.args.data() + offsetof(kernel_arguments::HeadArgs, h), sizeof(height));
+    s.groups.height = tiles(height, g.y - 1);
+  }
   s.args.resize(aligned(s.args.size(), 16));  // of a structure whose largest member has 16 bytes
   handle<Work*>(c)->steps.push_back(std::move(s));
 }

@@ -1,14 +1,10 @@
-// Luma or RGB picture -> features, all four layers of the Encoder in one launch, as in ../shaders/encoder.slang: a group owns ENCODER_ROWS x ENCODER_COLUMNS
+// Luma or RGB picture -> features, all four layers of the Encoder in one launch, as in ../shaders/encoder.slang: a group owns ROWS x COLUMNS
 // pixels of the half-resolution grid and computes them with their halo; the maps in between stay in the memory of the group.
 #include "kernel_args.h"
 #include "matrix.h"
 
 constant int COLOURS [[function_constant(5)]];  // of the picture: 1, or 4 whose last one is zero. 1 to 4 are of conv.metal, which may be in the same text
-constant int C = 16;
-constant int H0 = ENCODER_ROWS + 6, W0 = ENCODER_COLUMNS + 6, H1 = ENCODER_ROWS + 4, W1 = ENCODER_COLUMNS + 4, H2 = ENCODER_ROWS + 2, W2 = ENCODER_COLUMNS + 2;
-// Tiles of 16 pixels per layer, and the pixels of the maps including what the last tile reads behind them
-constant int T1 = ((H1 - 1) * W0 + W1 + 15) / 16, T2 = ((H2 - 1) * W1 + W2 + 15) / 16, T3 = ((ENCODER_ROWS - 1) * W2 + ENCODER_COLUMNS + 15) / 16;
-constant int P0 = T1 * 16 + 2 * W0 + 2, P1 = T2 * 16 + 2 * W1 + 2, P2 = T3 * 16 + 2 * W2 + 2, PA = P0 > P2 ? P0 : P2;
+constant int C = ENCODER_CHANNELS;
 constant int STEPS = 18;  // 9 taps x 16 inputs in 8s
 
 // 3x3 convolution from the map at `from` (rows of WIDE pixels) to `to`: H x W = WIDE - 2 pixels, whose first one is pixel (y0, x0) of the half-resolution grid
@@ -55,13 +51,16 @@ static void layer(constant MetalEncoderArgs& a, const device half* filters, devi
   }
 }
 
-kernel void encoder(constant MetalEncoderArgs& a [[buffer(0)]], const device half* filters [[buffer(1)]], device half* out [[buffer(2)]],
-                    texture2d<float> luma [[texture(0)]], uint3 group [[threadgroup_position_in_grid]], uint index [[thread_index_in_threadgroup]],
-                    uint3 lanes [[threads_per_threadgroup]], ushort simd [[simdgroup_index_in_threadgroup]], ushort simds [[simdgroups_per_threadgroup]],
-                    ushort lane [[thread_index_in_simdgroup]]) {
-  threadgroup half map[(PA + P1) * C];  // [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
-  const int y0 = int(group.y) * ENCODER_ROWS, x0 = int(group.x) * ENCODER_COLUMNS;
-  const bool edge = y0 < 3 || x0 < 3 || y0 + ENCODER_ROWS + 3 > a.h || x0 + ENCODER_COLUMNS + 3 > a.w;
+template <int ROWS, int COLUMNS>
+kernel void encode(constant MetalEncoderArgs& a [[buffer(0)]], const device half* filters [[buffer(1)]], device half* out [[buffer(2)]],
+                   texture2d<float> luma [[texture(0)]], uint3 group [[threadgroup_position_in_grid]], uint index [[thread_index_in_threadgroup]],
+                   uint3 lanes [[threads_per_threadgroup]], ushort simd [[simdgroup_index_in_threadgroup]], ushort simds [[simdgroups_per_threadgroup]],
+                   ushort lane [[thread_index_in_simdgroup]]) {
+  using Tile = MetalEncoderTile<ROWS, COLUMNS>;
+  threadgroup half map[Tile::bytes / sizeof(half)];  // [pixel][channel]: the outputs of cnn0 and cnn2 in turn, that of cnn1 behind them
+  const int y0 = int(group.y) * ROWS, x0 = int(group.x) * COLUMNS;
+  const bool edge = y0 < 3 || x0 < 3 || y0 + ROWS + 3 > a.h || x0 + COLUMNS + 3 > a.w;
+  constexpr int H0 = Tile::H0, W0 = Tile::W0;
   for (int i = index; i < H0 * W0; i += lanes.x) {
     const int y = i / W0, gy = y0 - 3 + y, gx = x0 - 3 + i - y * W0;
     const bool inside = !edge || (gy >= 0 && gx >= 0 && gy < a.h && gx < a.w);
@@ -80,9 +79,13 @@ kernel void encoder(constant MetalEncoderArgs& a [[buffer(0)]], const device hal
   }
   const Place at = place_of(lane);
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  layer<1, H1, W0, T1>(a, filters, out, map, map + PA * C, edge, y0 - 2, x0 - 2, simd, simds, at);
+  layer<1, Tile::H1, W0, Tile::T1>(a, filters, out, map, map + Tile::PA * C, edge, y0 - 2, x0 - 2, simd, simds, at);
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  layer<2, H2, W1, T2>(a, filters, out, map + PA * C, map, edge, y0 - 1, x0 - 1, simd, simds, at);
+  layer<2, Tile::H2, Tile::W1, Tile::T2>(a, filters, out, map + Tile::PA * C, map, edge, y0 - 1, x0 - 1, simd, simds, at);
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  layer<3, ENCODER_ROWS, W2, T3>(a, filters, out, map, nullptr, edge, y0, x0, simd, simds, at);
+  layer<3, ROWS, Tile::W2, Tile::T3>(a, filters, out, map, nullptr, edge, y0, x0, simd, simds, at);
 }
+
+template [[host_name("encoder")]] [[kernel]] decltype(encode<ENCODER_ROWS, ENCODER_COLUMNS>) encode<ENCODER_ROWS, ENCODER_COLUMNS>;
+template [[host_name("encoder_small")]] [[kernel]] decltype(encode<ENCODER_SMALL_ROWS, ENCODER_SMALL_COLUMNS>)
+    encode<ENCODER_SMALL_ROWS, ENCODER_SMALL_COLUMNS>;
