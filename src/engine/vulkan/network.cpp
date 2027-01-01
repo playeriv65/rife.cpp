@@ -103,12 +103,15 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
     words += static_cast<size_t>(p.row_words) * p.size.h, bytes += static_cast<size_t>(p.given.w) * p.given.h * sample;
     for (Slot& s : slot) s.plane[i] = vk.image(p.size.w, p.size.h, format, sample);
   }
-  for (int i = 0; i < 3 && filter == Model::BSPLINE; i += together(i))
-    for (Slot& s : slot) {
-      const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
-      const int texel = 1 << together(i), h = plane[i].size.h, w = plane[i].size.w;
-      s.coefficients[i] = vk.images(w, h, {{formats[together(i) - 1], texel}}, &s.coefficients_memory[i])[0];
-    }
+  for (int i = 0; i < 3 && filter == Model::BSPLINE; i += together(i)) {
+    const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
+    const VkFormat coefficients = formats[together(i) - 1];
+    const int texel = 1 << together(i), h = plane[i].size.h, w = plane[i].size.w;
+    // On the 8x16 path the displaced samples in output.slang are much faster from tiled images.
+    const bool tiled = vk.d.M == 8 && vk.d.N == 16 && vk.filters(coefficients, Vulkan::LINEAR);
+    for (Slot& s : slot)
+      s.coefficients[i] = tiled ? vk.image(w, h, coefficients, texel) : vk.images(w, h, {{coefficients, texel}}, &s.coefficients_memory[i])[0];
+  }
   for (int l = 0; l < 3; ++l) {
     const int h = ::tiles(v.height, 1 << l), w = ::tiles(v.width, 1 << l);
     correction[l] = vk.images(::tiles(w, 4), ::tiles(h, 4), {{VK_FORMAT_R16G16_SFLOAT, 4}}, &correction_memory[l])[0];
