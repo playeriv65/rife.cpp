@@ -128,7 +128,7 @@ ready after 2.1 s. Later starts take 0.2 s. Without the first three of these poi
 
 - **Memory.** Android gives memory that a program frees back to the system at once, unless the program is an app. Qualcomm's compiler frees and allocates without end: 6.6 million page faults and 8.2 s for one kernel, 0.9 s when the
   allocator keeps freed memory for a while (`mallopt(M_DECAY_TIME, 1)`, what every app has). The library sets it when it opens a GPU, for programs in the shell and those that an app starts.
-  On Android 9 and later, once the network and model have been destroyed, `rife_close` asks the process allocator to release unused pages with `mallopt(M_PURGE, 0)`.
+  On Android 9 and later, once the network and model have been destroyed, `rife_close` asks the process allocator to release unused pages with `M_PURGE` on Android 9–13 and `M_PURGE_ALL` from Android 14. The latter also scans free pages skipped by a normal purge.
   The driver and allocator can keep some memory across opens.
 - **Fewer steps in the code.** The compiler needs 0.3 s for each matrix step that stands in a kernel, so a loop over pairs of steps has no second loop for the odd one (`conv.slang`).
 - **No kernel twice.** A constant that `conv_partial` does not read made three pipelines of one. `test_a_first_start_compiles_few_kernels` counts them.

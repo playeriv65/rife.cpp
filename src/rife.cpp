@@ -442,7 +442,10 @@ void rife_close(rife* r) {
     delete r;
 #ifdef __ANDROID__
     // Once the engine and model are gone, return free heap pages without changing the allocator's decay policy.
-    if (__builtin_available(android 28, *)) mallopt(M_PURGE, 0);
+    if (__builtin_available(android 34, *))
+      mallopt(M_PURGE_ALL, 0);
+    else if (__builtin_available(android 28, *))
+      mallopt(M_PURGE, 0);
 #endif
   };
   if (r->stop())
