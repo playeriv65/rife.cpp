@@ -136,6 +136,7 @@ StubEngine::StubEngine(const Model& model, const rife_options& options, const ri
   const std::string faults = environment("RIFE_STUB_FAULTS"), own = faulty + "=";
   if (const size_t at = faults.find(own); at != std::string::npos) state_->fault = faults.substr(at + own.size(), faults.find(' ', at) - at - own.size());
   state_->dsp = faulty == "dsp" && state_->fault != "other" && !(state_->fault == "small" && video.width != Check::kWidth);
+  if (state_->fault == "no_timeline" && use_semaphore(options.npu_wait)) throw Failure(RIFE_BAD_ARGUMENT, "no timeline semaphores");
   if (state_->fault == "absent") throw DspFailure("the \"DSP\" does not start");
   if (state_->fault == "matrix") throw DspFailure("the DSP matrix product is wrong");
   if (state_->fault == "lost" || state_->fault == "timeout" || state_->fault == "remote_crash") {
@@ -158,6 +159,7 @@ StubEngine::~StubEngine() { log("close%s\n", ""); }
 std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp,
                                      const Cuts& cuts) {
   if (const std::string missing = gpus()[options.gpu].missing; !missing.empty()) throw Failure(RIFE_NO_DEVICE, missing);
+  if (dsp) log("npu_wait %s\n", options.npu_wait ? options.npu_wait : "event");
   if (cuts.any()) log("tuned%s\n", "");
   return std::make_unique<StubEngine>(model, options, video,
                                       dsp                               ? "dsp"

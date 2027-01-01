@@ -97,6 +97,7 @@ class Options(c.Structure):
         ('output_filter', c.c_char_p),
         ('arithmetic', c.c_char_p),
         ('backend', c.c_char_p),
+        ('npu_wait', c.c_char_p),
     ]
 
 
@@ -263,6 +264,7 @@ class Library:
         off: int = 0,
         output_filter: str | None = None,
         arithmetic: str | None = None,
+        npu_wait: str | None = None,
     ) -> 'Network':
         encoded = [str(s).encode() if s else None for s in (cache, output_filter, arithmetic)]
         options = Options(
@@ -276,6 +278,7 @@ class Library:
             encoded[1],
             encoded[2],
             self.backend.encode(),
+            npu_wait.encode() if npu_wait is not None else None,
         )
         return Network(self, options, video)
 

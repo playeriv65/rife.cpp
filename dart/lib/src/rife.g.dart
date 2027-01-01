@@ -1,4 +1,4 @@
-// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 24e896921d5089be
+// Generated from include/rife.h by tool/ffigen.dart. Do not edit. Interface 57005a8d6ea26e06
 // ignore_for_file: type=lint, unused_element, unused_field, public_member_api_docs, comment_references
 // AUTO GENERATED FILE, DO NOT EDIT.
 //
@@ -389,9 +389,9 @@ const int RIFE_PROCESSOR = -1;
 
 const int RIFE_VERSION_MAJOR = 0;
 
-const int RIFE_VERSION_MINOR = 2;
+const int RIFE_VERSION_MINOR = 3;
 
-const int RIFE_VERSION_PATCH = 3;
+const int RIFE_VERSION_PATCH = 0;
 
 enum RifeFormat {
   /// no texture: rows of samples as `bits` and `order` of the video say; it must have an order
@@ -625,7 +625,7 @@ final class UnnamedUnion$1 extends ffi.Union {
 final class rife extends ffi.Opaque {}
 
 /// How different two frames are, from their first plane, in the size of those that come back; takes a fraction of a millisecond, on the
-/// processor 2 to 3 if they are larger.
+/// processor 2 to 3 if they are larger. On error both values are negative; see rife_error().
 final class rife_change extends ffi.Struct {
   /// 0: b follows from a by movement; 1: nothing of a helps to predict b. Above about 0.8 they are different scenes
   @ffi.Float()
@@ -719,6 +719,7 @@ final class rife_feature extends ffi.Struct {
 }
 
 /// A frame in the caller's memory, which must stay unchanged during the call it is given to.
+/// Each row of an input or output plane starts at a multiple of the sample size in bytes. Rows do not overlap.
 final class rife_frame extends ffi.Struct {
   /// the same number means the same picture: it is copied and encoded once and kept for the next calls
   @ffi.Uint64()
@@ -964,6 +965,9 @@ final class rife_options extends ffi.Struct {
   /// "vulkan" on a Mac: librife-vulkan.dylib, and a layer of Vulkan over Metal. `gpu` counts as rife_vulkan_gpu_count (docs/metal.md)
   external ffi.Pointer<ffi.Char> backend;
 
+  /// Shared DSP memory only: NULL or "event" for speed, "semaphore" to let other GPU work run between batches (docs/hexagon.md)
+  external ffi.Pointer<ffi.Char> npu_wait;
+
   static ffi.Pointer<rife_options> $allocate(
     ffi.Allocator $allocator, {
     required ffi.Pointer<ffi.Char> model,
@@ -976,6 +980,7 @@ final class rife_options extends ffi.Struct {
     required ffi.Pointer<ffi.Char> output_filter,
     required ffi.Pointer<ffi.Char> arithmetic,
     required ffi.Pointer<ffi.Char> backend,
+    required ffi.Pointer<ffi.Char> npu_wait,
   }) => $allocator<rife_options>()
     ..ref.model = model
     ..ref.gpu = gpu
@@ -986,7 +991,8 @@ final class rife_options extends ffi.Struct {
     ..ref.off = off
     ..ref.output_filter = output_filter
     ..ref.arithmetic = arithmetic
-    ..ref.backend = backend;
+    ..ref.backend = backend
+    ..ref.npu_wait = npu_wait;
 }
 
 final class rife_output extends ffi.Struct {
@@ -1093,7 +1099,7 @@ final class rife_shared extends ffi.Struct {
 
 /// What all frames of a video have in common. They have three planes.
 final class rife_video extends ffi.Struct {
-  /// of the first plane, any size
+  /// of the first plane
   @ffi.Int()
   external int width;
 

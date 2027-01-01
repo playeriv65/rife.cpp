@@ -18,7 +18,7 @@ The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` 
 
 - **Faster on NVIDIA**, most of all with the original RIFE 4.25 lite: a new 1080p frame takes 2.33 ms on a Quadro RTX 6000, with `backend=cuda` 2.11 ms.
 - **Every GPU tries its fastest kernels first.** If the test picture of the first start is wrong or the driver fails, slower ones take over. The result is kept until the driver changes.
-- **Android**: program and C library to download. On a Snapdragon 8 Elite Gen 5 GPU and NPU compute together: 4.58 ms for a new 1080p frame at `quality` on a OnePlus 15, 7.64 ms with the GPU alone.
+- **Android**: program and C library to download. On a Snapdragon 8 Elite Gen 5 GPU and NPU compute together.
 - **macOS**: program, C library and Python package to download, with Metal and [Vulkan beside it](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac); a library for iOS. The Dart package takes them into apps for macOS and iOS.
 
 **Fixed**
@@ -30,7 +30,7 @@ The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` 
 **When you update**
 
 - A level is now written as lines and the number of blocks that run: `720/3` is `720-4`, `720/4` is `720-5`, `all/4` is `full-5` (shown as `1080-5` at 1080p). The old form is refused with the new name. In C, `rife_gain.block` is now `rife_gain.blocks`, the number of blocks.
-- Programs made for 0.2.0 to 0.2.2 run with this library as they are. For the same frames in any order of calls use the new `rife_interpolate_one_of`.
+- Recompile C and C++ programs with the new header. The library and command line now accept `npu_wait` (`event` by default or `semaphore`), and `rife_options` has grown. For the same frames in any order of calls use the new `rife_interpolate_one_of`.
 - Kotlin: calls stay as they are, compile the app again. A picture in a `HardwareBuffer` stays on the GPU while you pass the same `Rife.Frame` object; the same time is not enough any more.
 
 [How everything was measured](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/numbers.md). Wrong pictures or a crash: [tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose). `sha256sum.txt` has the checksums. License: Apache-2.0, the weights MIT, parts of others in `NOTICE`.
@@ -47,7 +47,7 @@ macOS 的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl`
 
 - **NVIDIA 上更快**，RIFE 4.25 lite 原版权重提升最大：Quadro RTX 6000 上 1080p 一个新帧用 2.33 ms，加 `backend=cuda` 用 2.11 ms。
 - **所有 GPU 都先尝试最快的内核。** 第一次启动时计算一张测试图，画面不对或驱动出错就换用较慢的内核。结果会保存，驱动更新后重新检查。
-- **Android**：提供命令行程序和 C 库的下载。在骁龙 8 Elite Gen 5 上由 GPU 和 NPU 一起计算：一加 15 上 1080p、`quality` 级，一个新帧用 4.58 ms，只用 GPU 是 7.64 ms。
+- **Android**：提供命令行程序和 C 库的下载。在骁龙 8 Elite Gen 5 上由 GPU 和 NPU 一起计算。
 - **macOS**：命令行程序、C 库和 Python 包可直接下载，用 Metal，[也可以用 Vulkan](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac)；另有 iOS 的库。Dart 包会把它们打进 macOS 和 iOS 应用。
 
 **修复**
@@ -59,7 +59,7 @@ macOS 的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl`
 **更新时注意**
 
 - 级别现在写成“行数-运行几个模块”：`720/3` 改为 `720-4`，`720/4` 改为 `720-5`，`all/4` 改为 `full-5`（1080p 下显示为 `1080-5`）。旧写法会被拒绝，并提示新名字。C 接口中 `rife_gain.block` 改为 `rife_gain.blocks`（模块个数）。
-- 为 0.2.0 到 0.2.2 编译的程序可以直接换用这个库。如果希望结果不受调用顺序影响，改用新函数 `rife_interpolate_one_of`。
+- 库和命令行新增 `npu_wait`，可选 `event`（默认）或 `semaphore`。`rife_options` 增加了字段，C 和 C++ 程序需要用新头文件重新编译。如果希望结果不受调用顺序影响，改用新函数 `rife_interpolate_one_of`。
 - Kotlin：调用方式不变，应用需要重新编译。`HardwareBuffer` 里的画面，传入同一个 `Rife.Frame` 对象时才会留在 GPU 上，时间相同不再算同一帧。
 
 [测量方法](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/numbers.md)。画面不对或者崩溃，请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)。校验值在 `sha256sum.txt`。许可证 Apache-2.0，权重 MIT，用到的其他项目见 `NOTICE`。

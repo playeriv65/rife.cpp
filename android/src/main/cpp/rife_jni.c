@@ -53,7 +53,7 @@ static int processor_instead(void) {
   return why != RIFE_BAD_ARGUMENT && why != RIFE_BAD_MODEL && processor && !processor->missing;
 }
 
-JNIEXPORT jlong NATIVE(open)(JNIEnv* env, jclass type, jstring model, jstring cache, jstring level, jint width, jint height, jint given_width,
+JNIEXPORT jlong NATIVE(open)(JNIEnv* env, jclass type, jstring model, jstring cache, jstring level, jstring npu_wait, jint width, jint height, jint given_width,
                              jint given_height, jint bits, jboolean rgba, jboolean on_processor, jboolean chosen_here) {
   rife_video video = {.width = width, .height = height, .given_width = given_width, .given_height = given_height, .bits = bits};
   if (rgba)
@@ -61,9 +61,9 @@ JNIEXPORT jlong NATIVE(open)(JNIEnv* env, jclass type, jstring model, jstring ca
   else
     video.subsample_x = video.subsample_y = 1;
   const char* const texts[] = {(*env)->GetStringUTFChars(env, model, NULL), (*env)->GetStringUTFChars(env, cache, NULL),
-                               (*env)->GetStringUTFChars(env, level, NULL)};
+                               (*env)->GetStringUTFChars(env, level, NULL), (*env)->GetStringUTFChars(env, npu_wait, NULL)};
   const int gpu = on_processor ? RIFE_PROCESSOR : rife_best_gpu();
-  rife_options options = {.model = texts[0], .cache = texts[1], .gpu = on_processor || gpu >= 0 ? gpu : 0};
+  rife_options options = {.model = texts[0], .cache = texts[1], .npu_wait = texts[3], .gpu = on_processor || gpu >= 0 ? gpu : 0};
   session* s = calloc(1, sizeof(session));
   s->width = width, s->height = height, s->engine = rife_open(&options, &video);
   if (!s->engine && chosen_here && !on_processor && processor_instead()) {  // such as a wrong test picture, which only the model can show
@@ -79,7 +79,7 @@ JNIEXPORT jlong NATIVE(open)(JNIEnv* env, jclass type, jstring model, jstring ca
   const char* const wanted = *texts[2] ? texts[2] : s->on_processor ? "balanced" : "quality";
   s->level = s->engine ? rife_find_level(s->engine, wanted).level : -1;
   (*env)->ReleaseStringUTFChars(env, model, texts[0]), (*env)->ReleaseStringUTFChars(env, cache, texts[1]);
-  (*env)->ReleaseStringUTFChars(env, level, texts[2]);
+  (*env)->ReleaseStringUTFChars(env, level, texts[2]), (*env)->ReleaseStringUTFChars(env, npu_wait, texts[3]);
   if (s->level >= 0) return (jlong)(intptr_t)s;
   fail(env), rife_close(s->engine), free(s);
   return 0;

@@ -127,6 +127,7 @@ and replaces one only with `--yes`. `values_from` names the action whose items a
 A new parameter with such values appears in the panel without a change there, unless it is
 `"advanced": true`: `off`, `output_filter` and `arithmetic` of the actions that make frames, for people who study the engine ([levels.md](levels.md)), and `backend`: `vulkan`, or `cuda` for NVIDIA GPUs
 ([cuda.md](cuda.md)), also a parameter of `device.list` and `device.describe`; `device` then is a GPU of that list.
+The advanced option `npu_wait` controls how the GPU waits for the [NPU](hexagon.md) when they share memory. Use `event` (default) for speed or `semaphore` to let other GPU work run between batches.
 
 ## Actions
 

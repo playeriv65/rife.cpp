@@ -123,7 +123,10 @@ At 4K, after Frelio's scaler, with the same card and the same two new frames. Me
 | VapourSynth, 24 to 60 frames per second, 4K with conversion of colours and transfers, `realtime=0.7` | Quadro RTX 6000 | 3.30 / 9.33 | 0.2.3 | 2027-01-01 |
 | the same, original weights, `full-5` | Quadro RTX 6000 | 5.69 / 12.96 | 0.2.3 | 2027-01-01 |
 | the same, original weights, TensorRT (vs-mlrt 15.16, two streams) | Quadro RTX 6000 | 101.17 / 349.83 | 10.13 | 2027-01-01 |
-| Android, GPU and NPU, 1080p, `quality`, one after the other, faster of two 15 s runs with the persistent thread | OnePlus 15 | 4.58 / 4.84 | 8804d55-dirty | 2026-12-31 |
+| Android, GPU and NPU, 1080p, `720-5`, shared memory, `bench --seconds 5`, default `event` | OnePlus 15 | 4.536 / 4.864 | b86146a-dirty | 2027-01-01 |
+| the same, `--npu-wait semaphore` | OnePlus 15 | 6.723 / 7.244 | b86146a-dirty | 2027-01-01 |
+| Android, GPU and NPU, 1080p, `360-4`, shared memory, `bench --seconds 5`, default `event` | OnePlus 15 | 2.258 / 2.662 | b86146a-dirty | 2027-01-01 |
+| the same, `--npu-wait semaphore` | OnePlus 15 | 3.356 / 3.784 | b86146a-dirty | 2027-01-01 |
 | Android, GPU alone, 1080p, `quality`, one after the other, `bench --seconds 5` | OnePlus 15 | 7.64 / 10.9 | e25fe57 | 2026-12-30 |
 | Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.7 / 15.1 | 0.2.1 | 2026-12-28 |
 | the same | Lenovo Tab P12 | 89.7 / 91.6 | 0.2.1 | 2026-12-29 |

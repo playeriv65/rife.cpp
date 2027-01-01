@@ -178,7 +178,7 @@ final class Interpolator implements Finalizable {
   /// Throws an [UnsupportedError] if the app has no library that runs here, as [devices] does, and a [RifeException] if
   /// there is no such [level]. Whether the model can be read shows in the first
   /// [interpolate].
-  Interpolator(this.model, {this.level = 'quality', this.device, this.cache}) {
+  Interpolator(this.model, {this.level = 'quality', this.device, this.cache, this.npuWait}) {
     _checkVersion();
     using((arena) => _find(nullptr, level, arena));
   }
@@ -194,6 +194,9 @@ final class Interpolator implements Finalizable {
 
   /// The folder for compiled kernels.
   final String? cache;
+
+  /// How the GPU waits for a shared NPU result on Android: event (default) or semaphore.
+  final String? npuWait;
 
   _Network? _network;
   bool _closed = false;
@@ -295,7 +298,7 @@ final class Interpolator implements Finalizable {
     if (_closed) throw StateError('the Interpolator is closed');
     final last = _network;
     if (last != null && last.kind == kind) return last;
-    return _network = _Network(kind, _reopened(last, model, device?.index, cache, kind));
+    return _network = _Network(kind, _reopened(last, model, device?.index, cache, npuWait, kind));
   }
 
   /// Frees the network once the calls that run have ended.
@@ -309,20 +312,21 @@ final class Interpolator implements Finalizable {
 }
 
 /// Opens a network after the one before has left the memory of the GPU.
-Future<int> _reopened(_Network? before, String model, int? device, String? cache, _Kind kind) async {
+Future<int> _reopened(_Network? before, String model, int? device, String? cache, String? npuWait, _Kind kind) async {
   await before?.close();
-  return _open(model, device, cache, kind);
+  return _open(model, device, cache, npuWait, kind);
 }
 
 // The functions with Isolate.run stand alone, so that its closure holds nothing but their arguments.
 
-Future<int> _open(String model, int? device, String? cache, _Kind kind) => Isolate.run(
+Future<int> _open(String model, int? device, String? cache, String? npuWait, _Kind kind) => Isolate.run(
   () => using((arena) {
     final options = arena<rife_options>();
     options.ref
       ..model = _chars(model, arena)
       ..gpu = device ?? rife_best_gpu()
-      ..cache = cache == null ? nullptr : _chars(cache, arena);
+      ..cache = cache == null ? nullptr : _chars(cache, arena)
+      ..npu_wait = npuWait == null ? nullptr : _chars(npuWait, arena);
     final network = rife_open(options, _video(kind, arena));
     return network == nullptr ? throw _error() : network.address;
   }),

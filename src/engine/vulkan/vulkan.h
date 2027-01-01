@@ -104,8 +104,9 @@ struct Launch {
   int time_at = -1;                                            // byte in `args` of the time of the output frame, if the kernel uses it
 #ifdef RIFE_HEXAGON
   // Where another unit of the chip works between the launches of a program (hexagon/)
-  std::vector<VkEvent> after;  // the host sets them when that unit is done; waited for before the launch
-  Buf word;                    // behind the launch this value goes into the word at the start of the buffer, for that unit to see
+  VkEvent event = VK_NULL_HANDLE;
+  uint32_t after = 0;  // timeline wait for this many DSP results
+  Buf word;            // behind the launch this value goes into the word at the start of the buffer, for that unit to see
   uint32_t value = 0;
   std::function<void()> dsp;  // between completed GPU submissions
   VkBuffer from = VK_NULL_HANDLE, to = VK_NULL_HANDLE;
@@ -160,6 +161,13 @@ class Vulkan {
   // A single allocation shared with the DSP. Only dma-buf can also back linear images.
 #ifdef RIFE_HEXAGON
   void require_import() const;
+  bool dsp_timeline() const { return dsp_timeline_ != VK_NULL_HANDLE; }
+  void make_dsp_timeline();
+  void send_dsp(const std::vector<VkCommandBuffer>& pieces, const std::vector<uint32_t>& waits, VkFence done);
+  void advance_dsp() {
+    if (dsp_value_ < dsp_end_) signal_dsp(dsp_value_ + 1);
+  }
+  void drain_dsp();
   std::string share(int dma_buf, size_t size);
   void stage(size_t size) {
     shared_ = {};
@@ -246,7 +254,20 @@ class Vulkan {
       if (first == end) return;
       run(
           [&](VkCommandBuffer c) {
-            for (auto it = first; it != end; ++it) record(c, *it);
+            for (auto it = first; it != end; ++it) {
+#ifdef RIFE_HEXAGON
+              if (it->after) {
+                barrier(c);
+                this->end(c);
+                dsp_waits_.push_back(it->after);
+                if (dsp_pieces_.size() == dsp_waits_.size()) dsp_pieces_.push_back(commands());
+                c = dsp_pieces_[dsp_waits_.size()];
+                begin(c);
+                barrier(c);
+              }
+#endif
+              record(c, *it);
+            }
           },
           meanwhile);
     };
@@ -352,6 +373,12 @@ class Vulkan {
   } shared_;
 #ifdef RIFE_HEXAGON
   bool memory_fd_ = false, dma_buf_ = false;
+  std::vector<uint32_t> dsp_waits_;
+  PFN_vkSignalSemaphore SignalSemaphore = nullptr;
+  VkSemaphore dsp_timeline_ = VK_NULL_HANDLE;
+  uint64_t dsp_value_ = 0, dsp_end_ = 0;
+  std::vector<VkCommandBuffer> dsp_pieces_;
+  void signal_dsp(uint64_t value);
 #endif
   PFN_vkCmdBindTileMemoryQCOM CmdBindTileMemoryQCOM = nullptr;
 

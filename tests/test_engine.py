@@ -517,7 +517,8 @@ def test_wrong_kernels_are_not_used(engine, unchecked, tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not LAVAPIPE, reason="needs Mesa's Vulkan for the CPU")
-def test_takeover_after_every_launch(unchecked, tmp_path, monkeypatch):
+@pytest.mark.parametrize('npu_wait', ['event', 'semaphore'])
+def test_takeover_after_every_launch(unchecked, tmp_path, monkeypatch, npu_wait):
     """Submit every prefix of a frame on Mesa. The retry and the next frame must use and report the checked replacement.
     Takes over 5 s because losing the DSP opens a new Vulkan device each time."""
     monkeypatch.setenv('RIFE_STEP', '16')
@@ -544,7 +545,7 @@ def test_takeover_after_every_launch(unchecked, tmp_path, monkeypatch):
         if launch:
             shutil.copytree(checked_cache, cache)
         monkeypatch.setenv('RIFE_DSP_ENDS', '-1')
-        with library.open(path, video, cache=cache) as network:
+        with library.open(path, video, cache=cache, npu_wait=npu_wait) as network:
             assert ' + ' in network.kernels()
             network.interpolate(*frames[:2], 0.4, outputs=1)
             monkeypatch.setenv('RIFE_DSP_ENDS', str(launch))
@@ -558,7 +559,7 @@ def test_takeover_after_every_launch(unchecked, tmp_path, monkeypatch):
             assert network.kernels() == 'plain'
         if not launch:  # remember both checks without accumulating losses that disable the DSP
             monkeypatch.setenv('RIFE_DSP_ENDS', '-1')
-            with library.open(path, video, cache=cache):
+            with library.open(path, video, cache=cache, npu_wait=npu_wait):
                 shutil.copytree(cache, checked_cache)
     pytest.fail('the emulated DSP never finished the frame')
 
@@ -838,8 +839,9 @@ def test_cuts_are_found_on_the_gpu_too(engine, opened, h, w, bits, size):
 def test_opens_and_closes_again_and_again(opened, tmp_path):
     a, b = pictures(2, 128, 128)
     made = []
-    for realtime in (True, False) * (10 if GPU else 2):  # a driver may give up after 16 times
-        with opened(Video(128, 128, 8, 0, 0, 1), realtime=realtime) as network:
+    modes = list(itertools.product(('event', 'semaphore'), (True, False)))
+    for npu_wait, realtime in modes * (5 if GPU else 1):  # a driver may give up after 16 times
+        with opened(Video(128, 128, 8, 0, 0, 1), realtime=realtime, npu_wait=npu_wait) as network:
             made.append(np.stack(network.interpolate(rgb(a, 1), rgb(b, 2))))
             if realtime:
                 best = network.levels() - 1

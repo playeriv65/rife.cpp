@@ -17,8 +17,8 @@ class HexagonNetwork : public Network {
 
   // HexagonNetwork::share set up the DMA buffer or staged transfers.
   HexagonNetwork(Vulkan& vk, Hexagon& dsp, PackedWeights& weights, const Frames& frames, Size picture, int off);
-  ~HexagonNetwork() override;
 
+  ~HexagonNetwork() override;
   Program encode(int slot, bool full_range, int chroma_location) override;
   Program flow_at(int i, int j, float run, int last) override;
   bool only_gpu() const override { return false; }
@@ -33,7 +33,7 @@ class HexagonNetwork : public Network {
   size_t description(Size picture);  // writes the network into shared memory and returns its offset
   void stage(Program& p, int number, int slot, const Buf& in, const Buf& out);
   Buf luma[Frames::kSlots], encoded[Frames::kSlots], result[kMaxBlocks];
-  void wait(Program& p, std::vector<VkEvent> events) const;
+  static void wait(Program& p, uint32_t blocks);
   void tell(Program& p, int word, uint32_t value) const;
   uint32_t* word(int at) const;
 
@@ -45,7 +45,9 @@ class HexagonNetwork : public Network {
   const int index;           // of the network on the DSP
   std::vector<int> encodes;  // slots whose frames are new since the last call of `meanwhile`
   int last_ = -1;            // last block of the run that has begun; -1: none
+
   struct Events;
   std::unique_ptr<Events> events;
+  void wait_for_result(Launch& l, uint32_t result) const;
   DspRelay relay;
 };

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <thread>
 
@@ -35,25 +36,30 @@ namespace {
 
 std::atomic<Compiled> compiled_elsewhere{};  // by the process of check_kernels
 
-bool is_known(const Model& model, const rife_gpu& gpu) {
-  const std::vector<rife_check> checks = checks_of(gpu);
-  return std::any_of(checks.begin(), checks.end(),
-                     [&](const rife_check& c) { return c.model == model.name + " " + model.date && c.result == std::string("right"); });
+bool is_known(const Model& model, const rife_gpu& gpu, const std::string& npu_wait) {
+  bool dsp = false;
+  for (int i = 0; i < gpu.feature_count; ++i)
+    if (!std::strcmp(gpu.features[i].id, "dsp") && gpu.features[i].use == RIFE_USED) dsp = true;
+  for (const rife_check& c : checks_of(gpu)) {
+    if (c.model != model.name + " " + model.date || std::strcmp(c.result, "right") != 0) continue;
+    if (!dsp || (std::strstr(c.kernels, " + ") && (std::strstr(c.kernels, " semaphore") != nullptr) == (npu_wait == "semaphore"))) return true;
+  }
+  return false;
 }
 
 }  // namespace
 
-void check_kernels(const std::string& model, int gpu) {
+void check_kernels(const std::string& model, int gpu, const std::string& npu_wait) {
   const rife_gpu* const g = gpu == RIFE_PROCESSOR ? nullptr : rife_describe_gpu(gpu);
   if (!g || g->missing) return;
   try {
-    if (const Model file(model); file.check.empty() || is_known(file, *g)) return;
+    if (const Model file(model); file.check.empty() || is_known(file, *g, npu_wait)) return;
   } catch (const std::exception&) {
     return;  // rife_open says what is wrong with the file
   }
   for (size_t before = checks_of(*g).size(), now;; before = now) {
-    Process check({own_program(), "device.try", "model=" + model, "device=" + std::to_string(gpu), "--progress"}, Process::kClosed, Process::kClosed,
-                  Process::kPipe);
+    Process check({own_program(), "device.try", "model=" + model, "device=" + std::to_string(gpu), "npu_wait=" + npu_wait, "--progress"}, Process::kClosed,
+                  Process::kClosed, Process::kPipe);
     for (std::string line; check.read_line(line);) {
       if (line.empty() || line[0] != '{') continue;
       if (const Json said = Json::read(line); said.has("kernels")) {
@@ -64,14 +70,15 @@ void check_kernels(const std::string& model, int gpu) {
     const int status = check.wait();
     compiled_elsewhere = Compiled{};
     now = checks_of(*g).size();
-    if (!status || cancelled() || now == before) return;  // else it has crashed, or its time was over
+    if (!status || status == kNotRun || cancelled() || now == before) return;  // else it has crashed, or its time was over
   }
 }
 
 rife* Interpolator::open(const Computing& c, const rife_video& video, bool realtime) {
   const auto given = [](const std::string& s) { return s.empty() ? nullptr : s.c_str(); };
-  rife_options options{c.model.c_str(), c.gpu, 0, realtime, given(c.cache), c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str()};
-  if (c.backend == kBackendHere && c.cache.empty()) check_kernels(c.model, c.gpu);
+  rife_options options{c.model.c_str(),   c.gpu, 0, realtime, given(c.cache), c.gpu_mhz, c.off, given(c.output_filter), given(c.arithmetic), c.backend.c_str(),
+                       c.npu_wait.c_str()};
+  if (c.backend == kBackendHere && c.cache.empty()) check_kernels(c.model, c.gpu, c.npu_wait);
   if (rife* const r = rife_open(&options, &video)) return r;
   if (!c.named && processor_instead()) {
     static std::once_flag once;

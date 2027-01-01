@@ -135,7 +135,7 @@ class RifeTest {
     @Test fun `warming up is done once for a model, and again when it was broken off`() {
         val folder = Files.createTempDirectory("rife").toFile()
         val model = File(folder, "model").apply { writeText("a") }
-        fun warmUp() = Rife.warmUp(library, model, File(folder, "cache"), Rife.Level.QUALITY)
+        fun warmUp(npuWait: String = "event") = Rife.warmUp(library, model, File(folder, "cache"), Rife.Level.QUALITY, npuWait)
         library.compiled = false
         Thread { runCatching { warmUp() } }.apply { start(); Thread.sleep(100); interrupt(); join() }
         library.compiled = true
@@ -143,7 +143,8 @@ class RifeTest {
         assertEquals(2, library.opened.size)
         model.writeText("another one")
         warmUp()
-        assertEquals(listOf(1L, 2L, 3L), library.closed)
+        repeat(2) { warmUp("semaphore") }
+        assertEquals(listOf(1L, 2L, 3L, 4L), library.closed)
         folder.deleteRecursively()
     }
 

@@ -44,10 +44,10 @@ OPEN = f"""
 import sys
 sys.path.insert(0, {str(ROOT / 'python')!r})
 from rife.library import Error, Library, Video
-model, cache = sys.argv[1:]
+model, cache, npu_wait = sys.argv[1:]
 library = Library({str(built('rife_stub_shared'))!r})
 try:
-    print(library.open(model, Video(64, 64, 8, 1, 1, 0), cache=cache or None).kernels())
+    print(library.open(model, Video(64, 64, 8, 1, 1, 0), cache=cache or None, npu_wait=npu_wait or None).kernels())
 except Error as e:
     print('error', e.code, e)
 """
@@ -58,10 +58,10 @@ def start(model, tmp_path):
     """Opens a film in a process of its own; returns its kernels or its error, and how many networks were opened for the check"""
     log = tmp_path / 'log'
 
-    def start(faults='', cache=tmp_path / 'cache', model=model, wait=True, **environment):
+    def start(faults='', cache=tmp_path / 'cache', model=model, wait=True, npu_wait='', **environment):
         log.write_text('')
         env = {**os.environ, 'RIFE_STUB_LOG': str(log), 'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_FAULTS': faults}
-        command = [sys.executable, '-c', OPEN, model, cache]
+        command = [sys.executable, '-c', OPEN, model, cache, npu_wait]
         process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, env=env | environment)
         if not wait:
             return process
@@ -178,7 +178,7 @@ def test_a_program_that_ends_by_itself_meanwhile(start, model, tmp_path):
         'try:', f'threading.Timer(0.5, lambda: ctypes.CDLL({c_library!r}).exit(0)).start()\ntry:'
     )
     env = {**os.environ, 'RIFE_STUB_KERNELS': MATRIX, 'RIFE_STUB_MS': '3000'}
-    ended = lambda cache: subprocess.run([sys.executable, '-c', code, model, tmp_path / cache], env=env, check=True)
+    ended = lambda cache: subprocess.run([sys.executable, '-c', code, model, tmp_path / cache, ''], env=env, check=True)
     ended('cache')
     assert start() == (MATRIX, 1)
     ended('other')
@@ -342,8 +342,33 @@ def results(checks):
     return [(kernels, result) for _, kernels, result, _, _ in checks()]
 
 
-def test_the_dsp_is_checked_and_used(start):
-    assert [start(**HEXAGON) for _ in range(2)] == [(BOTH, 1), (BOTH, 0)]
+def test_each_dsp_wait_is_checked_once(start):
+    assert start(**HEXAGON) == (BOTH, 1)
+    assert start(npu_wait='event', **HEXAGON) == (BOTH, 0)
+    assert [start(npu_wait='semaphore', **HEXAGON) for _ in range(2)] == [
+        (BOTH + ' semaphore', 1),
+        (BOTH + ' semaphore', 0),
+    ]
+    assert start(**HEXAGON) == (BOTH, 0)
+
+
+def test_the_program_checks_a_different_wait_in_its_own_process(model, tmp_path):
+    gpu = {'RIFE_STUB_KERNELS': MATRIX, **HEXAGON}
+    assert in_program(tmp_path, 'device.try', f'model={model}', **gpu)[0]['ok']
+    said, _ = computed(model, tmp_path, 'npu_wait=semaphore', faults='dsp=crash matrix=wrong', **gpu)
+    assert said['kernels'] == PLAIN
+
+
+def test_unknown_npu_wait_is_refused_before_the_check(start):
+    said, opened = start(npu_wait='unknown', **HEXAGON)
+    assert said.startswith('error 1 ') and 'npu_wait' in said and opened == 0
+
+
+def test_missing_timeline_does_not_silently_select_gpu_only(start, checks):
+    said, _ = start('dsp=no_timeline', npu_wait='semaphore', **HEXAGON)
+    assert said.startswith('error 1 ') and 'timeline' in said
+    assert not checks()
+    assert start('dsp=no_timeline', npu_wait='event', **HEXAGON) == (BOTH, 1)
 
 
 def test_a_dsp_that_does_not_start(start, checks):
@@ -386,9 +411,9 @@ import numpy as np
 sys.path[:0] = [{str(ROOT / 'python')!r}, {str(ROOT / 'tests')!r}]
 from concurrent.futures import ThreadPoolExecutor
 from rife.library import Library, Video, frame
-model, cache, realtime = sys.argv[1:]
+model, cache, realtime, npu_wait = sys.argv[1:]
 video = Video(64, 64, 8, 1, 1, 0)
-net = Library({str(built('rife_stub_shared'))!r}).open(model, video, cache=cache, realtime=realtime == '1')
+net = Library({str(built('rife_stub_shared'))!r}).open(model, video, cache=cache, realtime=realtime == '1', npu_wait=npu_wait or None)
 planes = [[np.full(s, 5 * n, video.dtype) for s in video.shapes()] for n in range(40)]
 frames = [frame(p, n) for n, p in enumerate(planes)]
 levels = []
@@ -404,7 +429,7 @@ with ThreadPoolExecutor(3) as threads:
     list(threads.map(show, range(39)))
 unready = levels.count(-1)
 show(38)
-if before == {BOTH!r} and net.kernels() == {MATRIX!r}:
+if before.startswith({BOTH!r}) and net.kernels() == {MATRIX!r}:
     assert any(result == 'lost' and detail for _, _, result, _, detail in net.library.checks(0, cache))
 print(net.kernels())
 print(levels[0], unready, levels[-1])
@@ -413,7 +438,7 @@ print(levels[0], unready, levels[-1])
 
 @pytest.fixture
 def film(model, tmp_path):
-    def film(realtime, faults='dsp=lost', **environment):
+    def film(realtime, faults='dsp=lost', npu_wait='', **environment):
         log = tmp_path / 'frames.log'
         log.write_text('')
         env = {
@@ -423,11 +448,13 @@ def film(model, tmp_path):
             'RIFE_STUB_LOSE': '6',
             'RIFE_STUB_LOG': str(log),
         }
-        command = [sys.executable, '-c', FILM, model, tmp_path / 'cache', str(int(realtime))]
+        command = [sys.executable, '-c', FILM, model, tmp_path / 'cache', str(int(realtime)), npu_wait]
         done = subprocess.run(
             command, capture_output=True, text=True, env=env | HEXAGON | environment, check=False, timeout=60
         )
         assert not done.returncode, done.stderr
+        if npu_wait:  # Both the opening check and the film must use the chosen wait.
+            assert log.read_text().count(f'npu_wait {npu_wait}\n') == 2
         assert 'pass ' not in log.read_text(), 'the failed interpolation must run again on the GPU'
         before, after, numbers = done.stdout.splitlines()
         return before, after, [float(n) for n in numbers.split()], done.stderr
@@ -437,10 +464,12 @@ def film(model, tmp_path):
 
 @pytest.mark.parametrize('realtime', [True, False])
 @pytest.mark.parametrize('fault', ['lost', 'timeout', 'remote_crash'])
-def test_a_film_goes_on_when_the_dsp_stops(film, checks, realtime, fault):
-    before, after, (first, _, last), said = film(realtime, f'dsp={fault}')
-    assert (before, after, first, last) == (BOTH, MATRIX, 1, 1)
-    assert results(checks) == [(BOTH, 'lost'), (MATRIX, 'right')]
+@pytest.mark.parametrize('npu_wait', ['event', 'semaphore'])
+def test_a_film_goes_on_when_the_dsp_stops(film, checks, realtime, fault, npu_wait):
+    before, after, (first, _, last), said = film(realtime, f'dsp={fault}', npu_wait)
+    expected = BOTH if npu_wait == 'event' else BOTH + ' semaphore'
+    assert (before, after, first, last) == (expected, MATRIX, 1, 1)
+    assert results(checks) == [(expected, 'lost'), (MATRIX, 'right')]
     reason = checks()[0][4]
     assert reason and said.count(reason + '; the GPU goes on alone') == 1
 
@@ -483,8 +512,9 @@ if __name__ == '__main__':
     write_model(sys.argv[1])
 
 
-def test_no_room_for_the_dsp_requires_a_checked_gpu(start):
-    assert start('dsp=small matrix=wrong', **HEXAGON) == (PLAIN, 3)
+@pytest.mark.parametrize('npu_wait', ['event', 'semaphore'])
+def test_no_room_for_the_dsp_requires_a_checked_gpu(start, npu_wait):
+    assert start('dsp=small matrix=wrong', npu_wait=npu_wait, **HEXAGON) == (PLAIN, 3)
 
 
 def test_another_exit_is_checked_even_after_takeover(start, film, checks):

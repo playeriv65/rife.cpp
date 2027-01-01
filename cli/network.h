@@ -30,7 +30,7 @@ const rife_gpu& described_gpu(const std::string& backend, int gpu);
 std::vector<rife_check> checks_of(const rife_gpu& gpu);
 
 // Computes the test picture of a model that is new to the GPU in `rife device.try`, a process that may crash or hang at that, until something came of it
-void check_kernels(const std::string& model, int gpu);
+void check_kernels(const std::string& model, int gpu, const std::string& npu_wait);
 
 // Which network computes, and how
 struct Computing {
@@ -43,6 +43,7 @@ struct Computing {
   std::string arithmetic;     // empty: fp16
   int gpu_mhz = 0;            // rife_options.gpu_megahertz
   std::string backend = kBackendHere;
+  std::string npu_wait;
   std::string cache = {};  // rife_options; empty: that of the user
 };
 

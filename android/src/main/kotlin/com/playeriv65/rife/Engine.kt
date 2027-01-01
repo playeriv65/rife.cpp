@@ -12,7 +12,8 @@ import kotlin.concurrent.write
 
 /** An engine for one kind of [video]. It opens on a thread of its own, so that whoever waits for it can be interrupted. May be used by several threads. */
 internal class Engine(
-    private val library: Library, val video: Video, model: String, cache: String, level: String?, device: Rife.Device?, computes: (Rife.Device) -> Unit,
+    private val library: Library, val video: Video, model: String, cache: String, level: String?, device: Rife.Device?, npuWait: String,
+    computes: (Rife.Device) -> Unit,
 ) {
     /** A bitmap that the GPU has, or a buffer that it reads when it is needed. */
     class Picture(val id: Long, val opaque: Boolean, val hasAlpha: Boolean, val space: ColorSpace?, val buffer: HardwareBuffer? = null, val full: Boolean = true)
@@ -24,7 +25,7 @@ internal class Engine(
         private set
     private var count = 0L
     private val opening = FutureTask {
-        val opened = library.open(model, cache, level, video, device)
+        val opened = library.open(model, cache, level, video, device, npuWait)
         library.device(opened).let {
             this.device = it
             computes(it)

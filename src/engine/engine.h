@@ -5,12 +5,19 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "../core/cuts.h"
 #include "../core/failure.h"
 #include "../core/model.h"
 #include "rife.h"
+
+inline bool use_semaphore(const char* wait) {
+  if (!wait || std::string_view(wait) == "event") return false;
+  if (std::string_view(wait) == "semaphore") return true;
+  throw Failure(RIFE_BAD_ARGUMENT, "npu_wait must be event or semaphore");
+}
 
 struct Tuning {  // what rife_tune has found
   Cuts cuts;

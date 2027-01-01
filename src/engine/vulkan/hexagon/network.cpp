@@ -90,8 +90,7 @@ struct HexagonNetwork::Events {
   Events& operator=(const Events&) = delete;
   template <class F>
   void each(F f) {
-    for (VkEvent& e : features) f(e);
-    for (VkEvent& e : blocks) f(e);
+    for (VkEvent& e : results) f(e);
   }
   template <class F>
   F function(const char* name) const {
@@ -100,7 +99,7 @@ struct HexagonNetwork::Events {
   const Vulkan& vk;
   PFN_vkSetEvent set;
   PFN_vkResetEvent reset;
-  VkEvent features[SLOTS] = {}, blocks[MAX_BLOCKS] = {};
+  VkEvent results[SLOTS + MAX_BLOCKS] = {};
 };
 
 // Before installing weights, reuse the first 16 KiB of the actual allocation. Neither direction uses the CPU mapping of rpcmem.
@@ -182,8 +181,20 @@ size_t HexagonNetwork::memory(const Model& model, Size picture) {
 }
 
 HexagonNetwork::HexagonNetwork(Vulkan& vulkan, Hexagon& unit, PackedWeights& w, const Frames& f, Size picture, int off)
-    : Network(vulkan, w, f, picture, off), dsp(unit), index(dsp.load(description(picture))), events(vk.staged() ? nullptr : new Events(vulkan)) {}
+    : Network(vulkan, w, f, picture, off),
+      dsp(unit),
+      index(dsp.load(description(picture))),
+      events(vk.staged() || vk.dsp_timeline() ? nullptr : new Events(vulkan)) {}
 HexagonNetwork::~HexagonNetwork() = default;
+
+void HexagonNetwork::wait_for_result(Launch& l, uint32_t result) const {
+  l.after = result;
+  if (events && result) {
+    l.event = events->results[result - 1];
+    events->reset(vk.dev, l.event);
+    l.after = 0;
+  }
+}
 
 size_t HexagonNetwork::description(Size picture) {
   static_assert(SLOTS == Frames::kSlots && MAX_BLOCKS == kMaxBlocks, "dsp/net.h does not fit the engine");
@@ -268,9 +279,9 @@ void HexagonNetwork::stage(Program& p, int number, int slot, const Buf& in, cons
 
 uint32_t* HexagonNetwork::word(int at) const { return reinterpret_cast<uint32_t*>(reinterpret_cast<char*>(description_) + at); }
 
-void HexagonNetwork::wait(Program& p, std::vector<VkEvent> list) const {
+void HexagonNetwork::wait(Program& p, uint32_t blocks) {
   p.emplace_back();
-  p.back().role = "wait for the DSP", p.back().after = std::move(list);
+  p.back().role = "wait for the DSP", p.back().after = blocks + 1;  // cached with one new frame
 }
 void HexagonNetwork::tell(Program& p, int at, uint32_t value) const {
   p.emplace_back();
@@ -278,60 +289,62 @@ void HexagonNetwork::tell(Program& p, int at, uint32_t value) const {
 }
 
 Program HexagonNetwork::encode(int slot, bool full_range, int chroma_location) {
-  if (!events) return Network::encode(slot, full_range, chroma_location);
+  if (vk.staged()) return Network::encode(slot, full_range, chroma_location);
   encodes.push_back(slot);
   for (const int w : {WORD_LUMA, WORD_FEATURES}) __atomic_store_n(word(w + slot * WORD_STEP), 0, __ATOMIC_RELEASE);
-  events->reset(vk.dev, events->features[slot]);
-  return Network::encode(slot, full_range, chroma_location);
+  Program p = Network::encode(slot, full_range, chroma_location);
+  for (Launch& l : p)
+    if (l.after) wait_for_result(l, static_cast<uint32_t>(encodes.size()));
+  return p;
 }
 void HexagonNetwork::features(Program& p, int slot) {
-  if (!events) {
+  if (vk.staged()) {
     transfer(p, slots[slot].luma_memory, luma[slot]);
     stage(p, 0, slot, luma[slot], encoded[slot]);
     transfer(p, encoded[slot], slots[slot].features_memory);
     return;
   }
   tell(p, WORD_LUMA + slot * WORD_STEP, 1);
-  if (weights.model.area_inputs) wait(p, {events->features[slot]});  // their means come next
+  if (weights.model.area_inputs) wait(p, 0);  // their means come next
 }
 
 Program HexagonNetwork::flow_at(int i, int j, float run, int last) {
-  if (!events) return Network::flow_at(i, j, run, last);
+  if (vk.staged()) return Network::flow_at(i, j, run, last);
   last_ = last;
   for (const int w : {static_cast<int>(WORD_INPUT), static_cast<int>(WORD_OUTPUT), kWordSeen}) __atomic_store_n(word(w), 0, __ATOMIC_RELEASE);
-  for (const VkEvent e : events->blocks) events->reset(vk.dev, e);
-  return Network::flow_at(i, j, run, last);
+  Program p = Network::flow_at(i, j, run, last);
+  // The cached program is the same with zero, one or two new frames. The DSP returns the encodes in order, then the blocks.
+  for (Launch& l : p)
+    if (l.after) wait_for_result(l, l.after - 1 + static_cast<uint32_t>(encodes.size()));
+  return p;
 }
 
 void HexagonNetwork::coarse_block(Program& p, int k, bool last, int slot0, int slot1) {
-  if (!events) {
+  if (vk.staged()) {
     input(p, k, slot0, slot1, cat[k]);
     stage(p, k + 1, 0, cat[k].buf, result[k]);
     transfer(p, result[k], level[k]);
     return;
   }
-  if (k)
-    wait(p, {events->blocks[k - 1]});
-  else
-    wait(p, {events->features[slot0], events->features[slot1]});
+  if (k || !weights.model.area_inputs) wait(p, k);
   input(p, k, slot0, slot1, cat[k]);
   tell(p, WORD_INPUT, input_word(description_, k, 0));
-  if (last) wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);
+  if (last) wait(p, k + 1), tell(p, kWordSeen, 1);
 }
 
 void HexagonNetwork::full_resolution_block(Program& p, int k, int slot0, int slot1) {
-  if (!events) {
+  if (vk.staged()) {
     head(p, k, slot0, slot1, "b4_stem_rows", rows, W / 2, 0, 0, 0, H / 2);
     stage(p, k + 1, 0, rows, result[k]);
     transfer(p, result[k], level[k]);
     return;
   }
-  wait(p, {events->blocks[k - 1]});
+  wait(p, k);
   for (int y = 0; y < H / 2; y += description_->head_rows) {
     head(p, k, slot0, slot1, "b4_stem_rows", rows, W / 2, 0, 0, y, description_->head_rows);
     tell(p, WORD_INPUT, input_word(description_, k, y));
   }
-  wait(p, {events->blocks[k]}), tell(p, kWordSeen, 1);
+  wait(p, k + 1), tell(p, kWordSeen, 1);
 }
 
 void HexagonNetwork::meanwhile() {
@@ -351,20 +364,28 @@ void HexagonNetwork::meanwhile() {
     }
     returned.finish();
   };
+  size_t next = 0;
+  const auto advance = [&] {
+    if (events)
+      events->set(vk.dev, events->results[next++]);
+    else
+      vk.advance_dsp();
+  };
   const auto signal = [&] {
     try {
-      const auto await = [&](int at, uint32_t value, VkEvent event) {
-        wait_for(word(at), value, over);
-        // Historical Adreno behavior: setting an event after submitting its wait is outside VUID-vkSetEvent-event-09543.
-        if (event) events->set(vk.dev, event);
-      };
-      for (const int slot : slots_now) await(WORD_FEATURES + slot * WORD_STEP, 1, events->features[slot]);
-      for (int k = 0; k <= last; ++k) await(WORD_OUTPUT, k + 1, events->blocks[k]);
-      if (last >= 0) await(kWordSeen, 1, VK_NULL_HANDLE);
+      for (const int slot : slots_now) {
+        wait_for(word(WORD_FEATURES + slot * WORD_STEP), 1, over);
+        advance();
+      }
+      for (int k = 0; k <= last; ++k) {
+        wait_for(word(WORD_OUTPUT), k + 1, over);
+        advance();
+      }
+      if (last >= 0) wait_for(word(kWordSeen), 1, over);
       returned.wait(std::chrono::seconds(1), [&] { dsp.lose("the DSP call did not return after the last output"); });
     } catch (const std::exception& e) {
       stuck = e.what();
-      events->each([&](VkEvent& event) { events->set(vk.dev, event); });  // so that the GPU comes to an end
+      if (events) events->each([&](VkEvent& event) { events->set(vk.dev, event); });
       if (!over) dsp.lose(stuck);
     }
   };

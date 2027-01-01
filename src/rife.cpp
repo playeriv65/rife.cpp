@@ -233,6 +233,7 @@ rife::rife(const rife_options& o, const rife_video& v)
       cache_(o.cache ? o.cache : ""),
       filter_(o.output_filter ? o.output_filter : ""),
       arithmetic_(o.arithmetic ? o.arithmetic : "") {
+  options_.npu_wait = use_semaphore(o.npu_wait) ? "semaphore" : "event";
   const std::string backend = o.backend ? o.backend : kOwn;
   if (backend != kOwn) {
 #ifdef RIFE_CUDA
@@ -707,6 +708,7 @@ rife_status rife_measure_gpu_briefly(int gpu, rife_rates* rates) { return measur
 rife_status rife_try_kernels(const rife_options* options) {
   return status([&] {
     require(options && options->model, "no model file is given");
+    use_semaphore(options->npu_wait);
     const Engine::Gpu* const g = gpu_at(options->gpu);
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
     checked_kernels(Model(options->model), *options, *g);
@@ -718,6 +720,7 @@ rife_status rife_tune(const rife_options* options, const rife_video* videos, int
     require(options && options->model && videos && count > 0, "no model file or no kind of video is given");
     require(!options->backend || !std::strcmp(options->backend, kOwn), "only this library's own backend is tuned");
     for (int i = 0; i < count; ++i) require_video(videos + i);
+    use_semaphore(options->npu_wait);
     const Engine::Gpu* const g = gpu_at(options->gpu);
     if (!g) throw Failure(RIFE_NO_DEVICE, last_error);
     require(options->gpu != RIFE_PROCESSOR, "only GPUs are tuned");

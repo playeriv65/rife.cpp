@@ -16,7 +16,7 @@ internal interface Library {
      * Waits for the check of the GPU, which takes as long as compiling the kernels for it the first time. Level and device null: chosen here, and a GPU that
      * fails leaves it to the processor.
      */
-    fun open(model: String, cache: String, level: String?, video: Video, device: Rife.Device?): Long
+    fun open(model: String, cache: String, level: String?, video: Video, device: Rife.Device?, npuWait: String): Long
 
     /** What computes for this handle. */
     fun device(handle: Long): Rife.Device
@@ -66,11 +66,11 @@ internal object Native : Library {
 
     override fun best() = found
     override fun missing() = reason
-    override fun open(model: String, cache: String, level: String?, video: Video, device: Rife.Device?): Long {
+    override fun open(model: String, cache: String, level: String?, video: Video, device: Rife.Device?, npuWait: String): Long {
         val wanted = device ?: checkNotNull(found) { reason!! }
         check(wanted == Rife.Device.PROCESSOR || gpuAge) { "the GPU is used from Android 12 on" }
         return open(
-            model, cache, level.orEmpty(), video.width, video.height, video.givenWidth, video.givenHeight, video.bits, video.rgba,
+            model, cache, level.orEmpty(), npuWait, video.width, video.height, video.givenWidth, video.givenHeight, video.bits, video.rgba,
             wanted == Rife.Device.PROCESSOR, device == null,
         )
     }
@@ -83,7 +83,7 @@ internal object Native : Library {
     @JvmStatic private external fun best(askGpu: Boolean): Int
     @JvmStatic private external fun missingProcessor(): String?
     @JvmStatic private external fun open(
-        model: String, cache: String, level: String, width: Int, height: Int, givenWidth: Int, givenHeight: Int, bits: Int, rgba: Boolean,
+        model: String, cache: String, level: String, npuWait: String, width: Int, height: Int, givenWidth: Int, givenHeight: Int, bits: Int, rgba: Boolean,
         onProcessor: Boolean, chosenHere: Boolean,
     ): Long
     private external fun onProcessor(handle: Long): Boolean

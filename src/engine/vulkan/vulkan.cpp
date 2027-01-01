@@ -713,6 +713,10 @@ void Vulkan::create_device() {
   if (d.addresses)  // the same function under both names
     GetBufferDeviceAddress = reinterpret_cast<PFN_vkGetBufferDeviceAddress>(
         GetDeviceProcAddr(dev, driver.version < VK_API_VERSION_1_2 ? "vkGetBufferDeviceAddressKHR" : "vkGetBufferDeviceAddress"));
+#ifdef RIFE_HEXAGON
+  if (d.timelines)
+    SignalSemaphore = reinterpret_cast<PFN_vkSignalSemaphore>(function(driver.version < VK_API_VERSION_1_2 ? "vkSignalSemaphoreKHR" : "vkSignalSemaphore"));
+#endif
   CmdBindTileMemoryQCOM = reinterpret_cast<PFN_vkCmdBindTileMemoryQCOM>(GetDeviceProcAddr(dev, "vkCmdBindTileMemoryQCOM"));
   GetDeviceQueue(dev, family_, 0, &queue_);
   for (uint32_t i = 0; d.copies_beside && i < 2; ++i) GetDeviceQueue(dev, copies_, i, &beside_[i]);
@@ -1065,6 +1069,14 @@ void Vulkan::try_images() {
 static constexpr VkBufferUsageFlags kSharedUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 
 #ifdef RIFE_HEXAGON
+void Vulkan::make_dsp_timeline() {
+  if (!SignalSemaphore) throw Failure(RIFE_BAD_ARGUMENT, "npu_wait=semaphore requires Vulkan timeline semaphores");
+  const VkSemaphoreTypeCreateInfo type = {VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO, nullptr, VK_SEMAPHORE_TYPE_TIMELINE, 0};
+  const VkSemaphoreCreateInfo ci = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &type};
+  check(CreateSemaphore(dev, &ci, nullptr, &dsp_timeline_), "DSP timeline semaphore");
+  semaphores_.push_back(dsp_timeline_);
+}
+
 void Vulkan::require_import() const {
   if (!memory_fd_) refuse("no VK_KHR_external_memory_fd");
   // Experimental: an undeclared handle type cannot be qualified by the extension query.
@@ -1537,10 +1549,9 @@ void Vulkan::barrier(VkCommandBuffer c) const {
 
 void Vulkan::record(VkCommandBuffer c, const Launch& l) const {
 #ifdef RIFE_HEXAGON
-  if (!l.after.empty()) {
+  if (l.event) {
     const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_HOST_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
-    CmdWaitEvents(c, static_cast<uint32_t>(l.after.size()), l.after.data(), VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 1, &b, 0, nullptr,
-                  0, nullptr);
+    CmdWaitEvents(c, 1, &l.event, VK_PIPELINE_STAGE_HOST_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 1, &b, 0, nullptr, 0, nullptr);
   }
   if (l.word.b) {
     barrier(c);
@@ -1707,17 +1718,67 @@ void Vulkan::wait(VkFence done) const {
 
 void Vulkan::run(const std::function<void(VkCommandBuffer)>& f, const std::function<void()>& meanwhile) {
   if (!own_) own_ = commands(), own_done_ = fence();
-  begin(own_);
-  barrier(own_);
-  f(own_);
-  barrier(own_);
-  end(own_);
-  submit(own_, own_done_);
+  VkCommandBuffer c = own_;
+#ifdef RIFE_HEXAGON
+  dsp_waits_.clear();
+  if (dsp_pieces_.empty()) dsp_pieces_.push_back(c);
+#endif
+  begin(c);
+  barrier(c);
+  f(c);
+#ifdef RIFE_HEXAGON
+  c = dsp_pieces_[dsp_waits_.size()];
+#endif
+  barrier(c);
+  end(c);
+#ifdef RIFE_HEXAGON
+  if (!dsp_waits_.empty())
+    send_dsp(dsp_pieces_, dsp_waits_, own_done_);
+  else
+#endif
+    submit(c, own_done_);
   try {
     if (meanwhile) meanwhile();
   } catch (...) {
+#ifdef RIFE_HEXAGON
+    drain_dsp();
+#endif
     wait(own_done_);
     throw;
   }
   wait(own_done_);
 }
+
+#ifdef RIFE_HEXAGON
+// One host producer. Batches wait for the encodes in order, then the blocks, at most seven increments per frame.
+void Vulkan::send_dsp(const std::vector<VkCommandBuffer>& pieces, const std::vector<uint32_t>& waits, VkFence done) {
+  constexpr VkPipelineStageFlags stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+  std::vector<VkSubmitInfo> batches(waits.size() + 1, {VK_STRUCTURE_TYPE_SUBMIT_INFO});
+  std::vector<VkTimelineSemaphoreSubmitInfo> timelines(waits.size());
+  std::vector<uint64_t> values(waits.size());
+  batches[0].commandBufferCount = 1;
+  batches[0].pCommandBuffers = pieces.data();
+  for (size_t i = 0; i < waits.size(); ++i) {
+    values[i] = dsp_value_ + waits[i];
+    timelines[i] = {VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO, nullptr, 1, &values[i]};
+    batches[i + 1] = {VK_STRUCTURE_TYPE_SUBMIT_INFO, &timelines[i], 1, &dsp_timeline_, &stage, 1, &pieces[i + 1]};
+  }
+  send_setup();
+  const std::lock_guard<std::mutex> lock(queue_mutex_);
+  if (failed_) refuse("an earlier submission failed");
+  const VkResult result = QueueSubmit(queue_, static_cast<uint32_t>(batches.size()), batches.data(), done);
+  if (result != VK_SUCCESS) failed(result, "starting GPU work beside the DSP");
+  dsp_end_ = values.back();
+}
+
+void Vulkan::signal_dsp(uint64_t value) {
+  const VkSemaphoreSignalInfo info = {VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO, nullptr, dsp_timeline_, value};
+  check(SignalSemaphore(dev, &info), "signalling the DSP timeline");
+  dsp_value_ = value;
+}
+
+void Vulkan::drain_dsp() {
+  if (dsp_value_ < dsp_end_) signal_dsp(dsp_end_);
+}
+
+#endif

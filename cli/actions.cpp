@@ -155,9 +155,10 @@ Json try_device(const Arguments& a, const Run& run) {
     Process::abandon();
   }).detach();
   rife_options options = {};
-  options.model = model.c_str(), options.gpu = gpu;
+  options.model = model.c_str(), options.gpu = gpu, options.npu_wait = a.text("npu_wait").c_str();
   std::future<rife_status> checked = std::async(std::launch::async, [&] {
     const rife_status s = rife_try_kernels(&options);
+    if (s == RIFE_BAD_ARGUMENT) throw Error("bad_argument", rife_error(), kNotRun);
     if (s) throw Error(s == RIFE_WRONG_PICTURE ? "wrong_picture" : "device_failed", rife_error());
     return s;
   });
@@ -172,7 +173,7 @@ Json tune_device(const Arguments& a, const Run& run) {
   const int gpu = gpu_of(a);
   const rife_gpu& g = described_gpu(kBackendHere, gpu);
   if (run.dry_run) return Json().add("items", Json::Array());
-  check_kernels(model, gpu);
+  check_kernels(model, gpu, a.text("npu_wait"));
   rife_options options = {};
   options.model = model.c_str(), options.gpu = gpu, options.realtime = 1;
   rife_video videos[2] = {};
@@ -262,7 +263,8 @@ Computing computing_of(const Arguments& a) {
           given("output_filter"),
           given("arithmetic"),
           a.has("gpu_mhz") ? a.integer("gpu_mhz") : 0,
-          a.text("backend")};
+          a.text("backend"),
+          a.text("npu_wait")};
 }
 
 Json benchmark_device(const Arguments& a, const Run& run) {
@@ -504,6 +506,9 @@ const Parameter kDevice{"device", Parameter::kString, "GPU, or cpu for the proce
                         {},       "device.list"};
 const Parameter kClock{
     "gpu_mhz", Parameter::kInteger, "an Adreno GPU works at about this clock, which saves power; 0: as its driver wants", 0, false, {}, {}, "", 0, 10000};
+const Parameter kNpuWait{
+    "npu_wait", Parameter::kString, "how the GPU waits for the NPU with shared memory (docs/hexagon.md)", "event", false, {"event", "semaphore"}, {}, "", 0, 0,
+    true};
 const Parameter kBackend{"backend",
                          Parameter::kString,
 #ifdef RIFE_METAL
@@ -593,7 +598,7 @@ const Parameter kPlayer{"player", Parameter::kString, "folder of the player", {}
 
 // These and those of computing_of
 std::vector<Parameter> and_computing(std::vector<Parameter> own) {
-  own.insert(own.end(), {kModel, kLevel, kDevice, kOff, kFilter, kArithmetic, kBackend});
+  own.insert(own.end(), {kModel, kLevel, kDevice, kOff, kFilter, kArithmetic, kBackend, kNpuWait});
   return own;
 }
 
@@ -663,12 +668,15 @@ const std::vector<Action>& actions() {
       {"device.try",
        "Computes the test picture of a model on a GPU that is new to it, and finds the fastest kernels with which it is right.",
        false,
-       {kModel, kDevice, {"seconds", Parameter::kNumber, "after which the program ends, whatever the driver does", 120, false, {}, {}, "", 0.1, 3600}},
+       {kModel,
+        kDevice,
+        kNpuWait,
+        {"seconds", Parameter::kNumber, "after which the program ends, whatever the driver does", 120, false, {}, {}, "", 0.1, 3600}},
        try_device},
       {"device.tune",
        "Finds the fastest way for each layer of the network on a GPU and keeps it for every program. Close games and videos before.",
        false,
-       {kModel, kDevice},
+       {kModel, kDevice, kNpuWait},
        tune_device},
       {"device.untune", "Forgets what device.tune has found: the GPU computes in the usual way again.", false, {kDevice}, untune_device},
       {"device.rates", "Measures memory, arithmetic and sampler of a GPU, a few seconds.", false, {kDevice}, measure_device},
@@ -685,7 +693,8 @@ const std::vector<Action>& actions() {
         kOff,
         kFilter,
         kArithmetic,
-        kBackend},
+        kBackend,
+        kNpuWait},
        benchmark_device},
       {"device.presets",
        "Times the levels of the model for 1080p, 1440p and 4K, and says which ones smooth, balanced and quality are here. About ten seconds.",
@@ -702,7 +711,8 @@ const std::vector<Action>& actions() {
          ""},
         {"known", Parameter::kString, "sizes of an earlier result as JSON: says what the presets are by its times, and times nothing", {}, false, {}, {}, ""},
         kClock,
-        kBackend},
+        kBackend,
+        kNpuWait},
        device_presets},
       {"model.list",
        "Networks on this computer, and if asked for those that can be downloaded.",

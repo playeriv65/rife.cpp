@@ -279,6 +279,7 @@ void compute(const Model& original, const rife_options& given, CheckNote& note) 
   const Model& model = test ? *test : original;
   rife_options options = {};
   options.gpu = given.gpu, options.cache = given.cache, options.gpu_megahertz = given.gpu_megahertz;
+  options.npu_wait = given.npu_wait;
   options.off = RIFE_ALL_PARTS & ~model.check_parts;
   const rife_video video = {Check::kWidth, Check::kHeight, 8, 1, 1, 0, 0, 0, 0};
   const std::vector<Level> levels = model.levels_for(video.width, video.height);
@@ -361,7 +362,7 @@ std::string checked_kernels(const Model& model, const rife_options& options, con
   const auto notes = [&] { return settled(read(file, gpu.driver)); };
   std::vector<std::string> kinds = gpu.kernels;
   if (model.check.empty()) return first_without_crashes(notes(), kinds);  // nothing to compare with
-  if (dsp && !gpu.dsp.empty()) kinds.insert(kinds.begin(), kinds.front() + kBeside + gpu.dsp);
+  if (dsp && !gpu.dsp.empty()) kinds.insert(kinds.begin(), kinds.front() + kBeside + gpu.dsp + (use_semaphore(options.npu_wait) ? " semaphore" : ""));
   const std::string weights = weights_of(model);
   if (const auto known = choose(notes(), kinds, weights, kTries); known && known->right) return known->kernels;
   const int tries = file.lock() ? kTries : 1;  // another program hangs: what it has begun is left out this time
@@ -380,6 +381,10 @@ std::string checked_kernels(const Model& model, const rife_options& options, con
       const Running running(file, stopped(note));
       compute(model, options, note);
     } catch (const std::exception& e) {
+      if (const auto* failure = dynamic_cast<const Failure*>(&e); failure && failure->code == RIFE_BAD_ARGUMENT) {
+        file.add(stopped(note));
+        throw;
+      }
       if (note.kernels == kinds.back()) {  // no kind runs: that may be for want of memory, and pass
         file.add(stopped(note));
         for (const CheckNote& n : all)

@@ -544,6 +544,8 @@ def test_parts_of_the_engine_can_be_turned_off(rife, log):
         rife(video(range(3)), off='sound')
     with pytest.raises(vs.Error, match='does not hold the network in 8 bit'):
         rife(video(range(3)), arithmetic='int8')
+    with pytest.raises(vs.Error, match='npu_wait'):
+        rife(video(range(3)), npu_wait='unknown')
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='a process of Windows ends its threads first')

@@ -276,6 +276,7 @@ class Interpolator:
         output_filter: str | None = None,
         arithmetic: str | None = None,
         backend: str | None = None,
+        npu_wait: str | None = None,
     ) -> None:
         parts = functools.reduce(operator.or_, (PARTS[name] for name in off), 0)
         self.named = device is not None
@@ -283,7 +284,9 @@ class Interpolator:
             device = best_device(backend)
         self.model, self.options = (
             model,
-            dict[str, Any](gpu=device, off=parts, output_filter=output_filter, arithmetic=arithmetic),
+            dict[str, Any](
+                gpu=device, off=parts, output_filter=output_filter, arithmetic=arithmetic, npu_wait=npu_wait
+            ),
         )
         self.library = loaded(backend or BACKEND)
         self.gpu = device if backend == 'cuda' else None  # whose memory the network reads

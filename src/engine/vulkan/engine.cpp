@@ -338,6 +338,7 @@ VulkanEngine::State::State(const Model& model, const rife_options& options, cons
     } catch (const std::exception& e) {
       throw DspFailure(e.what());
     }
+    if (dsp && !vk.staged() && use_semaphore(options.npu_wait)) vk.make_dsp_timeline();
   }
 #elif defined(RIFE_EMULATED)
   dsp = with_dsp;
@@ -659,11 +660,14 @@ class VulkanEngine::State::Recording {
     if (remaining > 0) --remaining;
 #endif
 #ifdef RIFE_HEXAGON
-    if (l.dsp) {
+    if (l.dsp || l.after) {
       changes = true;
       vk.barrier(commands());
       vk.end(commands());
-      dsp.push_back(l.dsp);
+      if (l.after)
+        waits.push_back(l.after);
+      else
+        dsp.push_back(l.dsp);
       begin();
       return;
     }
@@ -696,6 +700,7 @@ class VulkanEngine::State::Recording {
   const bool cut;
   size_t pieces = 0;
 #ifdef RIFE_HEXAGON
+  std::vector<uint32_t> waits;
   std::vector<std::function<void()>> dsp;  // one after each piece except the last
 #endif
   const bool beside;
@@ -760,6 +765,11 @@ void VulkanEngine::State::submit(Recording& work) {
       work.dsp[i]();
     }
   }
+  if (!work.waits.empty()) {
+    vk.send_dsp(job.pieces, work.waits, job.done);
+    work.sent = true;
+    return;
+  }
 #endif
   if (work.arrive.empty() && !work.fetches) {
     vk.submit(work.commands(), job.done);
@@ -821,6 +831,9 @@ double VulkanEngine::State::run_and_wait(Recording& work, std::unique_lock<std::
     try {
       if (meanwhile) meanwhile();
     } catch (...) {
+#ifdef RIFE_HEXAGON
+      if (!work.waits.empty()) vk.drain_dsp();
+#endif
       const std::exception_ptr why = std::current_exception();
       try {
         vk.wait(work.job.done);  // the job may be used again
@@ -1089,7 +1102,13 @@ double VulkanEngine::State::compute(Job& job, const rife_frame& a, const rife_fr
 #endif
   Network& network = *speed.sized->network;
   ++calls;
-  Recording work(vk, job, gap > 0 && network.only_gpu(), !realtime);
+#ifdef RIFE_HEXAGON
+  // A download queue cannot wait on a binary semaphore whose signal still depends on future host signals (VUID 03238).
+  const bool copies_beside = !realtime && (network.only_gpu() || !vk.dsp_timeline());
+#else
+  const bool copies_beside = !realtime;
+#endif
+  Recording work(vk, job, gap > 0 && network.only_gpu(), copies_beside);
   const Unsent unsent{*this, work};
   int slots[2] = {-1, -1};
   const rife_frame* const pair[2] = {&a, &b};

@@ -37,6 +37,7 @@ private val numbers = AtomicLong()
  */
 public class Rife internal constructor(
     private val library: Library, private val model: File, private val cache: File, private val level: Level?, private val wanted: Device? = null,
+    private val npuWait: String = "event",
 ) : AutoCloseable {
     /** How much is computed for a new picture. */
     public enum class Level(internal val id: String) {
@@ -183,7 +184,7 @@ public class Rife internal constructor(
         }
     }
 
-    private fun engine(video: Video) = Engine(library, video, model.path, cache.path, level?.id, wanted) { computes = it }
+    private fun engine(video: Video) = Engine(library, video, model.path, cache.path, level?.id, wanted, npuWait) { computes = it }
 
     /**
      * One picture: that at time [t] between [first] (0) and [second] (1), as a new bitmap of the configuration `ARGB_8888`, whether or not they are of one
@@ -312,12 +313,12 @@ public class Rife internal constructor(
          */
         @JvmStatic
         @JvmOverloads
-        public fun warmUp(model: File, cache: File, level: Level? = null) {
+        public fun warmUp(model: File, cache: File, level: Level? = null, npuWait: String = "event") {
             if (!warming.compareAndSet(false, true)) return
             Thread({
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE) // with 10 it would get the slow cores only
                 try {
-                    warmUp(Native, model, cache, level)
+                    warmUp(Native, model, cache, level, npuWait)
                 } catch (_: Exception) {
                 } finally {
                     warming.set(false)
@@ -325,12 +326,12 @@ public class Rife internal constructor(
             }, "rife").start()
         }
 
-        internal fun warmUp(library: Library, model: File, cache: File, level: Level?) {
+        internal fun warmUp(library: Library, model: File, cache: File, level: Level?, npuWait: String = "event") {
             if (library.best() != Device.GPU) return // the processor has nothing to compile
             val done = File(cache, "warm-${(level ?: Level.QUALITY).id}.txt")
-            val state = "${BuildConfig.VERSION} ${Build.FINGERPRINT} ${model.name} ${model.length()}"
+            val state = "${BuildConfig.VERSION} ${Build.FINGERPRINT} ${model.name} ${model.length()} $npuWait"
             if (done.isFile && done.readText() == state) return
-            val handle = library.open(model.path, cache.path, level?.id, Video(1920, 1080, 1920, 1080, 8, true), null)
+            val handle = library.open(model.path, cache.path, level?.id, Video(1920, 1080, 1920, 1080, 8, true), null, npuWait)
             try {
                 while (!library.ready(handle)) Thread.sleep(20)
             } finally {
@@ -375,14 +376,15 @@ public class Rife internal constructor(
          * @param cache an own folder for the compiled kernels, such as `File(context.codeCacheDir, "rife")`; it is made if it does not exist
          * @param level null: [Level.QUALITY] on a GPU, [Level.BALANCED] on the processor
          * @param device null: a GPU if one can, and the processor if not, also when its test picture comes out wrong
+         * @param npuWait how the GPU waits for a shared NPU result: "event" (default) or "semaphore"
          * @throws IllegalStateException if this device is not supported
          */
         @JvmStatic
         @JvmOverloads
-        public fun open(model: File, cache: File, level: Level? = null, device: Device? = null): Rife {
+        public fun open(model: File, cache: File, level: Level? = null, device: Device? = null, npuWait: String = "event"): Rife {
             Native.missing()?.let { error(it) }
             require(model.isFile) { "there is no model file $model" }
-            return Rife(Native, model, cache, level, device)
+            return Rife(Native, model, cache, level, device, npuWait)
         }
     }
 }

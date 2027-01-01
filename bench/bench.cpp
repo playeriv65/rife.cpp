@@ -66,6 +66,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --plain               the kernels for GPUs without a matrix step
   --off <parts>         without these parts of the engine (rife_part): shared_run, local_correction, correction, sparse_motion; or all. With commas between them
   --filter <name>       of the output, instead of the model file's: bspline9, catmull_rom, bilinear
+  --npu-wait <name>     event (default) or semaphore with shared DSP memory
   --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
   --end-to-end <n>      only this: n new frames one by one, each from the submission to the end of the wait for the GPU, and beside it the time of the GPU
@@ -258,7 +259,7 @@ double uptime() { return std::atof(read_word("/proc/uptime").c_str()); }  // s
 double cpu_ms() { return static_cast<double>(std::clock()) * 1e3 / CLOCKS_PER_SEC; }
 
 struct Options {
-  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, found, level, cache = ".";
+  std::string model, clip, gpu, code, filter, arithmetic, without, beside, cut, source, as, pictures, found, level, npu_wait = "event", cache = ".";
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, gpu_mhz = 0, on_chip = 0, at_most = 1e9, submissions = 1,
          soak = 0, search = 0;
@@ -266,9 +267,9 @@ struct Options {
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {
-        {"--gpu", &gpu},       {"--code", &code}, {"--cache", &cache},   {"--off", &without}, {"--filter", &filter},     {"--arithmetic", &arithmetic},
-        {"--beside", &beside}, {"--cut", &cut},   {"--source", &source}, {"--as", &as},       {"--pictures", &pictures}, {"--found", &found},
-        {"--level", &level}};
+        {"--gpu", &gpu},       {"--code", &code},        {"--cache", &cache},   {"--off", &without}, {"--filter", &filter},     {"--arithmetic", &arithmetic},
+        {"--beside", &beside}, {"--cut", &cut},          {"--source", &source}, {"--as", &as},       {"--pictures", &pictures}, {"--found", &found},
+        {"--level", &level},   {"--npu-wait", &npu_wait}};
     std::map<std::string, double*> numbers = {
         {"--seconds", &seconds},         {"--sustained", &sustained}, {"--period", &period},   {"--levels", &levels},         {"--play", &play},
         {"--corner", &corner},           {"--gpu-mhz", &gpu_mhz},     {"--on-chip", &on_chip}, {"--end-to-end", &end_to_end}, {"--at-most", &at_most},
@@ -293,6 +294,7 @@ struct Options {
         throw std::runtime_error("what is " + o + "?\n" + kUsage);
     }
     if (clip.empty()) throw std::runtime_error(kUsage);
+    use_semaphore(npu_wait.c_str());
     off = parts_of(without);
   }
 };
@@ -608,7 +610,8 @@ void one_by_one(Vulkan& vk, const Model& model, const Clip& clip, int off) {
 
 class Bench {
  public:
-  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, int corner, double on_chip, bool same_filter)
+  Bench(Vulkan& vulkan, const Model& model, const Clip& c, int off, bool use_dsp, [[maybe_unused]] const std::string& npu_wait, int corner, double on_chip,
+        bool same_filter)
       : vk(vulkan), clip(c), off(off), same_filter(same_filter), frames(vulkan, c.video, model.filter), weights(vulkan, model), clock(vulkan) {
     const Size picture = picture_size(c.video, c.lines, 0, model.padding());
 #ifdef RIFE_HEXAGON
@@ -623,10 +626,12 @@ class Bench {
       if (dsp) {
         HexagonNetwork::share(vk, *dsp, HexagonNetwork::memory(model, picture), hexagon_filters(model));
         std::fprintf(stderr, "DSP memory: %s\n", dsp->shared_diagnostic.c_str());
+        if (!vk.staged() && use_semaphore(npu_wait.c_str())) vk.make_dsp_timeline();
         vk.sharing = true;
         net = std::make_unique<HexagonNetwork>(vk, *dsp, weights, frames, picture, off);
       }
     } catch (const std::exception& e) {
+      if (const auto* failure = dynamic_cast<const Failure*>(&e); failure && failure->code == RIFE_BAD_ARGUMENT) throw;
       std::fprintf(stderr, "GPU only: %s\n", e.what());
       dsp.reset();
     }
@@ -1214,7 +1219,7 @@ int run(const Options& o) {
 #endif
   if (o.one_by_one) return one_by_one(vk, model, clip, o.off), 0;
   const double start = now_ms();
-  Bench bench(vk, model, clip, o.off, !o.gpu_only, static_cast<int>(o.corner), o.on_chip, o.filter.empty());
+  Bench bench(vk, model, clip, o.off, !o.gpu_only, o.npu_wait, static_cast<int>(o.corner), o.on_chip, o.filter.empty());
   bench.compile(start);
   if (!o.cut.empty()) bench.cut(o.cut);
 #ifdef RIFE_OPPONENTS

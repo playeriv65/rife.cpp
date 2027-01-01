@@ -30,7 +30,7 @@ internal class FakeLibrary(private val shown: (Long, Long, Long) -> Rife.Shown =
     override fun best() = computes
     override fun missing(): String? = null
     override fun device(handle: Long) = computes
-    override fun open(model: String, cache: String, level: String?, video: Video, device: Rife.Device?): Long {
+    override fun open(model: String, cache: String, level: String?, video: Video, device: Rife.Device?, npuWait: String): Long {
         opening?.await()
         return synchronized(this) { opened += video; opened.size.toLong() }
     }

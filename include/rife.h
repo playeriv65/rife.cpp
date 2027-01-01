@@ -10,8 +10,8 @@
 #include <stdint.h>
 
 #define RIFE_VERSION_MAJOR 0
-#define RIFE_VERSION_MINOR 2
-#define RIFE_VERSION_PATCH 3
+#define RIFE_VERSION_MINOR 3
+#define RIFE_VERSION_PATCH 0
 
 #if !defined(RIFE_BUILD)  // by the build of the shared library only
 #define RIFE_API
@@ -167,6 +167,7 @@ typedef struct rife_options {
                 // second file beside this one. Where it cannot run rife_open fails:
                 // "cuda" for NVIDIA GPUs from the generation Turing on: librife-cuda.so or rife-cuda.dll. `gpu` counts as rife_cuda_gpu_count (docs/cuda.md)
                 // "vulkan" on a Mac: librife-vulkan.dylib, and a layer of Vulkan over Metal. `gpu` counts as rife_vulkan_gpu_count (docs/metal.md)
+  const char* npu_wait;  // Shared DSP memory only: NULL or "event" for speed, "semaphore" to let other GPU work run between batches (docs/hexagon.md)
 } rife_options;
 
 // One network on one GPU for one kind of video

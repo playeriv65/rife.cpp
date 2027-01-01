@@ -16,15 +16,17 @@ public final class Interpolator: Sendable {
   private let model: String
   private let level: Level
   private let device: Int32
+  private let npuWait: String
   private let current = OSAllocatedUnfairLock<Network?>(initialState: nil)
 
   /// - Parameters:
   ///   - model: a file, such as that of `Rife.model`. It is read when the first picture comes
   ///   - device: one of `Rife.devices`; nil: the first one that runs the engine
-  public init(model: URL, level: Level = .quality, device: Device? = nil) throws {
+  public init(model: URL, level: Level = .quality, device: Device? = nil, npuWait: String = "event") throws {
     guard rife_find_level(nil, level.name).level >= 0 else { throw RifeError.last }
     self.model = model.path
     self.level = level
+    self.npuWait = npuWait
     self.device = device?.index ?? rife_best_gpu()
   }
 
@@ -73,7 +75,7 @@ public final class Interpolator: Sendable {
     try current.withLock { current in
       if let current, current.format == format { return current }
       current = nil  // its memory first
-      let network = try Network(model: model, device: device, level: level, format: format)
+      let network = try Network(model: model, device: device, level: level, npuWait: npuWait, format: format)
       current = network
       return network
     }
@@ -120,7 +122,7 @@ final class Network: @unchecked Sendable {  // rife.h: its functions may be call
   fileprivate let handle: OpaquePointer
   private let level: Int32
 
-  init(model: String, device: Int32, level: Level, format: Format) throws {
+  init(model: String, device: Int32, level: Level, npuWait: String, format: Format) throws {
     let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "rife.cpp")  // an app on iOS may not write elsewhere
     let opened = model.withCString { model in
       folder.path.withCString { cache in
@@ -133,7 +135,10 @@ final class Network: @unchecked Sendable {  // rife.h: its functions may be call
         } else {
           (video.subsample_x, video.subsample_y) = (1, 1)
         }
-        return rife_open(&options, &video)
+        return npuWait.withCString { wait in
+          options.npu_wait = wait
+          return rife_open(&options, &video)
+        }
       }
     }
     guard let opened else { throw RifeError.last }

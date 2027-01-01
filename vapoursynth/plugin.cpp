@@ -44,7 +44,7 @@ struct WrongPicture : std::runtime_error {  // RIFE_WRONG_PICTURE
 // handed to the next one, if that asks for the same.
 class Network {
  public:
-  using Key = std::tuple<std::string, int, int, int, int, std::string, std::string, int, int, int, int, int, int, int, int>;
+  using Key = std::tuple<std::string, int, int, int, int, std::string, std::string, std::string, int, int, int, int, int, int, int, int>;
 
   static std::unique_ptr<Network> open(const rife_options& o, const rife_video& v) {
     const Key key{o.model,
@@ -54,6 +54,7 @@ class Network {
                   o.off,
                   o.output_filter ? o.output_filter : "",
                   o.arithmetic ? o.arithmetic : "",
+                  o.npu_wait ? o.npu_wait : "event",
                   v.width,
                   v.height,
                   v.bits,
@@ -584,6 +585,7 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     const int parts = none ? 0 : parts_of(off);
     const char* const filter = api->mapGetData(args, "output_filter", 0, &none);  // null: that of the model
     const char* const arithmetic = api->mapGetData(args, "arithmetic", 0, &none);
+    const char* const npu_wait = api->mapGetData(args, "npu_wait", 0, &none);
     const bool named = api->mapNumElements(args, "gpu_id") >= 0;
     static std::mutex wrong_mutex;
     static std::set<std::string> wrong;  // models that the GPU which nobody has named computes wrongly. A script runs again at every seek
@@ -591,7 +593,8 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     const int gpu = !named && wrong.count(model) ? RIFE_PROCESSOR : static_cast<int>(integer("gpu_id", rife_best_gpu()));
     const auto say = [&](const std::string& what) { api->logMessage(mtInformation, ("RIFE: " + what).c_str(), core); };
     if (gpu == RIFE_PROCESSOR && !named && !wrong.count(model)) say(without_gpu());
-    rife_options options{model.c_str(), gpu, static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, parts, filter, arithmetic, nullptr};
+    rife_options options{model.c_str(), gpu,     static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, parts, filter, arithmetic,
+                         nullptr,       npu_wait};
     const auto text = [&](const char* key, const char* otherwise) {
       const char* const v = api->mapGetData(args, key, 0, &none);
       return std::string(none ? otherwise : v);
@@ -651,7 +654,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
   api->registerFunction("RIFE",
                         "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;keep_source:"
                         "int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;level:data:opt;status:data:opt;off:data:opt;"
-                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;arithmetic:data:opt;",
+                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;arithmetic:data:opt;npu_wait:data:opt;",
                         "clip:vnode;", create, nullptr, plugin);
   api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
 }

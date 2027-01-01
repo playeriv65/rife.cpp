@@ -49,11 +49,13 @@ Both finish before the next device starts. To reduce wake-up time on these short
 with a 2000 µs polling interval. If the driver refuses, the bench reports the error and the session returns to
 the shared path's adaptive latency request of 100 µs.
 
-On a shared allocation the encoder and all blocks of one new frame run in one FastRPC call alongside one GPU submission.
-The GPU writes progress words. The submitting thread reads the DSP output words and signals events for the GPU.
-This path retains two driver dependencies of the original implementation. The OnePlus 15 accepts linear images on the allocation
-even though its external image format query rejects them. Signalling an event already waited on by a pending command buffer
-also conflicts with [VUID-vkSetEvent-event-09543](https://docs.vulkan.org/refpages/latest/refpages/source/vkSetEvent.html).
+With shared memory, one FastRPC call covers the encoder and all blocks of a new frame. The GPU writes progress words and the host reads the DSP results.
+The default `npu_wait=event` is fastest on the OnePlus 15. It holds the GPU in one command buffer while the NPU works.
+Setting an event from the host while that buffer waits for it violates [VUID-vkSetEvent-event-09543](https://docs.vulkan.org/refpages/latest/refpages/source/vkSetEvent.html).
+Choose `npu_wait=semaphore` for Vulkan-compliant waits or when sharing the GPU with a heavy workload such as game rendering.
+It requires timeline semaphores and leaves the GPU available between batches. The copying path ignores this option.
+
+The OnePlus 15 accepts linear images on the allocation even though its external image format query rejects them.
 
 [FASTRPC_MAP_FD](https://github.com/qualcomm/fastrpc/blob/cee3789f0dad7238908acf3c6fded7d17a71ba6a/inc/remote.h#L685-L691) leaves cache maintenance
 to the application. CPU copies and initialization use [DMA_BUF_IOCTL_SYNC](https://docs.kernel.org/driver-api/dma-buf.html#cpu-access-to-dma-buffer-objects),
