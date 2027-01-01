@@ -14,9 +14,14 @@
 #include <cstring>
 
 #include "../../core/failure.h"
-#include "../vulkan/network.h"
+#include "../vulkan/vulkan.h"
+#include "../vulkan/weights.h"
 #include "groups.h"
 #include "kernels.h"
+
+namespace kernel_arguments {  // without network.h, whose Size is another one in Apple's headers
+#include "../shaders/args.h"
+}
 
 namespace {
 
