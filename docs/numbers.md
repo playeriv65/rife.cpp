@@ -97,6 +97,12 @@ The same on a Radeon 780M under Windows, beside 15.5 ms with rife.cpp:
 | VapourSynth, 1080p with conversion of colours and transfers, `quality` | Quadro RTX 6000 | 1.8 | 0.2.1 | 2026-12-30 |
 | the same, original weights | Quadro RTX 6000 | 3.0 | 0.2.1 | 2026-12-30 |
 | the same, original weights, TensorRT (vs-mlrt 15.13) | Quadro RTX 6000 | 14.0 | v15.13 | 2026-12-30 |
+| VapourSynth, 24 to 60 frames per second, 1080p with conversion of colours and transfers, `realtime=0.7` | Quadro RTX 6000 | 1.45 / 4.35 | 0.2.3 | 2027-01-01 |
+| the same, original weights, `all/4` | Quadro RTX 6000 | 2.05 / 5.41 | 0.2.3 | 2027-01-01 |
+| the same, original weights, TensorRT (vs-mlrt 15.16, two streams) | Quadro RTX 6000 | 13.61 / 18.21 | 10.13 | 2027-01-01 |
+| VapourSynth, 24 to 60 frames per second, 4K with conversion of colours and transfers, `realtime=0.7` | Quadro RTX 6000 | 3.30 / 9.33 | 0.2.3 | 2027-01-01 |
+| the same, original weights, `all/4` | Quadro RTX 6000 | 5.69 / 12.96 | 0.2.3 | 2027-01-01 |
+| the same, original weights, TensorRT (vs-mlrt 15.16, two streams) | Quadro RTX 6000 | 101.17 / 349.83 | 10.13 | 2027-01-01 |
 | Android, GPU and NPU, 1080p, `quality`, one after the other, `bench --seconds 5` | OnePlus 15 | 4.97 / 5.18 | e25fe57 | 2026-12-30 |
 | the same, the GPU alone | OnePlus 15 | 7.64 / 10.9 | e25fe57 | 2026-12-30 |
 | Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.7 / 15.1 | 0.2.1 | 2026-12-28 |
