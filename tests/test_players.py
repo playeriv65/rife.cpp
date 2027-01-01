@@ -328,7 +328,7 @@ open(log, 'w').write('[   0.1][v][cplayer] fine\\n[   0.2][e][vapoursynth] Scrip
 """
 
 
-LINE = "open(options['Log'], 'w').write('640x360: {} new frames, GPU ms per frame: mean 3.25, P90 4')"
+LINE = "open(options['Log'], 'w').write('640x360: {} new frames, 0.00% late, 0 left out; GPU ms per frame: mean 3.25, P90 4')"
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='the player is a script')
@@ -518,7 +518,7 @@ exec(check.split('import os')[0], known)
 compile(check, 'check.py', 'exec')
 error = {error!r}
 if error: open(known['log'], 'w').write('[0][e][python] Python exception: ' + error)
-else: open(json.loads(known['user_data'])['Log'], 'w').write('640x360: 11 new frames, GPU ms per frame: mean 3.25, P90 4')
+else: open(json.loads(known['user_data'])['Log'], 'w').write('640x360: 11 new frames, 0.00% late, 0 left out; GPU ms per frame: mean 3.25, P90 4')
 """)
     (player / 'python.exe').chmod(0o755)
     if code:

@@ -43,8 +43,7 @@ The engine for the processor is 160 to 200 KB of it, compressed:
 
 An app bundle and an APK for one processor hold only their own column.
 
-**On the processor** of the OnePlus 15 (Snapdragon 8 Elite Gen 5), one new picture between two bitmaps of 1024 x 576, 2026-12-31: `SMOOTH` (`360-4`) 22 ms, `BALANCED` (`720-4`, the default there) 34 ms, `QUALITY`
-(`720-5`) 58 ms ([numbers.md](numbers.md)). Phones with 32 bits have not been timed.
+[Earlier measurements on the processor of the OnePlus 15](numbers.md#in-use-ms). Phones with 32 bits have not been timed.
 
 Tried on 2026-12-31 with `gradle connectedDebugAndroidTest` (`DeviceTest.kt`): the right picture between two bitmaps, two buffers in RGBA and two in 4:2:0.
 

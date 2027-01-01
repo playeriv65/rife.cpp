@@ -87,6 +87,7 @@ class VulkanEngine : public Engine {
   VulkanEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp, const Cuts& cuts);
   ~VulkanEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) override;
+  void benchmark_frame(int level) override;
   void prepare(const rife_frame& f, int level) override;
   void release(uint64_t id) override;
 #ifdef RIFE_SHARED_FRAMES
@@ -1192,6 +1193,25 @@ double VulkanEngine::interpolate(const rife_frame& given_a, const rife_frame& gi
     if (s.choice->is_ready(level)) s.choice->add(level, a.id, b.id, ms, std::chrono::steady_clock::now());
   }
   return ms;
+}
+
+// The benchmark owns this network. Reuse the older frame and redo all work for the newer one.
+void VulkanEngine::benchmark_frame(int level) {
+  State& s = *state_;
+  auto& speed = s.speeds[level];
+  const auto slot = [&](uint64_t id) {
+    for (int i = 0; i < Frames::kSlots; ++i)
+      if (s.held[i] == id && speed.sized->encoded[i] == id) return i;
+    throw Failure(RIFE_BAD_ARGUMENT, "benchmark inputs are missing");
+  };
+  const int a = slot(1), b = slot(2);
+  Network& n = *speed.sized->network;
+  Program p = s.frames.prepare(b);
+  const auto add = [&](const Program& q) { p.insert(p.end(), q.begin(), q.end()); };
+  add(n.encode(b, false, 0));
+  add(n.flow_at(a, b, 0.5f, speed.block));
+  add(n.output(a, b, 0.5f, 0.5f, speed.block, 0));
+  s.vk.run(p, [&] { n.meanwhile(); });
 }
 
 bool VulkanEngine::ready(int level) {

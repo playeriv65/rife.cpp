@@ -13,6 +13,7 @@
 #include <thread>
 #include <tuple>
 
+#include "../src/core/json_string.h"
 #include "../src/core/levels.h"
 #include "../src/core/parts.h"
 #include "../src/core/times.h"
@@ -48,6 +49,7 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --level <level>       only this one, such as 720-5: lines of the network's picture ("full": those of the frames) and how many blocks run. Pictures are
                         compared where the clip holds those of this level
   --gpu <text>          the first GPU with this in its name or UUID
+  --fps                 one new frame at a time, 5 s warm-up then 5 s and at least 240 frames, with a reference at t=0.5
   --seconds <s>         of measuring per exit, 2
   --kernels             the time of every layer
   --tune                finds the fastest cuts of the layers first, as `rife device.tune`, and times with them
@@ -263,7 +265,7 @@ struct Options {
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, gpu_mhz = 0, on_chip = 0, at_most = 1e9, submissions = 1,
          soak = 0, search = 0;
-  bool gpu_only = false, wall = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
+  bool fps = false, gpu_only = false, wall = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {
@@ -274,8 +276,8 @@ struct Options {
         {"--seconds", &seconds},         {"--sustained", &sustained}, {"--period", &period},   {"--levels", &levels},         {"--play", &play},
         {"--corner", &corner},           {"--gpu-mhz", &gpu_mhz},     {"--on-chip", &on_chip}, {"--end-to-end", &end_to_end}, {"--at-most", &at_most},
         {"--submissions", &submissions}, {"--search", &search},       {"--soak", &soak}};
-    std::map<std::string, bool*> switches = {{"--kernels", &kernels},   {"--tune", &tune}, {"--statistics", &statistics}, {"--plain", &plain},
-                                             {"--gpu-only", &gpu_only}, {"--wall", &wall}, {"--one-by-one", &one_by_one}};
+    std::map<std::string, bool*> switches = {{"--fps", &fps},     {"--kernels", &kernels},   {"--tune", &tune}, {"--statistics", &statistics},
+                                             {"--plain", &plain}, {"--gpu-only", &gpu_only}, {"--wall", &wall}, {"--one-by-one", &one_by_one}};
     const std::vector<std::string> words(argv + 1, argv + argc);
     for (size_t i = 0; i < words.size(); ++i) {
       const std::string& o = words[i];
@@ -713,6 +715,36 @@ class Bench {
         compare(last, 0, t, true, path);
         diagnose(last, 0);
       }
+    }
+  }
+
+  void fps() {
+    for (const int last : clip.blocks) {
+      const auto* expected = clip.picture(clip.lines, last, 0, 0.5f);
+      if (!expected || clip.off != off || !same_filter) throw std::runtime_error("--fps needs a reference at t=0.5 for this level and model");
+      const auto frame = [&] {
+        Program p = new_frame();
+        append(p, interpolate(0.5f, last));
+        run(p);
+      };
+      const auto check_output = [&] {
+        if (reference(vk, frames, *expected, last)) throw std::runtime_error("the picture is wrong: less than 55 dB");
+      };
+      frame();
+      check_output();
+      std::vector<double> wall;
+      measure_frames(5, 1, now_ms, frame);
+      const auto rate = measure_frames(5, 240, now_ms, [&] {
+        const double start = now_ms();
+        frame();
+        wall.push_back(now_ms() - start);
+      });
+      check_output();
+      std::printf(R"({"level": "%s", "fps": %.9f, "frames": %lld, "seconds": %.9f, "mean_ms": %.6f, "p99_ms": %.6f})"
+                  "\n",
+                  name_of({0, clip.lines, last, clip.shorter()}).c_str(), rate.fps(), static_cast<long long>(rate.frames), rate.seconds, mean(wall),
+                  at_share(wall, 0.99));
+      std::fflush(stdout);
     }
   }
 
@@ -1178,10 +1210,10 @@ int run(const Options& o) {
   vk.instruments.code = !o.code.empty();
   const Device& d = vk.d;
   std::printf(
-      "{\"commit\": \"%s\", \"device\": \"%s\", \"driver\": \"%s\", \"matrix_step\": \"%d x %d x 16%s\", \"lanes\": %d, \"on_chip_mb\": %.1f, "
+      "{\"commit\": \"%s\", \"device\": %s, \"driver\": %s, \"matrix_step\": \"%d x %d x 16%s\", \"lanes\": %d, \"on_chip_mb\": %.1f, "
       "\"cubic_sampler\": %s, ",
-      kCommit, d.name.c_str(), d.driver.c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes, static_cast<double>(d.chip_memory) / 1e6,
-      d.cubic ? "true" : "false");
+      kCommit, json_string(d.name).c_str(), json_string(d.driver).c_str(), d.M, d.N, d.plain ? ", not used" : "", d.lanes,
+      static_cast<double>(d.chip_memory) / 1e6, d.cubic ? "true" : "false");
   const auto of_blocks = [&](const std::function<int(const Block&)>& value) {
     std::string s;
     for (const Block& b : model.blocks) s += (s.empty() ? "" : ", ") + std::to_string(value(b));
@@ -1226,6 +1258,7 @@ int run(const Options& o) {
   if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), bench.result();
 #endif
   const bool as_clip = o.off == clip.off && o.filter.empty() && compared;  // else the clip has other pictures
+  if (o.fps) return bench.fps(), 0;
   if (o.soak) {
     if (!as_clip || clip.blocks.size() != 1) throw std::runtime_error("soak needs one level with a reference");
     if (!o.gpu_only && !bench.with_dsp()) return std::puts(R"({"skip":"no DSP for this level"})"), 0;

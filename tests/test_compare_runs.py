@@ -42,3 +42,9 @@ def test_a_wrong_picture_and_a_missing_row(tmp_path):
     assert 'worse' not in compare(tmp_path, 'a', picture(60), row(3))
     assert 'missing' in compare(tmp_path, 'b', picture(60), status=1)
     assert 'below 45' in compare(tmp_path, 'c', picture(44), row(3), status=1)
+
+
+def test_fewer_completed_frames_with_the_same_gpu_times(tmp_path):
+    item = {'level': '720-5', 'gpu_mean_ms': 2, 'gpu_p95_ms': 3, 'cpu_mean_ms': 1}
+    for commit, fps, status in (('a', 200, 0), ('b', 180, 1)):
+        compare(tmp_path, commit, {'size': '1080p', 'items': [dict(item, fps=fps)]}, status=status)

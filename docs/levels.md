@@ -14,7 +14,7 @@ It is `1080-5` for 1920 x 1080 or 1080 x 1920, `800-5` for 1920 x 800 and `2160-
 All levels are there for playback and for files alike. Those of the second column are taken without being asked for, because each looks better than the one before it; the table `worth()` in `src/core/levels.h` holds them.
 The model file of 2026-12-23 has no 1080-5 for frames of more than 1440 lines; there 1080-4 is its last one.
 
-- **1080p**: by LPIPS the whole picture is no better than 720 lines. It takes 11.1 instead of 6.2 ms for one new frame on a Radeon 780M, and over 4237 pairs LPIPS has the same mean, 0.0399. It is the
+- **1080p**: by LPIPS the whole picture is no better than 720 lines. Over 4237 pairs LPIPS has the same mean, 0.0399. It is the
   better one in the slow films of UVG (-6.4%), the worse one in DAVIS (+3.3%), and within 1.6% in seven other sets.
 - **4K**: the same with 1080 lines, on 1000 frames from films and Inter4K (2026-12-25). LPIPS and FloLPIPS against 2160-5, in percent with the standard error, + is worse:
 

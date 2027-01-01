@@ -15,6 +15,7 @@
 #include "../src/core/levels.h"
 #include "../src/core/new_rate.h"
 #include "../src/core/timeline.h"
+#include "../src/core/times.h"
 #include "../src/core/tuning.h"
 #include "../src/core/warm_up.h"
 #include "../src/engine/copies.h"
@@ -320,4 +321,16 @@ EXPORT int shared_patterns() {
     }
   }
   return 1;
+}
+
+EXPORT double measured_fps() {
+  double now = 1000;
+  int calls = 0;
+  const auto result = measure_frames(
+      0.1, 3, [&] { return now; },
+      [&] {
+        if (calls++) now += 50;  // waiting between submissions
+        now += 10;
+      });
+  return result.fps();
 }

@@ -71,7 +71,7 @@ commit that is released:
 What no test shows:
 
 - Films on screens of 60, 100, 120 and 144 Hz, with an idle GPU of one's own: `RIFE_GPU=<UUID> python tests/screen.py 2560 1440 <Hz> pytest -m screen`.
-- The speed of every level, for every device that the README has numbers of: `rife device.benchmark` twice, the first time only wakes the GPU up, and `tools/compare_runs.py`, which puts the numbers beside the best ones
+- The speed of every level, for every device that the README has numbers of: `rife device.benchmark` (includes warm-up) and `tools/compare_runs.py`, which puts the numbers beside the best ones
   so far and fails if one got more than 3% worse.
 - Somebody who has read none of this gets the packages and the README, and tries what it promises.
 

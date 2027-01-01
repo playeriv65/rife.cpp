@@ -31,14 +31,7 @@ rife device.benchmark backend=vulkan
 
 `rife device.list backend=vulkan` lists a GPU once for each driver, with its name; `device=1` takes the second one. `VK_DRIVER_FILES` with the path of a driver's JSON file leaves only that one, as in every program for Vulkan.
 
-One new frame in ms, mean / P99, on a virtual Mac of GitHub (M1, macOS 26, 2026-12-30), from [numbers.md](numbers.md#metal-and-vulkan-on-a-mac-ms):
-
-| 1080p | `1080-5` | `720-5` | `720-4` | `480-4` | `360-4` |
-|---|---:|---:|---:|---:|---:|
-| Metal | 27.7 / 28.6 | 14.8 / 15.6 | 10.5 / 11.6 | 8.8 / 10.3 | 7.4 / 11.7 |
-| Vulkan, MoltenVK 1.4.2 | 30.3 / 31.2 | 15.2 / 16.3 | 10.2 / 13.6 | 6.4 / 8.3 | 5.3 / 6.9 |
-
-The passes of one engine differ by up to a quarter there. Vulkan was measured with MoltenVK. Its pictures: the cases of `tests/cases.py` against PyTorch, and 67.4 dB from PyTorch for the default model at 1080p and 480 lines, no value more than one step of 255 away.
+[Earlier measurements on a virtual Mac](numbers.md#metal-and-vulkan-on-a-mac-ms). The passes of one engine differ by up to a quarter there. Vulkan was measured with MoltenVK. Its pictures: the cases of `tests/cases.py` against PyTorch, and 67.4 dB from PyTorch for the default model at 1080p and 480 lines, no value more than one step of 255 away.
 
 - MoltenVK has no matrix steps, so the plain kernels run ([vulkan.md](vulkan.md#without-a-matrix-unit)).
 - The network writes its maps through buffers and reads them through images over the same memory. MoltenVK without its heaps gives such an image a memory of its own if the processor does not see that of the buffer, reports nothing, and every picture is wrong. So on a Mac maps lie where the processor sees them,

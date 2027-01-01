@@ -63,6 +63,7 @@ class Interpolator {
   // Returns when they are ready; stops when the action is cancelled. meanwhile: called again and again
   void prepare(const std::vector<int>& levels, const std::function<void()>& meanwhile = {}) const;
   Compiled compiled(int level) const { return ::compiled(r_, level); }
+  void benchmark_frame(int level) const;
   int gpu() const { return gpu_; }  // that computes: the processor in place of one with wrong pictures
   int levels() const { return rife_levels(r_); }
   std::string name(int level) const { return rife_level_name(r_, level); }

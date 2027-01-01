@@ -13,8 +13,8 @@ COLOURS = {
     'dark': ('#f0f6fc', '#9198a1', '#3d444d', '#6b737c', '#3987e5'),
 }
 WORDS = {
-    '': (f'Milliseconds for one new frame, 1920 × 1080, {CARD}', 'same model'),
-    '.zh': (f'补一帧需要的毫秒数，1920 × 1080，{CARD}', '相同模型'),
+    '': (f'New frames per second (FPS), 1920 × 1080, {CARD}', 'same model'),
+    '.zh': (f'每秒生成的新帧数（FPS），1920 × 1080，{CARD}', '相同模型'),
 }
 APIS = {'ncnn': 'Vulkan', 'ncnn, no Winograd': 'no Winograd', 'PyTorch': 'CUDA', 'ONNX Runtime': 'CUDA', 'TensorRT': ''}
 TOP, STEP, LEFT, WIDTH = 54, 34, 200, 575
@@ -31,14 +31,14 @@ def rows(heading):
 
 
 def bars(same):
-    mean = lambda cell: float(cell.split(' / ')[0])
+    rates = {(r['device'], r['level']): float(r['FPS']) for r in rows('Full speed') if r['video'] == '1080p'}
     others = [
-        (r['engine'].split(',')[0], APIS[r['engine']], mean(r['mean / P99']), False)
-        for r in rows('Beside other engines')
+        (name.split(',')[0], api, rates[name, 'original'], False)
+        for name, api in APIS.items()
+        if (name, 'original') in rates
     ]
-    ours = next(r for r in rows('One new 1080p frame') if r['device'] == f'{CARD}, Vulkan')
-    own = [('original weights', same), ('`720-5`', '720-5'), ('`720-4`', '720-4')]
-    return sorted(others, key=lambda b: -b[2]) + [('rife.cpp', label, mean(ours[c]), True) for c, label in own]
+    own = [('original', same), ('720-5', '720-5'), ('720-4', '720-4')]
+    return sorted(others, key=lambda b: b[2]) + [('rife.cpp', label, rates[CARD, c], True) for c, label in own]
 
 
 def picture(title, same, colours):
@@ -50,12 +50,12 @@ def picture(title, same, colours):
         f'<text x="0" y="22" font-size="16" font-weight="600" fill="{text}">{title}</text>',
         f'<line x1="{LEFT}" y1="{TOP}" x2="{LEFT}" y2="{height - 8}" stroke="{line}"/>',
     ]
-    for i, (name, about, ms, mine) in enumerate(all_bars):
-        y, long = TOP + STEP * i + 22, ms / longest * WIDTH
+    for i, (name, about, fps, mine) in enumerate(all_bars):
+        y, long = TOP + STEP * i + 22, fps / longest * WIDTH
         out += [
             f'<text x="0" y="{y}" font-size="14" fill="{text}">{name}</text><text x="110" y="{y}" font-size="14" fill="{second}">{about}</text>',
             f'<path d="M{LEFT} {y - 14}h{long - 4:.1f}a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-{long - 4:.1f}z" fill="{our if mine else other}"/>',
-            f'<text x="{LEFT + long + 8:.1f}" y="{y}" font-size="14" fill="{text}">{ms:.1f}</text>',
+            f'<text x="{LEFT + long + 8:.1f}" y="{y}" font-size="14" fill="{text}">{fps:g}</text>',
         ]
     return '\n'.join(out) + '</svg>\n'
 

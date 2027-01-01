@@ -353,7 +353,7 @@ def test_a_line_about_the_times_at_the_end(rife, tmp_path, monkeypatch):
     gc.collect()
     line = (tmp_path / 'times.log').read_text()
     assert line == (
-        '320x240: 8 new frames, GPU ms per frame: mean 4.00, P90 4.00, P95 4.00, P99 4.00, maximum 4.00; 0.00% late, 0 left out; '
+        '320x240: 8 new frames, 0.00% late, 0 left out; GPU ms per frame: mean 4.00, P90 4.00, P95 4.00, P99 4.00, maximum 4.00; '
         'frames per level: 0 8\n'
     )
 

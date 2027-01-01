@@ -478,8 +478,8 @@ std::string summary(const Filter& d) {
   char line[256];
   std::snprintf(
       line, sizeof(line),
-      "%dx%d: %zu new frames, GPU ms per frame: mean %.2f, P90 %.2f, P95 %.2f, P99 %.2f, maximum %.2f; %.2f%% late, %d left out; frames per level:", d.in.width,
-      d.in.height, t.ms.size(), t.mean(), at_share(t.ms, 0.9), at_share(t.ms, 0.95), at_share(t.ms, 0.99), at_share(t.ms, 1), 100 * t.late_share(), d.left_out);
+      "%dx%d: %zu new frames, %.2f%% late, %d left out; GPU ms per frame: mean %.2f, P90 %.2f, P95 %.2f, P99 %.2f, maximum %.2f; frames per level:", d.in.width,
+      d.in.height, t.ms.size(), 100 * t.late_share(), d.left_out, t.mean(), at_share(t.ms, 0.9), at_share(t.ms, 0.95), at_share(t.ms, 0.99), at_share(t.ms, 1));
   std::string s = line;
   if (d.video.given_width) s.insert(s.find(':'), " to " + std::to_string(d.out.width) + 'x' + std::to_string(d.out.height));
   for (const int n : d.levels) s += ' ' + std::to_string(n);

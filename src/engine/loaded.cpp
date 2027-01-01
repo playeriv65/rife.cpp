@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #endif
 
+#include "../core/benchmark.h"
 #include "../core/failure.h"
 #include "engine.h"
 
@@ -45,7 +46,7 @@ void* find(Handle library, const char* name) { return dlsym(library, name); }
 
 #define NETWORK(X) \
   X(open) X(close) X(level_ready) X(level_kernels) X(interpolate_one_of) X(prepare) X(release) X(pass) X(level_milliseconds) X(pick_level) X(set_gap)
-#define FUNCTIONS(X) NETWORK(X) X(compare_on_gpu) X(gpu_count) X(describe_gpu) X(error_code) X(error)
+#define FUNCTIONS(X) NETWORK(X) X(benchmark_frame) X(compare_on_gpu) X(gpu_count) X(describe_gpu) X(error_code) X(error)
 
 struct Library {
 #define X(name) decltype(&rife_##name) name = nullptr;
@@ -82,6 +83,10 @@ class Loaded : public Engine {
     rife_output o = out;
     library().require(library().interpolate_one_of(there_, &a, &b, t, level, outputs, &o) == RIFE_OK);
     return o.milliseconds;
+  }
+  void benchmark_frame(int level) override {
+    if (!library().benchmark_frame) throw Failure(RIFE_NO_DEVICE, std::string(kFile) + " does not support benchmarking");
+    library().require(library().benchmark_frame(there_, level) == RIFE_OK);
   }
   void prepare(const rife_frame& f, int level) override { library().require(library().prepare(there_, &f, level) == RIFE_OK); }
   void release(uint64_t id) override { library().release(there_, id); }

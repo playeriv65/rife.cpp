@@ -24,6 +24,7 @@
 #endif
 
 #include "checked.h"
+#include "core/benchmark.h"
 #include "core/compare.h"
 #include "core/failure.h"
 #include "core/levels.h"
@@ -506,6 +507,14 @@ rife_status rife_interpolate(rife* r, const rife_frame* a, const rife_frame* b, 
 
 rife_status rife_interpolate_one_of(rife* r, const rife_frame* a, const rife_frame* b, float t, int level, int outputs, rife_output* out) {
   return interpolated(r, a, b, t, level, out, [&] { return r->interpolate(*a, *b, t, level, outputs, *out, nullptr); });
+}
+
+rife_status rife_benchmark_frame(rife* r, int level) {
+  return status([&] {
+    require(r, "an argument is NULL");
+    require_level(r, level);
+    r->engine()->benchmark_frame(level);
+  });
 }
 
 rife_status rife_prepare(rife* r, const rife_frame* frame, int level) {

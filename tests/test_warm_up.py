@@ -159,3 +159,8 @@ def test_dsp_must_beat_the_gpu_after_warmup(core):
 
 def test_shared_probe_rejects_stale_data_and_partial_writes(core):
     assert core.shared_patterns()
+
+
+def test_fps_counts_pauses_between_frames(core):
+    core.measured_fps.restype = c.c_double
+    assert core.measured_fps() == pytest.approx(3 / 0.130)

@@ -35,6 +35,7 @@ class StubEngine : public Engine {
   StubEngine(const Model& model, const rife_options& options, const rife_video& video, const std::string& faulty);
   ~StubEngine() override;
   double interpolate(const rife_frame& a, const rife_frame& b, float t, int level, int outputs, const rife_output& out, const Beside* beside) override;
+  void benchmark_frame(int level) override;
   void prepare(const rife_frame& f, int level) override;
   void release(uint64_t id) override;
   double pass(const rife_frame& a, const rife_output& out) override;
@@ -214,6 +215,8 @@ double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& give
   if (state_->choice) state_->choice->add(level, a.id, b.id, state_->takes(level), std::chrono::steady_clock::now());
   return state_->takes(level);
 }
+
+void StubEngine::benchmark_frame(int level) { std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level))); }
 
 void StubEngine::set_gap(float gap) { log("gap %.2f\n", gap); }
 

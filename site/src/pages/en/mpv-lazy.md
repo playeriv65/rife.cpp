@@ -8,7 +8,7 @@ description: 'Add real-time RIFE frame interpolation to MPV lazy (mpv-lazy) 2026
 
 For [mpv-lazy 20260510](https://github.com/hooke007/mpv_PlayKit/releases/tag/20260510). The plugin is part of the open-source engine [rife.cpp](https://github.com/playeriv65/rife.cpp), built on Vulkan; it runs on integrated graphics.
 
-On a Radeon 780M, one new 1080p frame takes 5.0 ms, decoding included: level `balanced`, model RIFE 4.25 lite enhanced. The pack's own `MEMC_RIFE_DML` (RIFE 4.6) takes 165.5 ms, 33 times as long.
+On an Arc 140V, 1080p interpolation alone reaches 293 FPS, decoding excluded: level `balanced`, model RIFE 4.25 lite enhanced.
 
 ## Install
 

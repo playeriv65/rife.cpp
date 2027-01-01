@@ -8,7 +8,7 @@ description: MPV lazy 懒人包 20260510 安装 RIFE 实时补帧的步骤：下
 
 适用于 [mpv-lazy 20260510](https://github.com/hooke007/mpv_PlayKit/releases/tag/20260510)。补帧插件来自开源引擎 [rife.cpp](https://github.com/playeriv65/rife.cpp)，基于 Vulkan，支持核显。
 
-在 Radeon 780M 核显上，1080p 补一帧（含解码）需要 5.0 ms：`balanced` 档，RIFE 4.25 lite enhanced 模型。懒人包自带的 `MEMC_RIFE_DML`（RIFE 4.6）为 165.5 ms，相差 33 倍。
+在 Arc 140V 核显上，1080p 纯补帧实测 293 FPS（不含解码）：`balanced` 档，RIFE 4.25 lite enhanced 模型。
 
 ## 安装
 

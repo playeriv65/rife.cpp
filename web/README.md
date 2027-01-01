@@ -23,7 +23,7 @@ which buffers, images and launches it is asked for; `src/plan.ts` reads that lis
 folder is built. What a launch reads, its tiling and the choice of the level are therefore decided in one place for both APIs.
 
 **Networks that see RGB** (`rife.input` in `docs/model_file.md`) run too. The kernels that read pictures into them are a file of their own, `rgb.js` (495 KB, 44 KB compressed; `kernels.js` has 3.4 MB, 315 KB compressed), which `Rife.open` loads for
-such a model only. RIFE 4.25 lite with its original weights at 1080p, Chrome 159 on a Quadro RTX 6000, 2026-12-30: 4.38 ms of the GPU per new frame. RIFE Kit in a browser lists only the enhanced model.
+such a model only. RIFE Kit in a browser lists only the enhanced model.
 
 New frames over a `<video>` whose metadata is loaded, on a `<canvas>` that lies over it:
 

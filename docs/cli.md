@@ -165,13 +165,16 @@ items: `width`, `height`, `level`, and `before_ms` and `after_ms`, the work of t
 | `gsamples_s` | billion bilinear samples per second, RGBA with 8 bits |
 | `megahertz` | clock in the plain fp16 arithmetic, where the driver tells it |
 
-`device.benchmark` plays film with 24 frames per second at `fps` (60) in the size `width` x `height` (1920 x 1080) for `seconds` (5) at every level of `model` on `device`, frame after frame at its
-time, without a video or a player. Its items, the fastest level first:
+`device.benchmark` measures new frames per second at each level of `model` on `device`, at `width` × `height` (1920 × 1080). It warms up for `seconds` (5), then counts finished frames for that long. For runs of 5 seconds or longer it finishes at least 240 frames per level. Each call makes one frame halfway between two prepared 8-bit 4:4:4 pictures. The GPU keeps both inputs and the result. The clock runs continuously from before the first call through completion of the last, including gaps between calls.
 
-| | |
+A separate test runs 24 fps film at the requested output `fps` (60) for `seconds` per level, with copies and without a player. The fastest level comes first in `items`.
+
+| field | meaning |
 |---|---|
 | `level` | its name, such as `720-5` |
-| `frames` | new ones |
+| `fps` | new frames per second at full speed |
+| `full_speed` | `fps`, completed `frames` and elapsed `seconds` in the timed interval |
+| `frames` | new frames in the playback test |
 | `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` | per new frame, with the copies to and from the GPU |
 | `late` | 0 to 1: the share of new frames that took longer than a frame is shown |
 | `cpu_mean_ms` | the part of these times that is not work of the GPU: copies and waiting. Large on a busy computer |
@@ -180,7 +183,7 @@ time, without a video or a player. Its items, the fastest level first:
 `first_picture_ms` beside `items` is what the first use costs: from opening the network until the first new picture of the best level is there, with an empty cache of kernels; left out where the fastest kernels have failed. A driver may have a cache of its own; NVIDIA's
 is off with `__GL_SHADER_DISK_CACHE=0`.
 
-Every speed test keeps the GPU busy until its times stay the same, and only then begins to count: after a pause the clock rises in steps. `settled` beside `items` is false
+The GPU timing for presets and the `gpu_*_ms` fields keeps the GPU busy until its times stay the same, and only then begins to count: after a pause the clock rises in steps. `settled` beside `items` is false
 where they never did, because other programs used the GPU; the times may be too long then. In the result of `device.presets` it is false only if that may have changed a preset: a level's times did not stay the same,
 two looks at it found the same, and one of the limits for the presets lies between the times of its quick new frames (10%) and its slow ones (P99). With `extent=brief` it is as beside `items`.
 

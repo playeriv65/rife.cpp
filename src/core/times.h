@@ -27,3 +27,22 @@ struct Times {
   double mean() const { return ms.empty() ? 0 : std::accumulate(ms.begin(), ms.end(), 0.) / static_cast<double>(ms.size()); }
   double late_share() const { return ms.empty() ? 0 : static_cast<double>(late) / static_cast<double>(ms.size()); }
 };
+
+// Count finished frames over one continuous interval, including gaps between calls.
+struct FrameRate {
+  int64_t frames = 0;
+  double seconds = 0;
+  double fps() const { return static_cast<double>(frames) / seconds; }
+};
+
+template <class Clock, class Frame>
+FrameRate measure_frames(double seconds, int minimum, Clock now_ms, Frame finish) {
+  FrameRate rate;
+  const double start = now_ms();
+  do {
+    finish();
+    ++rate.frames;
+    rate.seconds = (now_ms() - start) / 1000;
+  } while (rate.seconds < seconds || rate.frames < minimum);
+  return rate;
+}

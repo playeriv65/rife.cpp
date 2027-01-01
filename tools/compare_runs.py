@@ -18,6 +18,11 @@ def rows_of(line):
     size = line['size']
     names = {'gpu_mean_ms': 'GPU mean', 'gpu_p95_ms': 'GPU P95', 'cpu_mean_ms': 'CPU mean'}
     rows = [
+        {'what': f'{size}, {item["level"]}, new frames', 'value': item['fps'], 'unit': 'FPS', 'better': 'higher'}
+        for item in line['items']
+        if 'fps' in item
+    ]
+    rows += [
         {'what': f'{size}, {item["level"]}, {name}', 'value': item[key], 'unit': 'ms', 'better': 'lower', **({'limit': 25} if key == 'cpu_mean_ms' else {})}
         for item in line['items']
         for key, name in names.items()

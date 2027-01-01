@@ -1,27 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 342" width="860" height="342" font-family="-apple-system,Segoe UI,Noto Sans,PingFang SC,Microsoft YaHei,Helvetica,Arial,sans-serif" role="img" aria-label="Milliseconds for one new frame, 1920 × 1080, Quadro RTX 6000">
-<text x="0" y="22" font-size="16" font-weight="600" fill="#1f2328">Milliseconds for one new frame, 1920 × 1080, Quadro RTX 6000</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 342" width="860" height="342" font-family="-apple-system,Segoe UI,Noto Sans,PingFang SC,Microsoft YaHei,Helvetica,Arial,sans-serif" role="img" aria-label="New frames per second (FPS), 1920 × 1080, Quadro RTX 6000">
+<text x="0" y="22" font-size="16" font-weight="600" fill="#1f2328">New frames per second (FPS), 1920 × 1080, Quadro RTX 6000</text>
 <line x1="200" y1="54" x2="200" y2="334" stroke="#d1d9e0"/>
 <text x="0" y="76" font-size="14" fill="#1f2328">ncnn</text><text x="110" y="76" font-size="14" fill="#59636e">Vulkan</text>
-<path d="M200 62h571.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-571.0z" fill="#a8b0b9"/>
-<text x="783.0" y="76" font-size="14" fill="#1f2328">19.2</text>
-<text x="0" y="110" font-size="14" fill="#1f2328">PyTorch</text><text x="110" y="110" font-size="14" fill="#59636e">CUDA</text>
-<path d="M200 96h493.1a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-493.1z" fill="#a8b0b9"/>
-<text x="705.1" y="110" font-size="14" fill="#1f2328">16.6</text>
-<text x="0" y="144" font-size="14" fill="#1f2328">ONNX Runtime</text><text x="110" y="144" font-size="14" fill="#59636e">CUDA</text>
-<path d="M200 130h448.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-448.2z" fill="#a8b0b9"/>
-<text x="660.2" y="144" font-size="14" fill="#1f2328">15.1</text>
-<text x="0" y="178" font-size="14" fill="#1f2328">ncnn</text><text x="110" y="178" font-size="14" fill="#59636e">no Winograd</text>
-<path d="M200 164h415.3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-415.3z" fill="#a8b0b9"/>
-<text x="627.3" y="178" font-size="14" fill="#1f2328">14.0</text>
+<path d="M200 62h38.1a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-38.1z" fill="#a8b0b9"/>
+<text x="250.1" y="76" font-size="14" fill="#1f2328">51.5</text>
+<text x="0" y="110" font-size="14" fill="#1f2328">ncnn</text><text x="110" y="110" font-size="14" fill="#59636e">no Winograd</text>
+<path d="M200 96h44.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-44.8z" fill="#a8b0b9"/>
+<text x="256.8" y="110" font-size="14" fill="#1f2328">59.7</text>
+<text x="0" y="144" font-size="14" fill="#1f2328">PyTorch</text><text x="110" y="144" font-size="14" fill="#59636e">CUDA</text>
+<path d="M200 130h46.4a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-46.4z" fill="#a8b0b9"/>
+<text x="258.4" y="144" font-size="14" fill="#1f2328">61.7</text>
+<text x="0" y="178" font-size="14" fill="#1f2328">ONNX Runtime</text><text x="110" y="178" font-size="14" fill="#59636e">CUDA</text>
+<path d="M200 164h50.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-50.5z" fill="#a8b0b9"/>
+<text x="262.5" y="178" font-size="14" fill="#1f2328">66.7</text>
 <text x="0" y="212" font-size="14" fill="#1f2328">TensorRT</text><text x="110" y="212" font-size="14" fill="#59636e"></text>
-<path d="M200 198h187.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-187.7z" fill="#a8b0b9"/>
-<text x="399.7" y="212" font-size="14" fill="#1f2328">6.4</text>
+<path d="M200 198h118.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-118.5z" fill="#a8b0b9"/>
+<text x="330.5" y="212" font-size="14" fill="#1f2328">150</text>
 <text x="0" y="246" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="246" font-size="14" fill="#59636e">same model</text>
-<path d="M200 232h65.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-65.8z" fill="#2a78d6"/>
-<text x="277.8" y="246" font-size="14" fill="#1f2328">2.3</text>
+<path d="M200 232h311.3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-311.3z" fill="#2a78d6"/>
+<text x="523.3" y="246" font-size="14" fill="#1f2328">386</text>
 <text x="0" y="280" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="280" font-size="14" fill="#59636e">720-5</text>
-<path d="M200 266h35.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-35.5z" fill="#2a78d6"/>
-<text x="247.5" y="280" font-size="14" fill="#1f2328">1.3</text>
+<path d="M200 266h459.9a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-459.9z" fill="#2a78d6"/>
+<text x="671.9" y="280" font-size="14" fill="#1f2328">568</text>
 <text x="0" y="314" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="314" font-size="14" fill="#59636e">720-4</text>
-<path d="M200 300h25.3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-25.3z" fill="#2a78d6"/>
-<text x="237.3" y="314" font-size="14" fill="#1f2328">1.0</text></svg>
+<path d="M200 300h571.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-571.0z" fill="#2a78d6"/>
+<text x="783.0" y="314" font-size="14" fill="#1f2328">704</text></svg>

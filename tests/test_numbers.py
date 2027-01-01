@@ -13,9 +13,8 @@ FOR_OTHERS = (
     'swift/README.md', 'android/README.md', 'android/media3/README.md', 'web/npm/README.md', 'docs/release_notes.md',
     'site/src/pages/**/mpv-lazy.md', 'site/src/texts.ts',
 )  # fmt: skip
-UNITS = {'ms': 'ms', '毫秒': 'ms', 'MB': 'MB', 'W': 'W', 's': 's', '秒': 's'}
-FIGURE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)[ \u00a0]?(ms|毫秒|MB|W|s|秒)(?![A-Za-z])')
-CELL = re.compile(r'\d+\.\d+(?: / \d+\.\d+)*')
+UNITS = {'FPS': 'FPS', 'ms': 'ms', '毫秒': 'ms', 'MB': 'MB', 'W': 'W', 's': 's', '秒': 's'}
+FIGURE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)[ \u00a0]?(FPS|ms|毫秒|MB|W|s|秒)(?![A-Za-z])')
 
 
 def known():
@@ -23,6 +22,11 @@ def known():
     found = {unit: set() for unit in UNITS.values()}
     for part in (ROOT / 'docs/numbers.md').read_text(encoding='utf-8').split('\n## ')[1:]:
         unit = re.search(r'\((\w+)\)$', part.splitlines()[0])[1]
+        if unit == 'FPS':
+            for row in speed_pictures.rows('Full speed'):
+                found['FPS'].add(float(row['FPS']))
+                found['ms'].update([float(row['mean ms']), float(row['P99 ms'])])
+            continue
         for cell in re.findall(r'(?<=\| )[\d./ ]+(?= \|)', part):
             found[unit] |= {float(v) for v in cell.split(' / ') if re.fullmatch(r'\d+(\.\d+)?', v)}
     return found
@@ -38,13 +42,7 @@ def test_every_figure_for_others_is_in_the_numbers():
     values, wrong = known(), []
     for path in sorted({p for pattern in FOR_OTHERS for p in ROOT.glob(pattern)}):
         for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
-            figures = [
-                (f, UNITS[u]) for f, u in FIGURE.findall(line) if (f, u) != ('20.8', 'ms')
-            ]  # 1000 / 48, not measured
-            if line.startswith('|'):  # tables have their unit in the text: times
-                figures += [(f, 'ms') for c in line.split('|') if CELL.fullmatch(c.strip()) for f in c.split(' / ')]
-            if 'images/speed-' in line:  # what the picture says, for those who do not see it
-                figures += [(f, 'ms') for f in re.findall(r'\d+\.\d+', line)]
+            figures = [(f, UNITS[u]) for f, u in FIGURE.findall(line)]
             wrong += [
                 f'{path.relative_to(ROOT)}:{number}: {f.strip()} {u}'
                 for f, u in figures
@@ -56,3 +54,27 @@ def test_every_figure_for_others_is_in_the_numbers():
 def test_the_pictures_show_the_numbers():
     for name, drawn in speed_pictures.pictures().items():
         assert (ROOT / name).read_text(encoding='utf-8') == drawn, f'{name}: python tools/speed_pictures.py'
+
+
+def test_measured_rates():
+    rows = speed_pictures.rows('Full speed')
+    for row in rows:
+        frames, seconds = int(row['frames']), float(row['seconds'])
+        assert frames >= 240 and seconds >= 5
+        assert float(row['FPS']) == float(f'{frames / seconds:.3g}'), row
+    for name in ('README.md', 'README.zh.md'):
+        lines = (ROOT / name).read_text(encoding='utf-8').splitlines()
+        table = [
+            line.strip('|').split('|')
+            for line in lines
+            if line.startswith('| `level`') or re.match(r'^\| `\d+-\d+`', line)
+        ]
+        assert len(table) == 7
+        for level, *cells in table[1:]:
+            for device, cell in zip(table[0][1:], cells, strict=True):
+                matches = [
+                    r['FPS']
+                    for r in rows
+                    if r['device'] == device.strip() and r['level'] == level.split('`')[1] and r['video'] == '1080p'
+                ]
+                assert matches == [cell.strip()], (name, device, level)

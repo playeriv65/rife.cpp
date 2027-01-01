@@ -12,7 +12,7 @@ const files = import.meta.glob<{ default: ImageMetadata }>('./assets/moment/exit
 const blocks = [32, 16, 8, 4, 1].map((scale, k) => ({ scale, motion: files[`./assets/moment/exit${k}.webp`]!.default }));
 const cuts = presets.toReversed();
 const FIRST = 1;
-const { lines, runs, ms } = cuts[FIRST]!;
+const { lines, runs, fps } = cuts[FIRST]!;
 ---
 
 <section class="slides levels">
@@ -50,8 +50,8 @@ const { lines, runs, ms } = cuts[FIRST]!;
       </div>
     </div>
     <p class="number">
-      <span>{ms.toFixed(1)}</span>
-      <small>ms</small>
+      <span>{fps.toFixed(0)}</span>
+      <small>FPS</small>
     </p>
     <p class="quiet">{t.each}</p>
   </Steps>
@@ -61,24 +61,24 @@ const { lines, runs, ms } = cuts[FIRST]!;
   import { calm, Steps } from './steps';
 
   class Levels extends Steps {
-    cuts = JSON.parse(this.dataset['cuts']!) as { lines: number; runs: number; ms: number }[];
+    cuts = JSON.parse(this.dataset['cuts']!) as { lines: number; runs: number; fps: number }[];
     network = this.querySelector<HTMLElement>('.network')!;
     lines = this.querySelector('.lines')!;
-    time = this.querySelector('.number span')!;
+    rate = this.querySelector('.number span')!;
     count = 0;
 
     changed(was: number) {
-      const { lines, runs, ms } = this.cuts[this.at]!;
+      const { lines, runs, fps } = this.cuts[this.at]!;
       const moves = !calm && this.at > was; // the way back to the whole network is not a step of its own
       this.network.classList.toggle('at-once', !moves);
       this.network.classList.toggle('cut', runs < 5);
       this.network.style.setProperty('--part', `${lines / 1080}`);
       this.lines.textContent = this.dataset['lines']!.replace('*', `${lines}`);
       cancelAnimationFrame(this.count);
-      const [from, began] = [Number(this.time.textContent), performance.now()];
+      const [from, began] = [Number(this.rate.textContent), performance.now()];
       const step = () => {
         const p = moves ? Math.min(1, (performance.now() - began) / 1200) : 1;
-        this.time.textContent = (from + (ms - from) * p).toFixed(1);
+        this.rate.textContent = (from + (fps - from) * p).toFixed(0);
         if (p < 1) this.count = requestAnimationFrame(step);
       };
       step();

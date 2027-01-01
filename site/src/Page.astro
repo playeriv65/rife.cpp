@@ -26,7 +26,6 @@ const programs =
     { text: t.android, file: packages.programs.android },
   ].flatMap(({ text, file }) => (file ? [{ text, file }] : []));
 const megabytes = ({ bytes }: File) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-const LONGEST = Math.max(...compared.others.map(({ ms }) => ms)); // both charts have one scale
 const cut = (preset: number) => t.cut(presets[preset]!.lines, presets[preset]!.runs);
 const title = `rife.cpp: ${t.headline}`;
 const charts = [
@@ -34,13 +33,14 @@ const charts = [
     title: t.others,
     bars: [
       ...compared.others.map((bar) => ({ ...bar, own: false })),
-      { name: t.original, ms: compared.same, own: true },
-      { name: t.own(cut(2)), ms: compared.quality, own: true },
-      { name: t.own(cut(1)), ms: compared.balanced, own: true },
+      { name: t.original, fps: compared.same, own: true },
+      { name: t.own(cut(2)), fps: compared.quality, own: true },
+      { name: t.own(cut(1)), fps: compared.balanced, own: true },
     ],
   },
-  { title: t.speed(cut(1)), bars: speeds.map(({ device, ms }) => ({ name: device, ms, own: true })) },
+  { title: t.speed(cut(1)), bars: speeds.map(({ device, fps }) => ({ name: device, fps, own: true })) },
 ];
+const LONGEST = Math.max(...charts.flatMap(({ bars }) => bars.map(({ fps }) => fps)));
 ---
 
 <!doctype html>
@@ -104,18 +104,18 @@ const charts = [
       <Film />
 
       <section class="speed">
-        <h2>{t.fast((compared.others.at(-1)!.ms / compared.same).toFixed(1))}</h2>
+        <h2>{t.fast((compared.same / compared.tensorRT).toFixed(1))}</h2>
         <div class="charts">
           {charts.map(({ title, bars }) => (
             <div>
               <h3>{title}</h3>
               <dl class="bars">
-                {bars.map(({ name, ms, own }) => (
+                {bars.map(({ name, fps, own }) => (
                   <div class:list={[own && 'own']}>
                     <dt>{name}</dt>
                     <dd>
-                      <i style={`--share: ${(ms / LONGEST).toFixed(4)}`} />
-                      {ms.toFixed(1)} ms
+                      <i style={`--share: ${(fps / LONGEST).toFixed(4)}`} />
+                      {fps} FPS
                     </dd>
                   </div>
                 ))}

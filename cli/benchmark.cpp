@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "../src/core/benchmark.h"
 #include "../src/core/levels.h"
 #include "../src/core/model.h"
 #include "../src/core/timeline.h"
@@ -22,10 +23,14 @@
 #include "network.h"
 #include "scratch.h"
 
+void Interpolator::benchmark_frame(int level) const {
+  if (rife_benchmark_frame(r_, level)) throw Error("device_failed", rife_error());
+}
+
 namespace {
 
-// A pattern that moves by (7, 4) pixels per frame, YUV 4:2:0 with 8 bits
-std::vector<char> picture(int w, int h, int n) {
+// A pattern that moves by (7, 4) pixels per frame, 8-bit YUV 4:2:0 or 4:4:4
+std::vector<char> picture(int w, int h, int n, bool full = false) {
   std::vector<char> data;
   data.reserve(static_cast<size_t>(w) * h * 2);
   std::vector<float> row(w);
@@ -34,12 +39,42 @@ std::vector<char> picture(int w, int h, int n) {
     const float column = std::cos(static_cast<float>(y - 4 * n) / 17.f);
     for (int x = 0; x < w; ++x) data.push_back(static_cast<char>(static_cast<int>(120 + row[x] * column)));
   }
-  data.resize(data.size() + size_t{2} * ((w + 1) / 2) * ((h + 1) / 2), static_cast<char>(-128));
+  data.resize(data.size() + size_t{2} * (full ? w : (w + 1) / 2) * (full ? h : (h + 1) / 2), static_cast<char>(-128));
   return data;
 }
 
 using Clock = std::chrono::steady_clock;
 double ms_since(Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); }
+
+std::vector<FrameRate> full_speed(const Benchmark& b, const std::function<void()>& progress) {
+  const rife_video video{b.width, b.height, 8, 0, 0, 0, 0, 0, 0};
+  const auto first = picture(b.width, b.height, 0, true), second = picture(b.width, b.height, 1, true);
+  std::vector<char> made(first.size());
+  rife_frame from{}, to{};
+  rife_output out{};
+  planes(video, first.data(), from), planes(video, second.data(), to), planes(video, made.data(), out);
+  const Interpolator network(b.computing, video, false);
+  std::vector<FrameRate> rates;
+  for (int level = 0; level < network.levels(); ++level) {
+    from.id = 1, to.id = 2;
+    network.interpolate(from, to, 0.5, level, 1, out);
+    const auto frame = [&] {
+      if (cancelled()) throw Error("cancelled", "cancelled");
+      if (network.gpu() == RIFE_PROCESSOR) {
+        ++to.id;
+        network.interpolate(from, to, 0.5, level, 1, out);
+      } else {
+        network.benchmark_frame(level);
+      }
+    };
+    const auto now = [] { return ms_since({}); };
+    measure_frames(b.seconds, 1, now, frame);
+    progress();
+    rates.push_back(measure_frames(b.seconds, b.seconds >= 5 ? 240 : 1, now, frame));
+    progress();
+  }
+  return rates;
+}
 
 // A film of one size that nobody has to read or show
 class Film {
@@ -175,11 +210,12 @@ Json benchmark(const Benchmark& b, const Run& run) {
   const int levels = film.network.levels();
   std::vector<int> every(levels);
   std::iota(every.begin(), every.end(), 0);
-  film.network.prepare(every);
   const Clock::time_point begin = Clock::now();
   constexpr int kRounds = 5;  // the levels in turn, several times: whatever changes the clock changes it for all of them
-  const double whole = 2 + (1.5 * b.seconds + 0.3 * kRounds) * levels;
+  const double whole = 2 + (3.5 * b.seconds + 0.3 * kRounds) * levels;
   const auto progress = [&] { run.progress(std::min(1., ms_since(begin) / 1e3 / whole), std::max(0., whole - ms_since(begin) / 1e3)); };
+  const auto rates = full_speed(b, progress);
+  film.network.prepare(every);
   std::vector<Times> gpu(levels);
   WarmUp warm_up;
   for (int round = 0; round < kRounds; ++round)
@@ -190,7 +226,10 @@ Json benchmark(const Benchmark& b, const Run& run) {
   for (int level = 0; level < levels; ++level) {
     const auto [calls, rest] = film.play(level, b.seconds, b.fps, progress);
     if (cancelled()) break;
+    const FrameRate& rate = rates.at(level);
     items.push_back(on_gpu(Json()
+                               .add("fps", rate.fps())
+                               .add("full_speed", Json().add("fps", rate.fps()).add("frames", rate.frames).add("seconds", rate.seconds))
                                .add("id", std::to_string(level))
                                .add("level", film.network.name(level))
                                .add("frames", static_cast<int64_t>(calls.ms.size()))

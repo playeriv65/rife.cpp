@@ -6,24 +6,9 @@
 #include <cstdlib>
 #include <stdexcept>
 
-namespace {
+#include "../src/core/json_string.h"
 
-std::string quoted(const std::string& s) {
-  std::string out = "\"";
-  for (const char c : s) {
-    if (c == '"' || c == '\\') {
-      out += '\\';
-      out += c;
-    } else if (static_cast<unsigned char>(c) < 0x20) {
-      char code[8];
-      std::snprintf(code, sizeof(code), "\\u%04x", c);
-      out += code;
-    } else {
-      out += c;
-    }
-  }
-  return out + '"';
-}
+namespace {
 
 struct Writer {
   std::string operator()(std::monostate) const { return "null"; }
@@ -35,7 +20,7 @@ struct Writer {
     std::snprintf(number, sizeof(number), "%.6g", v);
     return number;
   }
-  std::string operator()(const std::string& v) const { return quoted(v); }
+  std::string operator()(const std::string& v) const { return json_string(v); }
   std::string operator()(const Json::Array& v) const {
     std::string s;
     for (const Json& item : v) s += (s.empty() ? "" : ", ") + item.text();
@@ -43,7 +28,7 @@ struct Writer {
   }
   std::string operator()(const Json::Object& v) const {
     std::string s;
-    for (const auto& [key, item] : v) s += (s.empty() ? "" : ", ") + quoted(key) + ": " + item.text();
+    for (const auto& [key, item] : v) s += (s.empty() ? "" : ", ") + json_string(key) + ": " + item.text();
     return '{' + s + '}';
   }
 };

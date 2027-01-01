@@ -481,10 +481,11 @@ Json check_player(const Arguments& a, const Run& run) {
     throw Error("player_failed", e.what());
   }
   if (cancelled()) throw Error("cancelled", "cancelled");
-  // The plugin's own line: "640x360: 11 new frames, GPU ms per frame: mean 3.21, ..."
+  // The plugin's own line: "640x360: 11 new frames, 0.00% late, 0 left out; GPU ms per frame: mean 3.21, ..."
   const std::string seen = text_of(times), said = error_in(text_of(log));
   std::smatch m;
-  if (std::regex_search(seen, m, std::regex(": (\\d+) new frames, GPU ms per frame: mean ([\\d.]+)")) && std::stoi(m[1]) >= kFrames / 2)
+  if (std::regex_search(seen, m, std::regex(": (\\d+) new frames, [0-9.]+% late, [0-9]+ left out; GPU ms per frame: mean ([\\d.]+)")) &&
+      std::stoi(m[1]) >= kFrames / 2)
     return Json().add("new_frames", std::stoi(m[1])).add("mean_ms", std::atof(m[2].str().c_str()));
   if (late) throw Error("no_new_frames", p.name + " made no new frames within " + a.text("seconds") + " seconds");
   if (said.find("no Vulkan") != std::string::npos) throw Error("no_device", said, kNotRun);

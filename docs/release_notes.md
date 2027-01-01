@@ -21,7 +21,7 @@ The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` 
 
 **New**
 
-- **Faster on NVIDIA**, most of all with the original RIFE 4.25 lite: a new 1080p frame takes 2.33 ms on a Quadro RTX 6000, with `backend=cuda` 2.11 ms.
+- `device.benchmark` now reports new frames per second at full load. Playback results show how many were late.
 - **Every GPU tries its fastest kernels first.** If the test picture of the first start is wrong or the driver fails, slower ones take over. The result is kept until the driver changes.
 - **Android**: program and C library to download. On a Snapdragon 8 Elite Gen 5 GPU and NPU compute together.
 - **macOS**: program, C library and Python package to download, with Metal. The program and wheel also include [Vulkan](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac). The Dart package fetches the libraries for macOS and iOS.
@@ -54,7 +54,7 @@ macOS 的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl`
 
 **新增**
 
-- **NVIDIA 上更快**，RIFE 4.25 lite 原版权重提升最大：Quadro RTX 6000 上 1080p 一个新帧用 2.33 ms，加 `backend=cuda` 用 2.11 ms。
+- `device.benchmark` 现在实测满载时每秒补出的新帧数，播放时报告迟到帧的比例。
 - **所有 GPU 都先尝试最快的内核。** 第一次启动时计算一张测试图，画面不对或驱动出错就换用较慢的内核。结果会保存，驱动更新后重新检查。
 - **Android**：提供命令行程序和 C 库的下载。在骁龙 8 Elite Gen 5 上由 GPU 和 NPU 一起计算。
 - **macOS**：命令行程序、C 库和 Python 包可直接下载，用 Metal。命令行程序和 Python 包[也带 Vulkan 引擎](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac)；Dart 包会下载 macOS 和 iOS 的库。

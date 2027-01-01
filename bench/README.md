@@ -127,7 +127,10 @@ GPU-only `check_percent` divides the sum of the sampling dispatch time and CPU c
 are in `.env.example`.
 
 - `bench MODEL CLIP --levels 60` prints a line for every level that the network can have at the size of the clip.
-- `bench MODEL CLIP --end-to-end 300` times the levels of README.md as a program meets them: every new frame from its submission to the end of the wait for the GPU.
+- `bench MODEL CLIP --fps --level 720-5` checks a full picture against the clip before and after timing. Include the reference at t = 0.5 for this level.
+  Both inputs are already on the GPU. It keeps the older frame’s features and encodes the newer frame on every call. After 5 s of warm-up it counts completed new frames for at least 5 s and at least 240 frames, one at a time.
+  `fps` is `frames` divided by the elapsed `seconds`, including gaps between calls. `mean_ms` and `p99_ms` describe the individual calls.
+- `bench MODEL CLIP --end-to-end 300` measures latency from submission to completion for individual frames.
 - `mhz` is the GPU clock. Where there is no cycle trace, Android frame timings use a system reading just after the last frame of each interval
   ([docs/android.md](../docs/android.md)). Interleaved exits share that reading. Individual samples without a trace have no clock.
   If the shell or app cannot read it, `mhz` is null and `probe_tflops` is the rate of a separate kernel after the interval, outside the frame times.

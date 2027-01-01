@@ -33,14 +33,14 @@ middle = between(first, second)  # tensors [height, width, 3] on cuda:1: compute
 
 - Without `backend` and `device` the first picture chooses, so the GPU is opened then and not by the constructor. A tensor on an NVIDIA GPU takes CUDA on that GPU; arrays, tensors in the memory of the computer and
   those of ROCm take Vulkan, or the processor. So does a tensor on a GPU older than Turing, or with a package without the second file: on its own GPU, without leaving it.
-- 1080p with 8 bits, level `quality`, Quadro RTX 6000, a stream of tensors on the GPU with everything that Python does: 1.87 ms per new frame (P99 2.11), 2026-12-30.
+- 1080p with 8 bits, level `quality`, Quadro RTX 6000, a stream of tensors on the GPU with everything that Python does: [earlier measurements](numbers.md#in-use-ms).
 - The choice stays for the life of the `Interpolator`. Later pictures from elsewhere (the computer, another GPU) are computed at the same place and go through the memory of the computer; the results come back to where the
   pictures are. For two GPUs make two.
 - A named `backend` or `device` is obeyed. Vulkan takes tensors on the GPU of its network there too, with one copy inside of the GPU ([shared_memory.md](shared_memory.md)); one warning says so when tensors come from another NVIDIA GPU and go through the memory of the computer.
 
 ## Speed
 
-End to end, beside Vulkan: [numbers.md](numbers.md#one-new-1080p-frame-ms). What limits it: 1080p in 4:2:0 with 8 bits, time on the GPU for one new frame in ms (the features of the older frame are there), `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25; the Quadro from 720 lines on 2026-12-30, with its large layers through group memory.
+End to end, beside Vulkan: [numbers.md](numbers.md#full-speed-fps). What limits it: 1080p in 4:2:0 with 8 bits, time on the GPU for one new frame in ms (the features of the older frame are there), `bench` and `bench_cuda` in turn (Vulkan, CUDA, CUDA, Vulkan) on the same clip, 2,300 to 17,000 frames each, 2026-12-25; the Quadro from 720 lines on 2026-12-30, with its large layers through group memory.
 Shares: of the memory bandwidth and of the matrix arithmetic that `bench/probe` reaches on that card, counted by `bench/budget.py`.
 
 | card | level | | mean | P95 | P99 | memory | arithmetic |
