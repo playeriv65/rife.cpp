@@ -11,7 +11,7 @@
 4. Commit and push to main. GitHub serves the new list within minutes. Try it: `rife model.list which=all`, `rife model.download model=rife-<name>`.
 5. Start the workflow `site`, which copies file and list to the site.
 
-The release includes `DEFAULT_MODEL` of `tools/package.py` under its catalog filename, with a line in `sha256sum.txt`. The desktop program, mpv plugin and Python wheels also carry the weights. The C library takes the path of a separate file. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy
+The engine release includes `DEFAULT_MODEL` of `tools/package.py` under its catalog filename, with a line in `sha256sum.txt`. The desktop program, mpv plugin and Python wheels also carry the weights. The C library takes the path of a separate file. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy
 that they brought along.
 
 # A release
@@ -19,14 +19,16 @@ that they brought along.
 Tag `v<version>`, from `include/rife.h`; workflow `release`; notes `docs/release_notes.md`. `tests/test_package.py` checks that the notes link to exactly the files that are made. In the notes `{version}` stands for the number; the workflow puts it in. RIFE Kit has a repository and releases of its own and takes the packages from here, so nothing in their
 names or folders changes without a word in the notes.
 
-The archives have the version in their name only: folders and files in them are always called the same, the model too, and `files.json` lists every file with size and SHA-256. Programs of others pin them one by one.
+The desktop and iOS archives have the version in their name. Their top-level folder has no version. Inside it, `files.json` lists the other files with size and SHA-256. Check the separate model, Android archives, wheels and npm package against `sha256sum.txt`.
 
 - A changed engine always gets a new version number, also when only RIFE Kit needs it: what a version holds never changes, so that one number means one build. There are no releases of the engine by date.
-- Set the version in `include/rife.h` and `android/README.md`, run `dart run tool/ffigen.dart` in `dart/`, write the notes, commit, and start the workflow with `draft`: it builds and tests the packages and makes a draft in place of an earlier one. Nobody else sees that; the tag comes into being when it is published.
+- Set the version in `include/rife.h`, the CMake examples in both READMEs, `android/README.md`, `swift/README.md` and the example in `docs/cli.md`. Run `dart run tool/ffigen.dart` in `dart/`, write the notes and commit.
+- After the last engine change, follow [Releasing for Swift](../swift/README.md#releasing) before tagging. Test the package in a fresh checkout without `RIFE_XCFRAMEWORK`: the Swift workflow sets it to the local build, so its tests do not exercise the URL and checksum in `Package.swift`.
+- Run `release` without `draft` first. Check the packages, including the separate model and CUDA downloads. With `draft`, the workflow builds again, publishes attestations and replaces the previous draft. The tag is created when the draft is published.
 - Publish: `gh release edit v<version> --draft=false --latest`.
 - When it is published, the workflow `release` runs once more and sends the five wheels of that release to PyPI as `rife-cpp`, by [trusted publishing](https://docs.pypi.org/trusted-publishers/): owner `playeriv65`, repository
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
-- The Dart package takes its libraries from a published release: after it `gh release download v<version> -p sha256sum.txt` and `python tools/package.py dart sha256sum.txt`, which writes version and hashes, and commit. It is not on pub.dev yet; when it is, `dart/README.md` says `dart pub add rife_cpp`.
+- Dart takes its libraries from a published release. Test the draft with the [local library setting](../dart/README.md#the-library). After publication run `gh release download v<version> -p sha256sum.txt`, then `python tools/package.py dart sha256sum.txt` and commit the version and hashes. Run the example in a new app without the local setting. The Dart and Flutter tests use local builds, so they miss an old download that lacks new functions such as `rife_open_sized`.
 - `rife.cpp-<version>-npm.tgz` is the package for browsers, `web/npm`. Nobody has sent it to the registry of npm yet.
 - No release publishes the site: start the workflow `site` afterwards.
 
@@ -44,7 +46,7 @@ What is built in against a changed return address or jump: the libraries and pro
 ## Updates of RIFE Kit
 
 An installed RIFE Kit looks once a day for a newer engine in the signed list `updates/engines.json`, on the site and on the main branch, and takes the later of the two; the request has nothing about its user. It takes only an engine with the same first two numbers, because its own mpv is built
-against `include/rife.h`, and because it calls the actions of [cli.md](cli.md): a release that changes either of them gets a new second number. It checks signature and SHA-256, takes no list that was signed before one it has seen, compares the engine with its present one on the computer, and keeps the old one if the new one is wrong or clearly slower. The packages `rife.cpp-<version>-update-<system>` keep the CUDA engine together with the matching program in one signed download. Manual installations use the separate `cuda` archive of the same version.
+against `include/rife.h`, and because it calls the actions of [cli.md](cli.md): a release that changes either of them gets a new second number. Before offering 0.2.4 to an older Kit, test stored level names and the values sent to the player. The new engine rejects names such as `720/4`. Kit must also fetch the matching CUDA archive if it offers CUDA in a fresh installation. It checks signature and SHA-256, takes no list that was signed before one it has seen, compares the engine with its present one on the computer, and keeps the old one if the new one is wrong or clearly slower. The packages `rife.cpp-<version>-update-<system>` keep the CUDA engine together with the matching program in one signed download. Manual installations use the separate `cuda` archive of the same version.
 
 The private key, Ed25519, is the secret `ENGINES_KEY` of the environment `engines`, which only `main` may use; GitHub never shows it again and there is no copy. The public key is the variable `RIFE_ENGINE_KEY` of rife-kit. A new pair: `openssl genpkey -algorithm ed25519 | gh secret set ENGINES_KEY --env engines` with the key in a shell variable, as its public half is needed too: `openssl pkey -pubout -outform DER | tail -c 32 | base64`.
 
@@ -56,8 +58,7 @@ A key that is lost: a new one, and a new RIFE Kit with it; those that are out ge
 
 ## What to look at before every release
 
-The tests in CI compute no network: there the stand-in for it takes its place. Only the finished packages compute one small picture, on Mesa's Vulkan for the CPU. Everything else with the network runs on computers of one's own, and all of it must have passed for the
-commit that is released:
+Most CI tests use a stand-in for the network. The ARM, browser and Apple jobs also run the network. The release workflow tests the finished packages. Check the following on the commit to be released:
 
 - `RIFE_GPU=<UUID> tools/ci.sh engine` on a computer with an NVIDIA card; while none is free, the same on Mesa's Vulkan for the CPU.
 - The same with the engine for CUDA: `RIFE_BACKEND=cuda` and `tests/test_engine.py tests/test_cuda.py`, and `bench_cuda` on one card of every NVIDIA generation from Turing on.
@@ -116,15 +117,22 @@ the draft. The configuration in `.signpath` follows SignPath's documentation and
 
 # The site
 
-https://rifecpp.playeriv65.com is static: `/` the page of rife.cpp, which leads to RIFE Kit, `/kit/` RIFE Kit in the browser, `/files/` packages of RIFE Kit and models under the names of their releases (`kit-v...` for those of RIFE Kit). The workflow `site` builds and copies it, and runs only when somebody starts it;
+https://rifecpp.playeriv65.com is static: `/` the page of rife.cpp, which leads to RIFE Kit, `/kit/` RIFE Kit in the browser, `/files/` packages of RIFE Kit and models under the names of their releases (`kit-v...` for those of RIFE Kit). The workflow `site` needs a published RIFE Kit release with a web archive. It builds and copies the site, and runs only when somebody starts it;
 without the secrets below it says so and does nothing. The page shows the part "What changed" / "变化" of the notes of RIFE Kit. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
 
 By hand, with Node 24 and `npm ci` in `site`:
 
 ```
-gh release download models-20261223 --dir releases/models-20261223
+for tag in $(jq -r '.models[].url | split("/")[-2]' models/models.json | sort -u); do
+  gh release download "$tag" --dir "releases/$tag"
+done
 gh release download models-20261226 --dir releases/models-20261226   # the demo, in AV1 and in H.264 for browsers without that
-gh release download v0.1.0 -R playeriv65/rife-kit --dir releases/kit-v0.1.0   # RIFE Kit; its page alone, RIFE-Kit-<version>-web.tar.gz, will do: then the site offers no packages
+for url in $(jq -r '.list | fromjson | .engines[].packages[].url' updates/engines.json); do
+  tag=$(basename "$(dirname "$url")")
+  gh release download "$tag" -p "$(basename "$url")" --dir "releases/$tag"
+done
+kit=$(gh release view -R playeriv65/rife-kit --json tagName --jq .tagName)
+gh release download "$kit" -R playeriv65/rife-kit --dir "releases/kit-$kit"
 node site/build.mjs releases out                       # all of it; a server may give out this folder as it is
 site/publish.sh out server:/srv/rifecpp                # `server`: a name that ssh knows
 ```

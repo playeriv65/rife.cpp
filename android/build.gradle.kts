@@ -67,7 +67,9 @@ tasks.matching { "AndroidTest" in it.name && ("Assets" in it.name || "Lint" in i
 
 // This package, and media3/ beside it
 allprojects {
-    tasks.withType<com.android.build.gradle.tasks.BundleAar>().configureEach { from(rootProject.file("../LICENSE"), rootProject.file("../NOTICE")) }
+    val papers = rootProject.files("../LICENSE", "../NOTICE")
+    tasks.withType<com.android.build.gradle.tasks.BundleAar>().configureEach { from(papers) }
+    tasks.withType<com.android.build.gradle.tasks.SourceJarTask>().configureEach { from(papers) }
     plugins.withId("maven-publish") {
         extensions.configure<PublishingExtension> {
             publications.register<MavenPublication>("release") {

@@ -1,4 +1,4 @@
-Less time per frame on NVIDIA, and Android programs that use the NPU of a Snapdragon. How to start: [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.md). 中文见下方。
+Downloads for Windows on ARM and Macs with Apple silicon. Android apps can now run on the processor. How to start: [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.md). 中文见下方。
 
 | | Windows x64 | Windows ARM64 | Linux x64 | Linux ARM64 | macOS (Apple processor) |
 |---|---|---|---|---|---|
@@ -21,22 +21,19 @@ The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` 
 
 **New**
 
-- `device.benchmark` now reports new frames per second at full load. Playback results show how many were late.
-- **Every GPU tries its fastest kernels first.** If the test picture of the first start is wrong or the driver fails, slower ones take over. The result is kept until the driver changes.
-- **Android**: program and C library to download. On a Snapdragon 8 Elite Gen 5 GPU and NPU compute together.
-- **macOS**: program, C library and Python package to download, with Metal. The program and wheel also include [Vulkan](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac). The Dart package fetches the libraries for macOS and iOS.
+- Windows ARM64 and macOS now have a command line program, C library and Python wheel. On a Mac they use Metal. The program and wheel also include [Vulkan](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac).
+- The Android library for Kotlin and Java runs from Android 7 on. It uses the processor for bitmaps when it cannot use the GPU. Recompile your app.
+- You can distribute the VapourSynth plugin, its built-in engine and the mpv-lazy scripts under Apache-2.0 or GPL-2.0-or-later. See [NOTICE](https://github.com/playeriv65/rife.cpp/blob/v{version}/NOTICE).
 
 **Fixed**
 
-- From 24 to 60 frames per second some new frames differed a little from run to run. `rife`, and the mpv filter without `realtime`, now always give the same ones.
-- Android: a film after one from another decoder failed, two films in one `Rife` could mix up their pictures, and some films had wrong colours.
-- Windows: `rife.exe` loads no DLL from the folder that it is started in, and `RIFE_MODELS` may name a folder with letters of any language.
+- The first GPU check now waits for the driver to finish compiling before reading the kernel cache.
+- On Android, closing the library now returns unused memory to the system.
 
 **When you update**
 
-- A level is now written as lines and the number of blocks that run: `720/3` is `720-4`, `720/4` is `720-5`, `all/4` is `full-5` (shown as `1080-5` at 1080p). The old form is refused with the new name. In C, `rife_gain.block` is now `rife_gain.blocks`, the number of blocks.
-- Programs built against 0.2.3 continue to run. To choose `npu_wait` in C, use `rife_open_sized(&options, sizeof(options), &video)`. The original functions use `event`. For the same frames in any order of calls use the new `rife_interpolate_one_of`.
-- Kotlin: calls stay as they are, compile the app again. A picture in a `HardwareBuffer` stays on the GPU while you pass the same `Rife.Frame` object; the same time is not enough any more.
+- Levels count the blocks that run. Change `720/3` to `720-4`, `720/4` to `720-5` and `all/4` to `full-5`. The last one is shown as `1080-5` at 1080p. Presets such as `quality` keep their names.
+- In C, replace `rife_gain.block` with `rife_gain.blocks` and read it as a count. To set `npu_wait`, call `rife_open_sized(&options, sizeof(options), &video)`. The original `rife_open` uses `event`.
 
 [How everything was measured](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/numbers.md). Wrong pictures or a crash: [tell us](https://github.com/playeriv65/rife.cpp/issues/new/choose). `sha256sum.txt` has the checksums. License: Apache-2.0, the weights MIT, parts of others in `NOTICE`.
 
@@ -44,7 +41,7 @@ The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` 
 
 ## 中文
 
-NVIDIA 上每帧用时更短，Android 程序可以使用骁龙的 NPU。用法见 [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.zh.md)。下载见上面的表；Python 包用 `python -m pip install -U rife-cpp` 更新。附件里还有 Android 的 `rife.cpp-{version}-program-android-arm64.tar.gz`（[Kotlin 和 Java 的库](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)）和[浏览器](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md)的 `rife.cpp-{version}-npm.tgz`；名字里带 `update` 的两个文件只供 RIFE Kit 使用。
+新增 Windows ARM64 和 Apple 芯片 Mac 的下载包。Android 应用现在也能用 CPU 补帧。用法见 [README](https://github.com/playeriv65/rife.cpp/blob/v{version}/README.zh.md)。下载见上面的表；Python 包用 `python -m pip install -U rife-cpp` 更新。附件里还有 Android 的 `rife.cpp-{version}-program-android-arm64.tar.gz`（[Kotlin 和 Java 的库](https://github.com/playeriv65/rife.cpp/blob/v{version}/android/README.md)）和[浏览器](https://github.com/playeriv65/rife.cpp/blob/v{version}/web/npm/README.md)的 `rife.cpp-{version}-npm.tgz`；名字里带 `update` 的两个文件只供 RIFE Kit 使用。
 
 **C 和 C++** 库不再附带模型。单独下载上面的 `rife-4.25-lite-enhanced-20261223.gguf`，按 `sha256sum.txt` 核对 SHA-256，把路径传给 `rife_options.model`。桌面程序和 mpv 滤镜仍在 `models/` 里附带模型。
 
@@ -54,21 +51,18 @@ macOS 的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl`
 
 **新增**
 
-- `device.benchmark` 现在实测满载时每秒补出的新帧数，播放时报告迟到帧的比例。
-- **所有 GPU 都先尝试最快的内核。** 第一次启动时计算一张测试图，画面不对或驱动出错就换用较慢的内核。结果会保存，驱动更新后重新检查。
-- **Android**：提供命令行程序和 C 库的下载。在骁龙 8 Elite Gen 5 上由 GPU 和 NPU 一起计算。
-- **macOS**：命令行程序、C 库和 Python 包可直接下载，用 Metal。命令行程序和 Python 包[也带 Vulkan 引擎](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac)；Dart 包会下载 macOS 和 iOS 的库。
+- Windows ARM64 和 macOS 都有了命令行程序、C 库和 Python wheel。Mac 上默认用 Metal，程序和 wheel 还带 [Vulkan 引擎](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac)。
+- Kotlin 和 Java 库从 Android 7 起就能用。GPU 不可用时，可以用 CPU 处理位图。请重新编译应用。
+- 分发 VapourSynth 插件、内置引擎和 mpv-lazy 脚本时，可选 Apache-2.0 或 GPL-2.0-or-later，见 [NOTICE](https://github.com/playeriv65/rife.cpp/blob/v{version}/NOTICE)。
 
 **修复**
 
-- 24 帧补到 60 帧时，部分新帧每次运行的结果略有不同。现在 `rife` 和不带 `realtime` 的 mpv 滤镜每次结果都相同。
-- Android：换到由另一个解码器解码的影片时会出错；同一个 `Rife` 处理两部影片时画面可能混淆；部分影片颜色不对。
-- Windows：`rife.exe` 不再从启动时所在的文件夹加载 DLL；`RIFE_MODELS` 指向的路径可以含中文。
+- GPU 首次自检时会等驱动编译完再读取内核缓存。
+- Android 上关闭库时会把闲置内存还给系统。
 
 **更新时注意**
 
-- 级别现在写成“行数-运行几个模块”：`720/3` 改为 `720-4`，`720/4` 改为 `720-5`，`all/4` 改为 `full-5`（1080p 下显示为 `1080-5`）。旧写法会被拒绝，并提示新名字。C 接口中 `rife_gain.block` 改为 `rife_gain.blocks`（模块个数）。
-- 库和命令行新增 `npu_wait`，可选 `event`（默认）或 `semaphore`。按 0.2.3 编译的程序可继续运行。C 程序通过 `rife_open_sized(&options, sizeof(options), &video)` 选择等待方式。如果希望结果不受调用顺序影响，改用新函数 `rife_interpolate_one_of`。
-- Kotlin：调用方式不变，应用需要重新编译。`HardwareBuffer` 里的画面，传入同一个 `Rife.Frame` 对象时才会留在 GPU 上，时间相同不再算同一帧。
+- 级别的第二个数字现在表示运行的模块个数。`720/3` 改为 `720-4`，`720/4` 改为 `720-5`，`all/4` 改为 `full-5`，最后一项在 1080p 下显示为 `1080-5`。`quality` 等预设名不变。
+- C 程序把 `rife_gain.block` 改为 `rife_gain.blocks`，按模块个数读取。要设置 `npu_wait`，调用 `rife_open_sized(&options, sizeof(options), &video)`。原来的 `rife_open` 使用 `event`。
 
 [测量方法](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/numbers.md)。画面不对或者崩溃，请[告诉我们](https://github.com/playeriv65/rife.cpp/issues/new/choose)。校验值在 `sha256sum.txt`。许可证 Apache-2.0，权重 MIT，用到的其他项目见 `NOTICE`。

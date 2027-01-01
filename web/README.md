@@ -4,7 +4,7 @@ The network on WebGPU: a TypeScript library, the package for npm, and a page tha
 
 |                  |                                                                                                                                                                                                                                                  |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/rife.ts`    | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick`                                                                                           |
+| `src/rife.ts`    | the network on a device, for one size of video: `Rife.open`, `prepare(level)`, `take(frame, level)`, `interpolate(a, b, t, level)`, `measure`, `find`, `pick`                                                                                    |
 | `src/player.ts`  | `play({ video, canvas, model, plan })`: a `<video>` with new frames on a canvas over it, the sound in time with the picture: what the page does of it; `src/drawing.ts` computes and draws, in the page or in a worker (`src/drawing_worker.ts`) |
 | `src/device.ts`  | `rates(adapter)`, and `src/facts.ts` `describe(adapter)`: for the page "This device" of RIFE Kit, with the names of `device.describe` and `device.rates`                                                                                         |
 | `src/index.ts`   | what the package for npm offers to all programs (`npm/README.md`); `src/between.ts` is the network for two pictures of a page                                                                                                                    |
@@ -18,11 +18,11 @@ The network on WebGPU: a TypeScript library, the package for npm, and a page tha
 | `src/gpu.ts`     | opens a device that gives its memory back, and says whether it is lost or full                                                                                                                                                                   |
 | `demo/`          | the page: choose a video and a model file                                                                                                                                                                                                        |
 
-**One plan, one set of kernels.** `src/engine/webgpu/plan.cpp` compiles `network.cpp`, `weights.cpp` and the model file reader of the Vulkan engine to WebAssembly (130 KB), with a class `Vulkan` that only writes down
+**One plan, one set of kernels.** `src/engine/webgpu/plan.cpp` compiles `network.cpp`, `weights.cpp` and the model file reader of the Vulkan engine to WebAssembly ([size](../docs/numbers.md#sizes-mb)), with a class `Vulkan` that only writes down
 which buffers, images and launches it is asked for; `src/plan.ts` reads that list and `src/rife.ts` makes WebGPU objects of it. The kernels are those of `src/engine/shaders`, translated to WGSL by Slang when this
 folder is built. What a launch reads, its tiling and the choice of the level are therefore decided in one place for both APIs.
 
-**Networks that see RGB** (`rife.input` in `docs/model_file.md`) run too. The kernels that read pictures into them are a file of their own, `rgb.js` (495 KB, 44 KB compressed; `kernels.js` has 3.4 MB, 315 KB compressed), which `Rife.open` loads for
+**Networks that see RGB** (`rife.input` in `docs/model_file.md`) run too. The kernels that read pictures into them are a file of their own, `rgb.js`, which `Rife.open` loads for
 such a model only. RIFE Kit in a browser lists only the enhanced model.
 
 New frames over a `<video>` whose metadata is loaded, on a `<canvas>` that lies over it:

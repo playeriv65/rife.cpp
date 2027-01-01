@@ -11,7 +11,7 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 下载
 
-**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64、ARM64）、Linux（x64、ARM64）和 Android（arm64）；0.2.3 之后的版本还支持 Apple 处理器的 [macOS](#macos)。
+**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64、ARM64）、Linux（x64、ARM64）、Android（arm64）和 Apple 芯片的 [macOS](#macos)。
 
 | 文件 | |
 |---|---|
@@ -127,7 +127,7 @@ GPU 驱动更新到较新的版本即可。没有可用的 GPU 时由处理器�
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(rifecpp GIT_REPOSITORY https://github.com/playeriv65/rife.cpp GIT_TAG v0.2.3 GIT_SHALLOW TRUE)
+FetchContent_Declare(rifecpp GIT_REPOSITORY https://github.com/playeriv65/rife.cpp GIT_TAG v0.2.4 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(rifecpp)
 target_link_libraries(app PRIVATE rifecpp::rifecpp)
 ```
@@ -169,7 +169,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 ## macOS
 
-0.2.3 之后的版本提供 Apple 处理器 Mac 的命令行程序 `rife`、C 库和 Python 包，用 Metal 计算。程序和 Python 包[也带 Vulkan 引擎](docs/metal.md#vulkan-on-a-mac)。2026-12-31 在 GitHub 的虚拟 Mac（M1，macOS 15 和 26）上测试通过。编译时的最低目标是 macOS 13。
+Apple 芯片 Mac 上的命令行程序 `rife`、C 库和 Python 包都用 Metal 计算。程序和 Python 包[也带 Vulkan 引擎](docs/metal.md#vulkan-on-a-mac)。2026-12-31 在 GitHub 的虚拟 Mac（M1，macOS 15 和 26）上测试通过。编译时的最低目标是 macOS 13。
 
 下载的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl` 和 `tar` 下载解压的可以直接运行；浏览器下载的程序会被系统拦下：执行 `xattr -dr com.apple.quarantine <文件夹>`，或在“系统设置 > 隐私与安全性”里允许。
 
@@ -188,7 +188,7 @@ cmake --build build --config Release --parallel 8
 
 ## 许可证
 
-Apache-2.0。两个模型的权重是 MIT，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。
+Apache-2.0。VapourSynth 插件、内置引擎、mpv-lazy 脚本及其源码也可选 GPL-2.0-or-later。Windows 运行库例外见 [NOTICE](NOTICE)。两个模型的权重是 MIT，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。
 
 ## 致谢
 

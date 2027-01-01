@@ -111,6 +111,13 @@ def document(file, created):
     ]  # fmt: skip
     ours = part('SPDXRef-file', 'rife.cpp', 'Apache-2.0', package.REPOSITORY, versionInfo=package.version(), packageFileName=file.name,
                 checksums=[{'algorithm': 'SHA256', 'checksumValue': sha}])  # fmt: skip
+    if 'VapourSynth' in found:
+        # The plugin, its built-in engine and the mpv-lazy scripts travel together, also in the Windows update.
+        choice = 'Apache-2.0 OR GPL-2.0-or-later'
+        if '-mpv-' in file.name:
+            ours['licenseDeclared'] = choice
+        elif '-update-' in file.name:
+            parts.append(part('SPDXRef-plugin', 'VapourSynth plugin', choice, package.REPOSITORY))
     if model:
         ours.update(
             name=file.name,

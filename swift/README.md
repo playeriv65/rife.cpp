@@ -1,6 +1,6 @@
 # rife.cpp for Swift
 
-New pictures between the pictures of a video, computed by the network RIFE on the GPU: [the engine for Metal](../docs/metal.md) as a Swift package, for macOS 13 and iOS 16 or later, and from the release after 0.2.3 for Mac Catalyst 16, tvOS 16 and visionOS 1. It builds in the language mode of Swift 6, with its checks of concurrency.
+New pictures between the pictures of a video, computed by the network RIFE on the GPU: [the engine for Metal](../docs/metal.md) as a Swift package, for macOS 13 and iOS 16 or later, and from 0.2.4 for Mac Catalyst 16, tvOS 16 and visionOS 1. It builds in the language mode of Swift 6, with its checks of concurrency.
 
 A film with 60 pictures a second:
 
@@ -60,10 +60,10 @@ The package has a [privacy manifest](Sources/Rife/PrivacyInfo.xcprivacy): it col
 
 ## Adding it
 
-From version 0.2.2 on, in `Package.swift` or in Xcode under File > Add Package Dependencies:
+In `Package.swift` or in Xcode under File > Add Package Dependencies:
 
 ```swift
-.package(url: "https://github.com/playeriv65/rife.cpp", from: "0.2.2")  // product "Rife" of package "rife.cpp"
+.package(url: "https://github.com/playeriv65/rife.cpp", from: "0.2.4")  // product "Rife" of package "rife.cpp"
 ```
 
 With an engine of your own, built on a Mac with Xcode, cmake and ninja, add this folder's repository as a local package:

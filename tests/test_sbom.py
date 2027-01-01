@@ -69,3 +69,21 @@ def test_the_standalone_model_keeps_its_own_license(tmp_path):
     model.write_bytes(b'GGUF')
     (entry,) = sbom.document(model, '2027-01-01T00:00:00Z')['packages']
     assert entry['licenseDeclared'] == 'MIT'
+
+
+def test_plugin_license_stays_with_the_plugin_in_an_update(tmp_path):
+    plugin = b'MZ VapourSynthPluginInit2'
+    license = 'Apache-2.0 OR GPL-2.0-or-later'
+    archive = tmp_path / 'rife.cpp-0.2.4-mpv-windows-x64.zip'
+    archive.write_bytes(zipped(rifecpp_dot_dll=plugin, models__a_dot_gguf=b'GGUF'))
+    ours, *parts = sbom.document(archive, '2027-01-01T00:00:00Z')['packages']
+    assert ours['licenseDeclared'] == license
+    licenses = {p['name']: p['licenseDeclared'] for p in parts}
+    assert licenses['Practical-RIFE'] == 'MIT'
+    assert licenses['VapourSynth'] == 'LGPL-2.1-or-later'
+
+    update = tmp_path / 'rife.cpp-0.2.4-update-windows-x64.zip'
+    update.write_bytes(zipped(rife_dot_exe=b'MZ', players__rifecpp_dot_dll=plugin, players__rife_dot_lua=b''))
+    ours, *parts = sbom.document(update, '2027-01-01T00:00:00Z')['packages']
+    assert ours['licenseDeclared'] == 'Apache-2.0'
+    assert {p['name']: p['licenseDeclared'] for p in parts}['VapourSynth plugin'] == license

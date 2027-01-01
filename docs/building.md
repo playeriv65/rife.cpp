@@ -5,7 +5,7 @@ By default CMake downloads what the computer does not have and checks each file 
 | what | variable | | where from |
 |---|---|---|---|
 | Slang 2026.24.2, this version and no other: another one makes other kernels | `RIFE_SLANGC`, the file `slangc` | always | [its release](https://github.com/shader-slang/slang/releases/tag/v2026.24.2), or built from that tag; Apache-2.0 with LLVM exception. Debian and Fedora have no package of it (2026-12-31) |
-| Vulkan-Headers 1.4.341 or later | `RIFE_VULKAN_HEADERS`, the folder `include` | always | the system or [Khronos](https://github.com/KhronosGroup/Vulkan-Headers). Those of Debian 13 (1.4.309) are too old |
+| Vulkan-Headers 1.4.370 or later | `RIFE_VULKAN_HEADERS`, the folder `include` | always | the system or [Khronos](https://github.com/KhronosGroup/Vulkan-Headers). Those of Debian 13 (1.4.309) are too old |
 | stb_image, stb_image_write | `RIFE_STB_INCLUDE`, their folder | the program `rife` | Debian: `libstb-dev`, `/usr/include/stb` |
 | libwebp | `RIFE_SYSTEM_WEBP=ON`, found by pkg-config | the program `rife` | Debian: `libwebp-dev` |
 | LLVM 23.1.6 for Hexagon | `RIFE_HEXAGON_LLVM` | `-DRIFE_HEXAGON=ON` | [github.com/qualcomm/toolchain_for_hexagon](https://github.com/qualcomm/toolchain_for_hexagon) |
@@ -14,7 +14,7 @@ By default CMake downloads what the computer does not have and checks each file 
 
 The source holds no compiled code: the kernels are compiled from `src/engine/shaders/*.slang` during the build, the program for the DSP from `src/engine/vulkan/hexagon/dsp`, and there is no `gradle-wrapper.jar`.
 
-The model is data, and no build needs it: the library opens the file that it is given. `rife-4.25-lite-enhanced-20261223.gguf` (11 MB, MIT, copyright by hzwer, fine-tuned by us) is a separate file in the [release](https://github.com/playeriv65/rife.cpp/releases/latest). Pass its path in `rife_options.model`. Its size and SHA-256 are in [models/models.json](../models/models.json). A package can bring it as data of its own.
+The C library opens the file you give it. Building a Python wheel also requires the model at build time (see [the Python README](../python/README.md)). `rife-4.25-lite-enhanced-20261223.gguf` (11 MB, MIT, copyright by hzwer, fine-tuned by us) is a separate file in the [release](https://github.com/playeriv65/rife.cpp/releases/latest). Pass its path in `rife_options.model`. Its size and SHA-256 are in [models/models.json](../models/models.json). A package can bring it as data of its own.
 
 ## Linux packager
 
@@ -28,7 +28,7 @@ cmake --install build --component library --prefix /usr    # header, librife.so,
 cmake --install build --component program --prefix /usr/libexec/rife   # the program `rife`, one file
 ```
 
-At run time `rife` needs the Vulkan loader, and ffmpeg for video files.
+At run time, the GPU needs the Vulkan loader. The [processor engine](cpu.md) works without it. Video files need ffmpeg.
 
 ## Android library (AAR)
 

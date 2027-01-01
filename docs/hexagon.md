@@ -3,7 +3,7 @@
 An Android build with `-DRIFE_HEXAGON=ON` (on Linux x86-64; CMake downloads the compiler for the DSP, 195 MB, 510 MB unpacked, or takes the one at `RIFE_HEXAGON_LLVM`) computes the network's convolutions on the compute DSP and samples on the GPU: luma picture, inputs of the blocks (that of
 block 4 with its first convolution), output frame. The library tries the program matching the device and checks its output before use. Without the option nothing of
 this is compiled. It computes networks of the present structure ([model_file.md](model_file.md)): features at half resolution, a block 4 with an image stem and its flow and mask on the grid of its
-ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run on the GPU alone. Each `librife_dsp_v*.so` from the build directory goes into the folder of the library, an app also needs
+ResConvs, any number of ResConvs up to 8, inputs from means or not. Others run on the GPU alone. `librife.so` and `librife_program.so` support Android devices with 16 KB pages. The DSP loader uses 4 KB pages for `librife_dsp_v*.so` (see `cmake/hexagon.cmake`). Put these files beside the library. An app also needs
 `<uses-native-library android:name="libcdsprpc.so" android:required="false"/>`. Code: `src/engine/vulkan/hexagon`, the program for the DSP in `dsp/`. Written for and measured on the OnePlus 15
 (SM8850, Hexagon v81, Adreno 840); the DSP library runs in an unsigned process, no root. First version, probes and the attempt to do everything on the DSP: repository RIFE, branch `task/hexagon`,
 docs/hexagon.md.
@@ -121,7 +121,7 @@ like one without, with the lines of [NOTICE](../NOTICE). GitHub can build it too
 
 | part | what of it is in the package | license |
 |---|---|---|
-| [LLVM 23.1.6 for Hexagon](https://github.com/qualcomm/toolchain_for_hexagon/releases/tag/23.1.6), built and published by Qualcomm: clang, lld, compiler-rt, headers of picolibc | the division and copy routines of compiler-rt | Apache-2.0 with LLVM Exceptions; picolibc: BSD and similar, only declarations are used |
+| [LLVM 23.1.6 for Hexagon](https://github.com/qualcomm/toolchain_for_hexagon/releases/tag/v23.1.6), built and published by Qualcomm: clang, lld, compiler-rt, headers of picolibc | the division and copy routines of compiler-rt | Apache-2.0 with LLVM Exceptions; picolibc: BSD and similar, only declarations are used |
 | [fastrpc cee3789](https://github.com/qualcomm/fastrpc/tree/cee3789f0dad7238908acf3c6fded7d17a71ba6a), `inc/`: the interface of `libcdsprpc.so`, error numbers, log messages | types and macros | BSD-3-Clause |
 | `dsp/calls.h`, `dsp/main.c`: the calls between library and DSP | instead of code that `qaic` would generate | ours |
 | `dsp/firmware.h`: the functions of the phone's DSP software that are called | declarations | ours, from the sources below |

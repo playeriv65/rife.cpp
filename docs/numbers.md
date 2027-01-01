@@ -3,7 +3,7 @@
 The one place for every size, time and power that we tell others. READMEs, release notes, the site and texts for other projects take their figures from here; `tests/test_numbers.py` fails where one of them has another.
 A new measurement replaces its row. There is one value for one thing and no history: older ones are in git.
 
-The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original weights" (RIFE 4.25 lite by hzwer, `rife-4.25-lite`). A level is the most lines that the network sees and how many of its blocks run ([levels.md](levels.md)): `quality` is `720-5`, `balanced` `720-4`, `smooth` `360-4`.
+The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original weights" (RIFE 4.25 lite by hzwer, `rife-4.25-lite`). A level is the most lines that the network sees and how many of its blocks run ([levels.md](levels.md)). At 1080p without a speed test, `quality` is `720-5`, `balanced` `720-4`, `smooth` `360-4`.
 At full speed, FPS counts finished new frames divided by the wall time from the start of the first frame to completion of the last, including gaps between calls. P99 is in milliseconds. 99% of calls finish within that time.
 For playback we measure the extra watts used by interpolation at the requested pace, with no late outputs.
 
@@ -11,14 +11,14 @@ For playback we measure the extra watts used by interpolation at the requested p
 
 1 MB is 1,000,000 bytes. `gh workflow run release.yml` builds the files and prints the packages; it publishes nothing unless `draft` is set. Sizes of RIFE Kit: [its docs](https://github.com/playeriv65/rife-kit/blob/main/docs/numbers.md).
 
-Local 0.2.4 packages, 2027-01-01, built with Zig 0.17.1 and stripped. Windows here uses MinGW. The release workflow uses MSVC or ClangCL on Windows.
+Local 0.2.4 packages from `c7a2f28`, 2027-01-01, built with Zig 0.17.1 and stripped. Windows here uses MinGW. The release workflow uses MSVC or ClangCL on Windows.
 
 | engine | Windows x64 | Windows ARM64 | Linux x64 | Linux ARM64 |
 |---|---:|---:|---:|---:|
 | engine: `rife.dll`, `librife.so` | 2.6 | 2.4 | 2.2 | 2.1 |
-| engine for CUDA | 3.2 | - | 2.8 | - |
-| program `rife` with the engine in it | 4.3 | 3.8 | 3.7 | 3.3 |
-| plugin for VapourSynth with the engine in it | 2.7 | - | 2.2 | 2.2 |
+| engine for CUDA | 3.3 | - | 2.8 | - |
+| program `rife` with the engine in it | 4.3 | 3.7 | 3.7 | 3.3 |
+| plugin for VapourSynth with the engine in it | 2.7 | - | 2.3 | 2.2 |
 | download: program, with model | 12.8 | 12.6 | 12.5 | 12.4 |
 | download: library, without model | 1.6 | 1.5 | 1.4 | 1.3 |
 | download: CUDA engine | 2.0 | - | 1.8 | - |
@@ -27,6 +27,8 @@ Local 0.2.4 packages, 2027-01-01, built with Zig 0.17.1 and stripped. Windows he
 
 | other files | size | commit | date |
 |---|---:|---|---|
+| Android: `rife-android.aar`, three processors, without a model | 2.8 | c7a2f28 | 2027-01-01 |
+| Browser: npm package without a model | 0.84 | c7a2f28 | 2027-01-01 |
 | model RIFE 4.25 lite enhanced | 11.2 | | 2026-12-23 |
 | model RIFE 4.25 lite, original weights | 11.3 | | 2026-12-30 |
 | Android arm64, download: program and C library, with the program for the NPU, without a model | 3.9 | 0.2.4 | 2027-01-01 |
@@ -35,6 +37,14 @@ Local 0.2.4 packages, 2027-01-01, built with Zig 0.17.1 and stripped. Windows he
 | macOS: `librife.dylib` with Metal | 1.4 | c8f13a7 | 2026-12-30 |
 | macOS: program `rife` with Metal | 2.9 | c8f13a7 | 2026-12-30 |
 | macOS: `librife-vulkan.dylib`, a file of its own that others can leave out | 1.7 | c8f13a7 | 2026-12-30 |
+
+Browser build from `web/dist`, 2027-01-01, `c7a2f28`. Sizes before and after gzip -9, in decimal MB. The npm package stores the kernels as JSON.
+
+| file | MB | gzip MB |
+|---|---:|---:|
+| `plan.wasm` | 0.242 | 0.103 |
+| `kernels.js` | 3.377 | 0.316 |
+| `rgb.js` | 0.488 | 0.044 |
 
 ## Full speed (FPS)
 

@@ -11,7 +11,7 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64) and Android (arm64); from the release after 0.2.3 also for [macOS](#macos) on Apple processors.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64), Android (arm64) and [macOS](#macos) on Apple processors.
 
 | file | |
 |---|---|
@@ -129,7 +129,7 @@ The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RI
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(rifecpp GIT_REPOSITORY https://github.com/playeriv65/rife.cpp GIT_TAG v0.2.3 GIT_SHALLOW TRUE)
+FetchContent_Declare(rifecpp GIT_REPOSITORY https://github.com/playeriv65/rife.cpp GIT_TAG v0.2.4 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(rifecpp)
 target_link_libraries(app PRIVATE rifecpp::rifecpp)
 ```
@@ -171,7 +171,7 @@ Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/ho
 
 ## macOS
 
-From the release after 0.2.3: the program `rife`, the C library and the Python package for Macs with an Apple processor use Metal. The program and the Python package also include [Vulkan](docs/metal.md#vulkan-on-a-mac). Tested on virtual Macs of GitHub (M1, macOS 15 and 26) on 2026-12-31. The deployment target is macOS 13.
+The program `rife`, the C library and the Python package for Macs with an Apple processor use Metal. The program and the Python package also include [Vulkan](docs/metal.md#vulkan-on-a-mac). Tested on virtual Macs of GitHub (M1, macOS 15 and 26) on 2026-12-31. The deployment target is macOS 13.
 
 The downloads are not notarised by Apple. What `pip`, or `curl` and `tar` in a terminal, bring runs as it is. After a download with a browser macOS refuses to open the program: take the mark off with `xattr -dr com.apple.quarantine <folder>`, or allow it in System Settings, Privacy & Security.
 
@@ -190,7 +190,7 @@ cmake --build build --config Release --parallel 8
 
 ## License
 
-Apache-2.0. The weights of both models are MIT, copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).
+Apache-2.0. You may also use the VapourSynth plugin, its built-in engine, the mpv-lazy scripts and their source code under GPL-2.0-or-later. See [NOTICE](NOTICE) for the Windows runtime exception. The weights of both models are MIT, copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).
 
 ## Thanks
 

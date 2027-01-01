@@ -37,7 +37,7 @@ await between.close();
 
 ## The library
 
-Windows x64 and ARM64, Linux x64 and ARM64 (glibc 2.28 or later), Android ARM64 (Android 12 or later) and, from the release after 0.2.3, macOS 13 or later on Apple processors and iOS 16 or later (devices, and the simulator on Apple processors): the build downloads the one of the release and checks its SHA-256. An app also builds for other targets; there `devices()` and `Interpolator` throw an `UnsupportedError`. For a library of your own, name the file in the `pubspec.yaml` of the app:
+Windows x64 and ARM64, Linux x64 and ARM64 (glibc 2.28 or later), Android ARM64 (Android 12 or later) and, from 0.2.4, macOS 13 or later on Apple processors and iOS 16 or later (devices, and the simulator on Apple processors): the build downloads the one of the release and checks its SHA-256. An app also builds for other targets; there `devices()` and `Interpolator` throw an `UnsupportedError`. For a library of your own, use a build from the same sources as the Dart bindings. Name the file in the `pubspec.yaml` of the app:
 
 ```yaml
 hooks:
