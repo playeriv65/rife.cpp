@@ -61,6 +61,14 @@ std::vector<int> parity_taps(const Map& x) {  // of a `last`
   return off;
 }
 
+// A 10 x 32 residual group intermittently produced corrupt tiles on Adreno 730. Keep groups at powers of two up to 256 lanes.
+constexpr int residual_width(int across, int parts) {
+  int width = 1;
+  while (2 * width <= across && 2 * width * parts <= 256) width *= 2;
+  return width;
+}
+static_assert(residual_width(10, 32) == 8 && residual_width(16, 32) == 8 && residual_width(5, 16) == 4);
+
 int half_at(size_t bytes) { return static_cast<int>(bytes / 2); }  // in fp16 values
 
 }  // namespace
@@ -822,8 +830,11 @@ void Network::plain(Program& p, const std::string& mode, const std::string& role
   while (parts > 1 &&
          (across * parts > vk.d.group_lanes || static_cast<size_t>(across) * parts * kRows * CO * (wide || !vk.d.fp16 ? 4 : 2) > vk.d.group_memory))
     parts /= 2;
+  // Apply this after tuning and the device limits so that the partition of the sum stays exactly the same.
+  const bool residual = mode == "res";
+  if (residual) across = residual_width(across, parts);
   // Tiles of outputs that read the same pixels. AMD's waves load a filter once for all lanes, if the group has only one tile and the lanes do not share it
-  for (int i = 2; (parts > 1 || pointers || texels) && across * parts * i <= 128; ++i)
+  for (int i = 2; (parts > 1 || pointers || texels) && across * parts * i <= 128; i += residual ? i : 1)
     if (tiles % i == 0) outs = i;
   const std::string filter = name + ".plain" + std::to_string(r.size());
   const auto pack = [&] { return plain_filter(weights.layer(name), r, CO, vk.d.fp16 && !wide); };
