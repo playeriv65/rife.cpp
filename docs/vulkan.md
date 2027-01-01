@@ -242,7 +242,10 @@ The table is in [numbers.md](numbers.md#beside-other-engines-ms).
 The maps that kernels write through a buffer and read as an image over the same memory (`Vulkan::images`) are zeroed through the buffer, never with `vkCmdClearColorImage`. After such a clear an L40S shows the image as
 cleared, whatever is written through the buffer: nearly every map is zero when it is read, and the picture plain grey. On an H100 most such images differ from their buffers too, in half to three quarters of
 the texels (driver 580.196.11). On both, leaving out the clear cures it, and barriers, another queue or an allocation of its own do not.
-The validation layer (synchronisation, GPU-assisted; on Blackwell) reports only the strips of the output frame, which write different rows of one buffer at once.
+
+On Adreno 730, 14 of 100 starts gave wrong pictures with overlapping dispatches. An execution dependency alone still gave wrong pictures.
+With a compute memory barrier after every dispatch, all 101 starts and 300 frames passed. The plain kernels on non-discrete GPUs use this barrier.
+Matrix kernels and discrete GPUs keep the overlap between independent dispatches. Timestamps group independent launches together in both cases.
 
 ## Without a matrix unit
 

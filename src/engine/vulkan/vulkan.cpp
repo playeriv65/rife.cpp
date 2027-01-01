@@ -1462,7 +1462,8 @@ void Vulkan::dispatch(VkCommandBuffer c, const Launch& l) const {
   CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe->layout, 0, 1, &l.set, 0, nullptr);
   if (!l.args.empty()) CmdPushConstants(c, l.pipe->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(l.args.size()), l.args.data());
   CmdDispatch(c, l.groups[0], l.groups[1], l.groups[2]);
-  if (l.parallel) return;
+  // On Adreno 730, 14 of 100 starts gave wrong pictures with overlap, 0 of 101 with a memory barrier after every dispatch.
+  if (l.parallel && (!d.plain || d.kind == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)) return;
   const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
   CmdPipelineBarrier(c, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
 }
