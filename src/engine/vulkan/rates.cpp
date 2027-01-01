@@ -1,10 +1,23 @@
 #include "rates.h"
 
 #include <algorithm>
+#include <array>
+#include <map>
+#include <mutex>
 
 #include "../../core/failure.h"
+#include "network.h"
 
 namespace {
+
+constexpr bool prefer_tiles(const std::array<double, 3>& rows, const std::array<double, 3>& tiled) {
+  int wins = 0;
+  for (size_t i = 0; i < rows.size(); ++i) wins += tiled[i] < rows[i];
+  return wins >= 2;
+}
+static_assert(!prefer_tiles({1, 1, 4}, {2, 2, 2}));
+static_assert(prefer_tiles({2, 2, 2}, {1, 1, 4}));
+static_assert(!prefer_tiles({1, 1, 1}, {1, 1, 1}));
 
 std::vector<uint16_t> noise(size_t n) {
   std::vector<uint16_t> v(n);
@@ -14,6 +27,54 @@ std::vector<uint16_t> noise(size_t n) {
 }
 
 }  // namespace
+
+// Time writing one luma plane and sampling two, once per device. Use a strip of
+// a 4K picture. Narrower rows can hide the cost of sampling two frames.
+bool Rates::tiled_coefficients(Vulkan& vk) {
+  using namespace kernel_arguments;
+  static std::mutex lock;
+  static std::map<std::string, bool> choices;
+  const std::lock_guard<std::mutex> held(lock);
+  if (const auto it = choices.find(vk.d.uuid); it != choices.end()) return it->second;
+
+  constexpr int w = 3840, h = 384;
+  const auto linear = vk.sampler(Vulkan::LINEAR);
+  const Img input = vk.image(w, h, VK_FORMAT_R8_UNORM, 1);
+  const Buf scratch = vk.buffer(w * h, false, false);
+  const auto data = noise(w * h / 2);
+  vk.upload(scratch, data.data(), w * h);
+  vk.run([&](VkCommandBuffer c) { vk.copy(c, scratch, 0, input); });
+  const Bind source(input, linear);
+  const Bind zero(vk.image(1, 1, VK_FORMAT_R16_SFLOAT, 2), linear);
+  OutputArgs out = {};
+  out.h = h, out.w = w, out.pitch = w / 4, out.codes = 255;
+  out.inv = {1.f / w, 1.f / h}, out.size = {w, h}, out.sub = {1, 1};
+  out.flow.to_net = {1, 1}, out.flow.last = 1, out.flow.t = 0.5f;
+  const Kernel output("output", {0, 0, 0, BSPLINE, 4, 1, 0}, Frames::output_lanes(vk));
+  const auto trial = [&](bool tiled) {
+    const auto plane = [&](Img& image) {
+      Buf buffer;
+      image = tiled ? vk.image(w, h, VK_FORMAT_R16_SFLOAT, 2) : vk.images(w, h, {{VK_FORMAT_R16_SFLOAT, 2}}, &buffer)[0];
+      const CoefficientArgs args = {h, w, static_cast<int>(image.pitch / 8), 1.f};
+      return vk.launch(tiled ? "coefficients_1_image" : "coefficients_1", "", {source, source, source, tiled ? Bind(image) : Bind(buffer)}, args,
+                       ::tiles(w, COEFFICIENTS_W), ::tiles(h, COEFFICIENTS_H));
+    };
+    Img previous, image;
+    vk.run(Program{plane(previous)});
+    const auto write = plane(image);
+    const Bind a(image, linear), b(previous, linear);
+    const auto read = vk.launch(output, "", {scratch, zero, a, a, a, b, b, b, zero, zero, zero, zero, zero, zero}, out, w / 64, h / 8);
+    return Timed(vk, {write, read}, 2);
+  };
+  auto rows = trial(false), tiles = trial(true);
+  rows.ms(), tiles.ms();
+  std::array<double, 3> a{}, b{};
+  for (size_t i = 0; i < a.size(); ++i) {
+    a[i] = rows.ms();
+    b[i] = tiles.ms();
+  }
+  return choices[vk.d.uuid] = prefer_tiles(a, b);
+}
 
 Rates::Rates(Vulkan& vulkan, bool warm)
     : vk(vulkan),

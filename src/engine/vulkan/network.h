@@ -65,6 +65,7 @@ class Frames {
   bool scaled() const { return !(plane[0].given == plane[0].size); }
   Program scale(int s, int chroma_location);
   Program prepare(int s);
+  static int output_lanes(const Vulkan& vk);
   static std::string sized(const char* kernel, int bytes);                                           // its name for samples of so many bytes
   kernel_arguments::PackArgs pack_args(int pitch) const;                                             // for `pack`, with so many words per row
   const Program& pack(int sample, const Buf& to);                                                    // `output` with the samples of a pixel side by side

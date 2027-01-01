@@ -10,6 +10,9 @@
 
 #include "../../core/compare.h"
 #include "../../core/failure.h"
+#if !defined(__EMSCRIPTEN__) && !defined(RIFE_CUDA) && !defined(RIFE_METAL)
+#include "rates.h"
+#endif
 
 using namespace kernel_arguments;
 
@@ -103,16 +106,16 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
     words += static_cast<size_t>(p.row_words) * p.size.h, bytes += static_cast<size_t>(p.given.w) * p.given.h * sample;
     for (Slot& s : slot) s.plane[i] = vk.image(p.size.w, p.size.h, format, sample);
   }
+#if defined(__EMSCRIPTEN__) || defined(RIFE_CUDA) || defined(RIFE_METAL)
+  constexpr bool use_tiles = false;
+#else
+  const bool use_tiles = filter == Model::BSPLINE && (!(v.subsample_x && v.subsample_y) || (vk.filters(half, Vulkan::LINEAR) && Rates::tiled_coefficients(vk)));
+#endif
   for (int i = 0; i < 3 && filter == Model::BSPLINE; i += together(i)) {
     const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
     const VkFormat coefficients = formats[together(i) - 1];
     const int texel = 1 << together(i), h = plane[i].size.h, w = plane[i].size.w;
-    // The output samples the neighbourhood of every pixel in both frames, so it uses the whole blocks of the driver's tiling.
-#if defined(__EMSCRIPTEN__) || defined(RIFE_CUDA) || defined(RIFE_METAL)
-    constexpr bool tiled = false;
-#else
-    const bool tiled = vk.filters(coefficients, Vulkan::LINEAR);
-#endif
+    const bool tiled = use_tiles && vk.filters(coefficients, Vulkan::LINEAR);
     for (Slot& s : slot)
       s.coefficients[i] = tiled ? vk.image(w, h, coefficients, texel) : vk.images(w, h, {{coefficients, texel}}, &s.coefficients_memory[i])[0];
   }
@@ -1320,6 +1323,9 @@ void Network::correct(Program& p, int last, int slot0, int slot1) {
   }
 }
 
+// One row per wave for the two sets of B-spline samples. The 16 x 8 group needs eight such waves.
+int Frames::output_lanes(const Vulkan& vk) { return vk.d.sets_lanes && vk.d.least_lanes <= 16 && vk.d.most_lanes >= 16 && vk.d.most_waves >= 8 ? 16 : 0; }
+
 // The planes of the output frame, those of the same size in one launch. Those of another size take turns with them, kRows of the frame at a time: flow and mask
 // are then still in the cache (docs/vulkan.md). A negative cut takes each plane whole.
 void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, int columns) {
@@ -1335,9 +1341,7 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, in
     constants.insert(constants.end(), {filter, 4 / plane.bytes, count, shown.moved});
     a.h = plane.size.h, a.w = plane.size.w;
     const int words = columns ? std::min(plane.row_words, ::tiles(::tiles(columns, 1 << plane.sub_x), 4 / plane.bytes)) : plane.row_words;
-    // One row per wave for the two sets of B-spline samples. The 16 x 8 group needs eight such waves.
-    const int lanes =
-        filter == kernel_arguments::BSPLINE && vk.d.sets_lanes && vk.d.least_lanes <= 16 && vk.d.most_lanes >= 16 && vk.d.most_waves >= 8 ? 16 : 0;
+    const int lanes = filter == kernel_arguments::BSPLINE ? Frames::output_lanes(vk) : 0;
     whole.emplace_back(vk.launch(Kernel("output", constants, lanes), "output frame", binds, a, ::tiles(words, 16)), &plane);
     whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }

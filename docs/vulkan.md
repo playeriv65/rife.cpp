@@ -9,7 +9,9 @@
   15 inputs fit into the 16 channels of the first block, 28 take 32 instead of 24. The convolutions that follow are the same for both inputs.
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep
   their place relative to the luma. The model file names the filter. For the cubic B-spline `coefficients.slang` prepares every new frame, and four bilinear samples make one of its 16 taps.
-  Each output pixel samples a neighbourhood in both frames. Vulkan writes directly to optimally tiled images when the format supports linear filtering.
+  Each output pixel samples a neighbourhood in both frames. Tiling can make these reads cheaper, but rows let the writer store four texels at once.
+  For 4:2:0 Vulkan times a luma coefficient pass and a two-frame B-spline output together on first use per device in the process.
+  It uses tiled images if they win at least two of three pairs of GPU timings. Other formats keep the tiled layout. Both require linear filtering for tiling.
   The 16×8 output group requests one 16-lane subgroup per row when the device can set this size and run eight such subgroups together.
   With 4K 480-4 (8-bit 4:4:4, 5 s warm-up and 5 s measured in turns), tiling at 16 lanes reduced frame time on the Arc 140V with plain convolutions from 12.26 to 6.24 ms.
   On tiled images there, requesting 16 lanes reduced output from 2.24 to 1.74 ms. On the Quadro RTX 6000 with matrix steps, tiling took frame time from 1.81 to 1.85 ms
