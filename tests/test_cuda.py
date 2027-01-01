@@ -78,6 +78,28 @@ def test_an_error_of_the_second_library(both, small_model):
         Library(both, 'cuda').open(small_model, Video(*VIDEO), gpu=7)
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='tests ELF symbol binding')
+def test_cuda_opens_when_the_main_library_is_global(both, small_model):
+    script = f"""
+import ctypes
+import resource
+import sys
+
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+sys.path.insert(0, {str(ROOT / 'python')!r})
+from rife.library import Library, Video
+
+path = {str(both)!r}
+ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
+with Library(path, 'cuda').open({str(small_model)!r}, Video{VIDEO}):
+    pass
+"""
+    result = subprocess.run(
+        [sys.executable, '-X', 'faulthandler', '-c', script], capture_output=True, text=True, timeout=30
+    )
+    assert result.returncode == 0, result.stderr
+
+
 class OnCard(torch.Tensor):
     """In the memory of the computer, where the stand-in can read it, and says that it is on a GPU"""
 
