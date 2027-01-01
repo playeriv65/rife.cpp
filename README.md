@@ -90,6 +90,8 @@ The new frames are not bit for bit those of the original PyTorch code:
 
 ## Tested on
 
+[Devices](docs/devices.md): where rife.cpp has run, with which engine, and the limits.
+
 | device | pictures compared with PyTorch | date |
 |---|---|---|
 | Quadro RTX 6000, Tesla V100, A40, L40S, RTX PRO 6000 (Blackwell), Linux | right | 2026-12-30 |

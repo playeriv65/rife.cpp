@@ -78,6 +78,17 @@ The same on a Radeon 780M under Windows, beside 15.5 ms with rife.cpp:
 
 `python tools/speed_pictures.py` draws the pictures of the READMEs from the table of the Quadro and the one above.
 
+## Beside Frelio at 1080p, 24 to 60 frames per second (ms)
+
+Time per source frame on an RTX PRO 6000 Blackwell Server Edition under Linux, 8-bit 4:2:0. Both engines make two new frames, at 0.4 and 0.8. They use different models. At `quality` rife.cpp runs the network once for both frames.
+
+| engine | model | GPU | whole call | where the frames go in the whole call | date |
+|---|---|---:|---:|---|---|
+| Frelio 0.5.0, CUDA (libaji 0bfa0d8) | RIFE 4.25 | 2.96 | 3.31 | Source from the computer's memory, new frames stay on the card for Frelio's renderer | 2026-12-30 |
+| rife.cpp 42eebae, Vulkan | RIFE 4.25 lite enhanced (20261223), `quality` (720/4) | 0.60 | 1.62 | Computer's memory in and out | 2026-12-30 |
+
+For GPU time the frames stayed on the card in both cases. Other programs were using the card. Only undisturbed frames count in the means (times within 5% of the first percentile). For Frelio we timed the two new frames separately and added the times.
+
 ## In use (ms)
 
 | what | device | mean / P99 | commit | date |
@@ -144,3 +155,12 @@ From opening the library to the first new 1080p frame. The driver compiles the k
 | what | whole phone | commit | date |
 |---|---:|---|---|
 | OnePlus 15, RIFE Kit's player, 1080p from 24 to 60, `720/4`, GPU and DSP, on battery | 2.0 | 048cbdb | 2026-12-29 |
+
+Interpolation alone at the pace of a player: 1080p, 24 to 60 frames per second, 48 new frames a second, conversion of colours and transfers included, nothing late. Board power of a Quadro RTX 6000 under Linux from its own energy counter, 30 s after 15 s, mean of two rounds that differ by 2 W at most. Without decoding and drawing, which a player adds to both.
+
+| VapourSynth, 24 to 60 frames per second, 1080p | whole card | version | date |
+|---|---:|---|---|
+| the film alone, no new frames | 30 | | 2027-01-01 |
+| rife.cpp, `realtime=0.7` | 39 | 0.2.3 | 2027-01-01 |
+| rife.cpp, original weights, `all/4` | 44 | 0.2.3 | 2027-01-01 |
+| TensorRT (vs-mlrt 15.16, two streams), original weights | 211 | 10.13 | 2027-01-01 |
