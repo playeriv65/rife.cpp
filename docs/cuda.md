@@ -4,10 +4,18 @@ The same network with the same model files, levels and options as [the one for V
 
 | | |
 |---|---|
-| ask for it | C: `rife_options.backend = "cuda"`; program: `backend=cuda`; Python: `rife.Interpolator(backend='cuda')`; ComfyUI: `backend` of the node. The plugin for VapourSynth and the players use Vulkan |
+| ask for it | C: `rife_options.backend = "cuda"`; program: `backend=cuda`; Python: `rife.Interpolator(backend='cuda')`; ComfyUI: `backend` of the node. VapourSynth: `core.rifecpp.RIFE(clip, backend="cuda")` |
 | needed | an NVIDIA GPU from the generation Turing on (GeForce RTX 20, Quadro RTX, T4) and NVIDIA's driver; no CUDA toolkit |
-| file | `librife-cuda.so` or `rife-cuda.dll`, 2.6 and 2.4 MB, beside the library or the program. It is opened when somebody asks for CUDA; without it everything else works as before |
+| file | `librife-cuda.so` or `rife-cuda.dll` beside the library, program or plugin. It is opened when somebody asks for CUDA; without it everything else works as before |
 | compiled for | Turing (sm_75), Ampere and Ada (sm_80), Hopper (sm_90), Blackwell (sm_120). Volta has other matrix steps and runs with Vulkan |
+
+On Windows and Linux x64, take `rife.cpp-<version>-cuda-windows-x64.zip` or `rife.cpp-<version>-cuda-linux-x64.tar.gz` from the [same release](https://github.com/playeriv65/rife.cpp/releases) as the program, library or plugin. Copy the engine file from the archive to the folder of the program, shared library or plugin you use.
+
+- Program — `rife.exe` or `rife`
+- Library — `bin/rife.dll` or `lib/librife.so`
+- VapourSynth — `rifecpp.dll` or `rifecpp.so`
+
+The loader looks there first, then in the system's library search path. Replace the CUDA file whenever you update, even for a patch release. Python wheels already include it on these systems.
 
 Where CUDA cannot run, opening fails and says why: no file, no driver, no such GPU, a GPU that is too old, a file of another version. It never goes over to Vulkan by itself; only the Python package, where nobody has named a backend, looks first whether CUDA can.
 `gpu` counts the GPUs as CUDA does, without those that `CUDA_VISIBLE_DEVICES` hides; `rife device.list backend=cuda` lists them, with the same `uuid` as `rife device.list`.

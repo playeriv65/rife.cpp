@@ -5,9 +5,13 @@ import re
 import sys
 
 import pytest
-from conftest import built
+from conftest import BUILD, built
 
-FILES = pytest.mark.parametrize('name, program', [('rife', True), ('rife', False), ('rifecpp', False)])
+files = [('rife', True), ('rife', False), ('rifecpp', False)]
+cache = BUILD / 'CMakeCache.txt'
+if cache.exists() and 'RIFE_CUDA:BOOL=ON' in cache.read_text(encoding='utf-8').splitlines():
+    files.append(('rife-cuda', False))
+FILES = pytest.mark.parametrize('name, program', files)
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='for Windows')

@@ -56,7 +56,7 @@ def version():
 
 
 def ending(name):
-    return '.tar.gz' if re.search('-(linux|macos|ios)', name) else '.zip'
+    return '.tar.gz' if re.search(r'\b(linux|macos|ios)\b', name) else '.zip'
 
 
 def tag():
@@ -127,10 +127,10 @@ def add_paper(path, to):
     to.write_text(text, encoding='utf-8', newline='\n')
 
 
-def finish(folder, assets):
-    """What every package needs: the model and the papers"""
-    (folder / 'models').mkdir()
-    shutil.copy(assets / DEFAULT_MODEL, folder / 'models' / PACKED_MODEL)
+def finish(folder, assets=None):
+    if assets:
+        (folder / 'models').mkdir()
+        shutil.copy(assets / DEFAULT_MODEL, folder / 'models' / PACKED_MODEL)
     for paper in ('README.md', 'README.zh.md'):
         add_paper(ROOT / paper, folder / paper)
     for paper in ('LICENSE', 'NOTICE'):
@@ -145,8 +145,18 @@ def packages(native, system, assets, work):
             shutil.copy(ROOT / paper, library)
         return
     shutil.copytree(ROOT / 'example', library / 'example')
-    finish(library, assets)
+    finish(library)
     shutil.copytree(native / 'program', program)
+    if system == 'macos-arm64':
+        (library / 'lib/librife-vulkan.dylib').unlink()
+    if system in ('windows-x64', 'linux-x64'):
+        binary = Path('bin/rife-cuda.dll' if system == 'windows-x64' else 'lib/librife-cuda.so')
+        cuda = work / f'rife.cpp-cuda-{system}'
+        cuda.mkdir()
+        (program / binary.name).rename(cuda / binary.name)
+        (library / binary).unlink()
+        for paper in ('LICENSE', 'NOTICE'):
+            shutil.copy(ROOT / paper, cuda)
     add_paper(ROOT / 'docs/cli.md', program / 'cli.md')
     finish(program, assets)
     if system in ('macos-arm64', 'windows-arm64'):  # VapourSynth does not exist for Windows on ARM
@@ -172,7 +182,10 @@ def packages(native, system, assets, work):
 
 
 def update(native, system, work):
-    """What changes of RIFE Kit with a newer engine, and no more: `rife`, the library that our mpv opens, and what goes into the players of others"""
+    """Keep CUDA with its matching engine in the signed update, even when the previous installation had a different one.
+
+    What changes of RIFE Kit with a newer engine, and no more: `rife`, the library that our mpv opens, and what goes into the players of others
+    """
     folder = work / f'rife.cpp-update-{system}'
     shutil.copytree(native / 'program', folder)
     if system == 'windows-x64':
@@ -198,6 +211,7 @@ def build(parts, assets, work):
         if system in UPDATED:
             update(work / 'native', system, work)
         shutil.rmtree(work / 'native')
+    shutil.copy(assets / DEFAULT_MODEL, work)
     node = work / 'rife.cpp-comfyui'
     shutil.copytree(ROOT / 'comfyui', node / 'rife-cpp', ignore=shutil.ignore_patterns('__pycache__'))
     add_paper(ROOT / 'comfyui/README.md', node / 'rife-cpp/README.md')
@@ -230,7 +244,9 @@ def put(signed, work):
 def pack(parts, work, out):
     out.mkdir(parents=True, exist_ok=True)
     print('| package | MB |\n|---|---:|')
-    for folder in sorted(work.iterdir()):
+    shutil.copy(work / DEFAULT_MODEL, out)
+    print(f'| {DEFAULT_MODEL} | {(out / DEFAULT_MODEL).stat().st_size / 1e6:.1f} |')
+    for folder in sorted(p for p in work.iterdir() if p.is_dir()):
         list_files(folder)
         # The version is only in the name of the archive, not in those of what it holds
         archive(folder, folder.name.replace('rife.cpp-', f'rife.cpp-{version()}-'), out)

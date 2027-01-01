@@ -30,7 +30,7 @@ PLACES = {
     'windows-arm64': 'program/rife.exe library/bin/rife.dll',
     'linux-x64': 'program/rife program/librife-cuda.so plugin/rifecpp.so library/lib/librife.so library/lib/librife-cuda.so',
     'linux-arm64': 'program/rife plugin/rifecpp.so library/lib/librife.so',
-    'macos-arm64': 'program/rife program/librife-vulkan.dylib library/lib/librife.dylib',
+    'macos-arm64': 'program/rife program/librife-vulkan.dylib library/lib/librife.dylib library/lib/librife-vulkan.dylib',
     'ios': 'library/iphoneos/librife.dylib',
 }
 
@@ -87,6 +87,9 @@ def test_what_the_packages_hold(made):
             if (kind != 'update' or system in package.UPDATED)
             and (kind, system) not in (('mpv', 'windows-arm64'), ('mpv', 'macos-arm64'))
         ),
+        package.DEFAULT_MODEL,
+        f'rife.cpp-{ENGINE}-cuda-windows-x64.zip',
+        f'rife.cpp-{ENGINE}-cuda-linux-x64.tar.gz',
         f'rife.cpp-{ENGINE}-comfyui.zip',
         *(f'rife_cpp-{ENGINE}-py3-none-{tag}.whl' for tag in WHEELS.values()),
     }
@@ -96,14 +99,20 @@ def test_what_the_packages_hold(made):
     }
     papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', 'files.json', 'models/rife-4.25-lite-enhanced.gguf'}
     for system, own in {
-        'windows-x64.zip': {'rife.exe', 'rife-cuda.dll'},
+        'windows-x64.zip': {'rife.exe'},
         'windows-arm64.zip': {'rife.exe'},
-        'linux-x64.tar.gz': {'rife', 'librife-cuda.so'},
+        'linux-x64.tar.gz': {'rife'},
         'linux-arm64.tar.gz': {'rife'},
         'macos-arm64.tar.gz': {'rife', 'librife-vulkan.dylib'},
     }.items():
         assert inside(files[f'rife.cpp-{ENGINE}-program-{system}']) == papers | own | {'cli.md'}
     parts = {'LICENSE', 'NOTICE', 'files.json'}
+    assert files[package.DEFAULT_MODEL].read_text() == package.DEFAULT_MODEL
+    for system, end in SYSTEMS.items():
+        contents = inside(files[f'rife.cpp-{ENGINE}-library-{system}.{end}'])
+        assert not any('cuda' in name or 'vulkan.dylib' in name or name.endswith('.gguf') for name in contents)
+    for system, binary in [('windows-x64', 'rife-cuda.dll'), ('linux-x64', 'librife-cuda.so')]:
+        assert inside(files[f'rife.cpp-{ENGINE}-cuda-{system}.{SYSTEMS[system]}']) == parts | {binary}
     assert inside(files[f'rife.cpp-{ENGINE}-update-linux-x64.tar.gz']) == parts | {'rife', 'librife-cuda.so'}
     assert inside(files[f'rife.cpp-{ENGINE}-library-ios.tar.gz']) == parts | {'iphoneos/librife.dylib'}
     players = {'players/rifecpp.dll', 'players/MEMC_RIFE_VK.vpy', 'players/rife.lua'}

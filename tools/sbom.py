@@ -103,6 +103,7 @@ def document(file, created):
             **more,
         }
 
+    model = found.pop('Practical-RIFE') if file.suffix == '.gguf' else None
     sha = package.checksum(data)
     parts = [
         part(f'SPDXRef-{re.sub(r"[^A-Za-z0-9.-]", "-", c.name)}', c.name, c.license, c.source, **({'versionInfo': c.version} if c.version else {}))
@@ -110,6 +111,13 @@ def document(file, created):
     ]  # fmt: skip
     ours = part('SPDXRef-file', 'rife.cpp', 'Apache-2.0', package.REPOSITORY, versionInfo=package.version(), packageFileName=file.name,
                 checksums=[{'algorithm': 'SHA256', 'checksumValue': sha}])  # fmt: skip
+    if model:
+        ours.update(
+            name=file.name,
+            licenseDeclared=model.license,
+            downloadLocation=f'{package.REPOSITORY}/releases/download/{package.tag()}/{file.name}',
+        )
+        del ours['versionInfo']
     text = {
         'spdxVersion': 'SPDX-2.3',
         'dataLicense': 'CC0-1.0',

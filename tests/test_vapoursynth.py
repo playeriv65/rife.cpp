@@ -5,6 +5,7 @@ import gc
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -563,6 +564,39 @@ def test_a_player_that_ends_closes_the_network_first(small_model, tmp_path):
     assert lines[0] == 'open' and lines.count('close') == 1
 
 
+def test_switching_to_cuda_does_not_reuse_the_vulkan_network(tmp_path, small_model):
+    """A player can change the backend at a seek. Even a kept network must not hide a missing CUDA library."""
+    plugin = shutil.copy(built('rifecpp_stub'), tmp_path)
+    cuda = 'rife-cuda.dll' if sys.platform == 'win32' else 'librife-cuda.so'
+    script = f"""
+import shutil
+import vapoursynth as vs
+core = vs.core
+core.std.LoadPlugin({str(plugin)!r})
+clip = core.std.BlankClip(format=vs.YUV420P8, length=9)
+def run(**options):
+    core.rifecpp.RIFE(clip, model={str(small_model)!r}, **options).get_frame(1)
+run(gpu_id=0)
+for call in (lambda: run(backend='cuda'), lambda: core.rifecpp.Devices(backend='cuda')):
+    try:
+        call()
+    except vs.Error as e:
+        assert {cuda!r} in str(e), e
+    else:
+        raise AssertionError('opened without CUDA')
+shutil.copy({str(built('rife_stub_cuda'))!r}, {str(tmp_path / cuda)!r})
+assert core.rifecpp.Devices(backend='cuda') == core.rifecpp.Devices()
+run(backend='cuda')
+try:
+    run(backend='cuda', gpu_id=-1)
+except vs.Error as e:
+    assert 'GPU -1' in str(e), e
+else:
+    raise AssertionError('CUDA accepted the CPU')
+"""
+    subprocess.run([sys.executable, '-c', script], check=True)
+
+
 def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
     """What a seek in mpv does."""
     clip = video(range(4), size=(130, 170))
@@ -579,6 +613,8 @@ def test_a_new_filter_takes_over_the_network_of_the_last_one(rife, log):
         (lambda r: r(core.std.BlankClip(format=vs.GRAY8)), '4:2:0, 4:2:2, 4:4:4 or RGB'),
         (lambda r: r(video(range(2)), fps_num=20), 'higher frame rate than the clip'),
         (lambda r: r(video(range(2), DURATIONS), fps_num=60), 'variable frame rate'),
+        (lambda r: r(video(range(2)), backend='unknown'), 'backend'),
+        (lambda r: core.rifecpp.Devices(backend='unknown'), 'backend'),
         (lambda r: r(video(range(2)), gpu_id=7), 'GPU 7 does not exist'),
         (lambda r: r(video(range(2)), network_height=-1), 'not a number of lines'),
     ],

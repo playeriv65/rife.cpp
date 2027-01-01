@@ -14,7 +14,7 @@ By default CMake downloads what the computer does not have and checks each file 
 
 The source holds no compiled code: the kernels are compiled from `src/engine/shaders/*.slang` during the build, the program for the DSP from `src/engine/vulkan/hexagon/dsp`, and there is no `gradle-wrapper.jar`.
 
-The model is data, and no build needs it: the library opens the file that it is given. `rife-4.25-lite-enhanced-20261223.gguf` (11 MB, MIT, copyright by hzwer, fine-tuned by us) lies in the release [models-20261230](https://github.com/playeriv65/rife.cpp/releases/tag/models-20261230); its size and SHA-256 are in [models/models.json](../models/models.json). A package can bring it as data of its own.
+The model is data, and no build needs it: the library opens the file that it is given. `rife-4.25-lite-enhanced-20261223.gguf` (11 MB, MIT, copyright by hzwer, fine-tuned by us) is a separate file in the [release](https://github.com/playeriv65/rife.cpp/releases/latest). Pass its path in `rife_options.model`. Its size and SHA-256 are in [models/models.json](../models/models.json). A package can bring it as data of its own.
 
 ## Linux packager
 

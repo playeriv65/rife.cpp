@@ -8,8 +8,9 @@ import shutil
 import subprocess
 
 import engines
-import package
 import pytest
+
+UPDATES = {'windows-x64': 'zip', 'linux-x64': 'tar.gz'}
 
 pytestmark = pytest.mark.skipif(
     os.name == 'nt' or not shutil.which('openssl'),
@@ -29,8 +30,8 @@ def release(tmp_path, monkeypatch):
     def make(version):
         folder = tmp_path / version
         folder.mkdir()
-        for system in package.UPDATED:
-            name = f'rife.cpp-{version}-update-{system}{package.ending(system)}'
+        for system, suffix in UPDATES.items():
+            name = f'rife.cpp-{version}-update-{system}.{suffix}'
             (folder / name).write_text(f'{version} for {system}')
         engines.add(folder)
         return listed()
@@ -47,12 +48,13 @@ def test_the_newest_of_every_interface_is_in_the_list(release):
     assert times == sorted(set(times)), 'RIFE Kit tells by it which one is later'
     now = listed()['engines']
     assert [e['version'] for e in now] == ['0.2.4', '0.3.0']
-    data = b'0.2.4 for windows-x64'
-    assert now[0]['packages']['windows-x64'] == {
-        'url': 'https://github.com/playeriv65/rife.cpp/releases/download/v0.2.4/rife.cpp-0.2.4-update-windows-x64.zip',
-        'size': len(data),
-        'sha256': hashlib.sha256(data).hexdigest(),
-    }
+    for system, suffix in UPDATES.items():
+        data = f'0.2.4 for {system}'.encode()
+        assert now[0]['packages'][system] == {
+            'url': f'https://github.com/playeriv65/rife.cpp/releases/download/v0.2.4/rife.cpp-0.2.4-update-{system}.{suffix}',
+            'size': len(data),
+            'sha256': hashlib.sha256(data).hexdigest(),
+        }
 
 
 def test_an_engine_can_be_withdrawn(release):

@@ -10,22 +10,25 @@ The model is `rife-4.25-lite-enhanced-20261223.gguf` unless a row says "original
 
 1 MB is 1,000,000 bytes. `gh workflow run release.yml` builds the files and prints the packages; it publishes nothing unless `draft` is set. Sizes of RIFE Kit: [its docs](https://github.com/playeriv65/rife-kit/blob/main/docs/numbers.md).
 
-| engine, 0.2.3, 2026-12-30 | Windows x64 | Linux x64 | Linux ARM64 |
-|---|---:|---:|---:|
-| engine: `rife.dll`, `librife.so` | 2.0 | 2.1 | 2.0 |
-| engine for CUDA, a file of its own that others can leave out | 2.6 | 2.7 | - |
-| program `rife` with the engine in it | 3.5 | 3.7 | 3.4 |
-| plugin for VapourSynth with the engine in it | 2.1 | 2.3 | 2.2 |
-| download: program, with model | 14.2 | 14.3 | 12.5 |
-| download: library, with model | 13.4 | 13.4 | 11.7 |
-| download: Python package, with model | 13.4 | 13.4 | 11.7 |
-| download: plugin, with model | 11.9 | 11.9 | 11.8 |
+Local 0.2.4 packages, 2027-01-01, built with Zig 0.17.1 and stripped. Windows here uses MinGW. The release workflow uses MSVC or ClangCL on Windows.
+
+| engine | Windows x64 | Windows ARM64 | Linux x64 | Linux ARM64 |
+|---|---:|---:|---:|---:|
+| engine: `rife.dll`, `librife.so` | 2.6 | 2.4 | 2.2 | 2.1 |
+| engine for CUDA | 3.2 | - | 2.8 | - |
+| program `rife` with the engine in it | 4.3 | 3.8 | 3.7 | 3.3 |
+| plugin for VapourSynth with the engine in it | 2.7 | - | 2.2 | 2.2 |
+| download: program, with model | 12.8 | 12.6 | 12.5 | 12.4 |
+| download: library, without model | 1.6 | 1.5 | 1.4 | 1.3 |
+| download: CUDA engine | 2.0 | - | 1.8 | - |
+| download: Python package, with model | 13.9 | 11.9 | 13.6 | 11.8 |
+| download: plugin, with model | 12.0 | - | 11.8 | 11.8 |
 
 | other files | size | commit | date |
 |---|---:|---|---|
 | model RIFE 4.25 lite enhanced | 11.2 | | 2026-12-23 |
 | model RIFE 4.25 lite, original weights | 11.3 | | 2026-12-30 |
-| Android arm64, download: program and C library, with the program for the NPU, without a model | 3.4 | 0.2.3 | 2026-12-30 |
+| Android arm64, download: program and C library, with the program for the NPU, without a model | 3.9 | 0.2.4 | 2027-01-01 |
 | Android: what the library for apps adds to an APK for arm64, compressed, without a model | 0.9 | after 0.2.3 | 2026-12-31 |
 | Android: the same to an APK for all three | 2.5 | after 0.2.3 | 2026-12-31 |
 | macOS: `librife.dylib` with Metal | 1.4 | c8f13a7 | 2026-12-30 |

@@ -11,14 +11,16 @@ It comes as a command line program, a C library, a Python package, a filter for 
 
 ## Download
 
-**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64) and Android (arm64); from the release after 0.2.3 also for [macOS](#macos) on Apple processors. The model comes along where the table does not say otherwise.
+**[Latest release](https://github.com/playeriv65/rife.cpp/releases/latest)**, for Windows (x64, ARM64), Linux (x64, ARM64) and Android (arm64); from the release after 0.2.3 also for [macOS](#macos) on Apple processors.
 
 | file | |
 |---|---|
-| `rife.cpp-<version>-program-...` | the command line program `rife`: videos and folders of pictures |
-| `rife.cpp-<version>-library-...` | C and C++ library, for CMake and pkg-config |
-| `rife_cpp-<version>-....whl` | Python package, with numpy arrays |
-| `rife.cpp-<version>-mpv-...` | filter for an mpv with VapourSynth |
+| `rife.cpp-<version>-program-...` | desktop command line program `rife` with the model, for videos and folders of pictures |
+| `rife.cpp-<version>-library-...` | C and C++ library for CMake and pkg-config, Vulkan (Metal on Macs), without the model |
+| `rife-4.25-lite-enhanced-20261223.gguf` | default model for the library. Check its SHA-256 in `sha256sum.txt` and pass the file path in `rife_options.model` |
+| `rife.cpp-<version>-cuda-...` | optional [CUDA engine](docs/cuda.md) for Windows and Linux x64. Copy the DLL or .so of the same version beside the program, shared library or filter |
+| `rife_cpp-<version>-....whl` | Python package with the model and, on Windows and Linux x64, CUDA |
+| `rife.cpp-<version>-mpv-...` | filter with the model for mpv with VapourSynth |
 | `rife.cpp-<version>-comfyui.zip` | node for ComfyUI, needs the Python package |
 | `rife.cpp-<version>-program-android-arm64.tar.gz` | program and C library for Android 12 and later, without the model |
 | `rife.cpp-<version>-npm.tgz` | package for browsers, without the model |
@@ -108,7 +110,7 @@ The first start on a GPU computes a test picture with the fast kernels for its m
 
 ## Model
 
-**RIFE 4.25 lite enhanced** comes along: the weights of RIFE 4.25 lite, fine-tuned by us for 10 epochs so that the network is faster and can stop early. It is an experimental prototype. For PyTorch, ONNX and LiteRT: [RIFE-Next](https://github.com/playeriv65/RIFE-Next).
+The default model is **RIFE 4.25 lite enhanced**: the weights of RIFE 4.25 lite, fine-tuned by us for 10 epochs so that the network is faster and can stop early. It is an experimental prototype. For PyTorch, ONNX and LiteRT: [RIFE-Next](https://github.com/playeriv65/RIFE-Next).
 
 The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RIFE) can be downloaded, from version 0.2.2 on. It gives the pictures of the original:
 
@@ -167,7 +169,7 @@ Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/ho
 
 ## macOS
 
-From the release after 0.2.3: the program `rife`, the C library and the Python package for Macs with an Apple processor, computing with Metal, or with [Vulkan beside it](docs/metal.md#vulkan-on-a-mac). Tested on virtual Macs of GitHub (M1, macOS 15 and 26) on 2026-12-31. The deployment target is macOS 13.
+From the release after 0.2.3: the program `rife`, the C library and the Python package for Macs with an Apple processor use Metal. The program and the Python package also include [Vulkan](docs/metal.md#vulkan-on-a-mac). Tested on virtual Macs of GitHub (M1, macOS 15 and 26) on 2026-12-31. The deployment target is macOS 13.
 
 The downloads are not notarised by Apple. What `pip`, or `curl` and `tar` in a terminal, bring runs as it is. After a download with a browser macOS refuses to open the program: take the mark off with `xattr -dr com.apple.quarantine <folder>`, or allow it in System Settings, Privacy & Security.
 

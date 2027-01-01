@@ -44,10 +44,11 @@ struct WrongPicture : std::runtime_error {  // RIFE_WRONG_PICTURE
 // handed to the next one, if that asks for the same.
 class Network {
  public:
-  using Key = std::tuple<std::string, int, int, int, int, std::string, std::string, std::string, int, int, int, int, int, int, int, int>;
+  using Key = std::tuple<std::string, std::string, int, int, int, int, std::string, std::string, std::string, int, int, int, int, int, int, int, int>;
 
   static std::unique_ptr<Network> open(const rife_options& o, const rife_video& v) {
     const Key key{o.model,
+                  o.backend ? o.backend : "vulkan",
                   o.gpu,
                   o.network_height,
                   o.realtime,
@@ -141,7 +142,8 @@ struct Filter {
   VSVideoInfo in, out;
   rife_video video;
   std::unique_ptr<Network> network;
-  int gpu;                 // that computes, or RIFE_PROCESSOR
+  std::string device;
+  bool processor;
   uint64_t ids;            // of the first source frame
   Step step{1, 2};         // source frames per output frame, unless by_time
   bool target = false;     // the output rate is given, not the factor
@@ -309,7 +311,7 @@ std::string status_of(const Filter& d) {
   char line[256];
   std::snprintf(line, sizeof(line), R"({"new_frames": true, "level": "%s", "mean_ms": %.2f, "p95_ms": %.2f, "late": %.4f, "left_out": %d, "frames": %zu, )",
                 rife_level_name(d.network->get(), level), t.mean(), at_share(t.ms, 0.95), t.late_share(), left_out, d.seen.ms.size());
-  return line + ("\"device\": " + quoted(rife_gpu_name(d.gpu))) + ", \"processor\": " + (d.gpu == RIFE_PROCESSOR ? "true}" : "false}");
+  return line + ("\"device\": " + quoted(d.device)) + ", \"processor\": " + (d.processor ? "true}" : "false}");
 }
 
 // Once per second, by way of another file, so that a reader never sees half of it
@@ -532,6 +534,12 @@ std::string models_beside_plugin(VSCore* core, const VSAPI* api) {
   return plugin.substr(0, plugin.find_last_of("/\\") + 1) + "models";
 }
 
+const char* device_name(bool cuda, int gpu) {
+  if (!cuda) return rife_gpu_name(gpu);
+  const rife_gpu* const device = rife_describe_cuda_gpu(gpu);
+  return device ? device->name : nullptr;
+}
+
 void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const VSAPI* api) {
   auto d = std::make_unique<Filter>();
   try {
@@ -586,15 +594,17 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
     const char* const filter = api->mapGetData(args, "output_filter", 0, &none);  // null: that of the model
     const char* const arithmetic = api->mapGetData(args, "arithmetic", 0, &none);
     const char* const npu_wait = api->mapGetData(args, "npu_wait", 0, &none);
-    const bool named = api->mapNumElements(args, "gpu_id") >= 0;
+    const char* const backend = api->mapGetData(args, "backend", 0, &none);
+    const bool cuda = backend && std::string(backend) == "cuda";
+    const bool named = cuda || api->mapNumElements(args, "gpu_id") >= 0;
     static std::mutex wrong_mutex;
     static std::set<std::string> wrong;  // models that the GPU which nobody has named computes wrongly. A script runs again at every seek
     const std::lock_guard<std::mutex> lock(wrong_mutex);
-    const int gpu = !named && wrong.count(model) ? RIFE_PROCESSOR : static_cast<int>(integer("gpu_id", rife_best_gpu()));
+    const int gpu = !named && wrong.count(model) ? RIFE_PROCESSOR : static_cast<int>(integer("gpu_id", cuda ? 0 : rife_best_gpu()));
     const auto say = [&](const std::string& what) { api->logMessage(mtInformation, ("RIFE: " + what).c_str(), core); };
     if (gpu == RIFE_PROCESSOR && !named && !wrong.count(model)) say(without_gpu());
     rife_options options{model.c_str(), gpu,     static_cast<int>(integer("network_height", 0)), d->realtime > 0, nullptr, 0, parts, filter, arithmetic,
-                         nullptr,       npu_wait};
+                         backend,       npu_wait};
     const auto text = [&](const char* key, const char* otherwise) {
       const char* const v = api->mapGetData(args, key, 0, &none);
       return std::string(none ? otherwise : v);
@@ -609,7 +619,10 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
       say(instead_of_gpu()), wrong.insert(model);
       options.gpu = RIFE_PROCESSOR, d->network = Network::open(options, d->video);
     }
-    d->gpu = options.gpu;
+    const char* const device = device_name(cuda, options.gpu);
+    if (!device) throw std::runtime_error(rife_error());
+    d->device = device;
+    d->processor = options.gpu == RIFE_PROCESSOR;
     d->levels.resize(rife_levels(d->network->get()));
     d->level = rife_find_level(d->network->get(), text("level", "quality").c_str()), d->now = d->level;
     if (d->level.level < 0) throw std::runtime_error(rife_error());
@@ -631,10 +644,18 @@ void VS_CC create(const VSMap* args, VSMap* result, void*, VSCore* core, const V
   api->createVideoFilter(result, "RIFE", &filter->out, get_frame, free_filter, fmParallel, from, sources, filter, core);
 }
 
-void VS_CC devices(const VSMap*, VSMap* result, void*, VSCore*, const VSAPI* api) {
-  const int n = rife_gpu_count();
+void VS_CC devices(const VSMap* args, VSMap* result, void*, VSCore*, const VSAPI* api) {
+  int none = 0;
+  const char* const backend = api->mapGetData(args, "backend", 0, &none);
+  const bool cuda = backend && std::string(backend) == "cuda";
+  if (backend && !cuda && std::string(backend) != "vulkan") return api->mapSetError(result, "backend must be vulkan or cuda");
+  const int n = cuda ? rife_cuda_gpu_count() : rife_gpu_count();
   if (n < 0) return api->mapSetError(result, rife_error());
-  for (int i = 0; i < n; ++i) api->mapSetData(result, "name", rife_gpu_name(i), -1, dtUtf8, maAppend);
+  for (int i = 0; i < n; ++i) {
+    const char* const name = device_name(cuda, i);
+    if (!name) return api->mapSetError(result, rife_error());
+    api->mapSetData(result, "name", name, -1, dtUtf8, maAppend);
+  }
 }
 
 // Network::kept() and its thread outlive the script, so the plugin must stay in memory when VapourSynth unloads it (elsewhere: linker flag nodelete)
@@ -654,7 +675,7 @@ VS_EXTERNAL_API(void) VapourSynthPluginInit2(VSPlugin* plugin, const VSPLUGINAPI
   api->registerFunction("RIFE",
                         "clip:vnode;model:data:opt;factor_num:int:opt;factor_den:int:opt;fps_num:int:opt;fps_den:int:opt;network_height:int:opt;keep_source:"
                         "int:opt;cut:float:opt;same:float:opt;realtime:float:opt;gpu_id:int:opt;log:data:opt;level:data:opt;status:data:opt;off:data:opt;"
-                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;arithmetic:data:opt;npu_wait:data:opt;",
+                        "output_filter:data:opt;max_width:int:opt;max_height:int:opt;limit:data:opt;arithmetic:data:opt;npu_wait:data:opt;backend:data:opt;",
                         "clip:vnode;", create, nullptr, plugin);
-  api->registerFunction("Devices", "", "name:data[]:opt;", devices, nullptr, plugin);
+  api->registerFunction("Devices", "backend:data:opt;", "name:data[]:opt;", devices, nullptr, plugin);
 }

@@ -62,3 +62,10 @@ def test_looks_into_tar_and_into_archives_inside(tmp_path):
 def test_every_component_is_one_that_notice_names():
     notice = (ROOT / 'NOTICE').read_text(encoding='utf-8')
     assert [c.name for c in sbom.COMPONENTS if c.name not in notice] == []
+
+
+def test_the_standalone_model_keeps_its_own_license(tmp_path):
+    model = tmp_path / 'rife.gguf'
+    model.write_bytes(b'GGUF')
+    (entry,) = sbom.document(model, '2027-01-01T00:00:00Z')['packages']
+    assert entry['licenseDeclared'] == 'MIT'

@@ -1,6 +1,6 @@
 # VapourSynth plugin
 
-`core.rifecpp.RIFE(clip, model="rife-4.25-lite-enhanced", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, max_width=0, max_height=0, cut=0.8, same=1, realtime=0, level="quality", gpu_id=0, log=None, status=None, limit=None, off="", output_filter=None)`
+`core.rifecpp.RIFE(clip, model="rife-4.25-lite-enhanced", factor_num=2, factor_den=1, fps_num=0, fps_den=1, keep_source=0, network_height=0, max_width=0, max_height=0, cut=0.8, same=1, realtime=0, level="quality", gpu_id=0, log=None, status=None, limit=None, off="", output_filter=None, backend="vulkan")`
 
 | | |
 |---|---|
@@ -15,7 +15,8 @@
 | `same` | below this change (in 8-bit steps, of a small area) two frames are the same picture, and nothing is computed; 0 turns it off |
 | `realtime` | share of the playing time that the GPU may use, for example 0.7: the best level up to `level` whose new frames kept to it for nine in ten of the source frames of the last seconds. A better level is tried now and then. If even the fastest one takes longer, some new frames are left out and the nearer source frame is shown, so that the picture keeps up with the sound. While the driver still compiles the network, at the first start, the clip goes on without new frames. 0: always `level`, and the first frame waits for it |
 | `level` | `smooth`, `balanced`, `quality`, or a level such as `720-5` or `full-5` ([levels.md](../docs/levels.md)). With `realtime` a preset is the best level that may be chosen, `max-720-5` the same from this level on, and `720-5` stays: new frames for which there is no time are left out |
-| `gpu_id` | index into the names of `core.rifecpp.Devices()["name"]`. With a single device that is a string and not a list: VapourSynth hands every list of one to Python so |
+| `backend` | `vulkan` by default. For `cuda` on Windows or Linux x64, copy the [CUDA engine](../docs/cuda.md) of the same version beside the plugin |
+| `gpu_id` | index into the names of `core.rifecpp.Devices()`, or `core.rifecpp.Devices(backend="cuda")` for CUDA. With a single device that is a string and not a list: VapourSynth hands every list of one to Python so |
 | `log` | file that gets a line when the filter ends (players end it at every seek too): GPU time per new frame as mean, P90, P95, P99 and maximum, the share of late frames (longer in the GPU than on the screen), new frames that were left out, frames per level |
 | `status` | file with one line of JSON about the last two seconds, written anew every second and deleted when the filter ends: `new_frames` (true; false after the GPU has failed, with the reason in `error`: the film goes on without them), `level` (now in use), `mean_ms`, `p95_ms`, `late` (0 to 1), `left_out`; `frames`, the new ones since the start; `device`, the name of what computes, and `processor`, true if that is the processor |
 | `limit` | file in which another program says what it wants for now; looked at ten times per second while new frames are made. A level as in `level`, instead of it, for example a faster one when pictures come late to the screen. `none`: no new frames, the nearest one of the clip instead, for example while the window is resized. A second word is a gap for `rife_set_gap`, so that other programs can draw between pieces of a frame: `max-720-4 0.4`. Without the file `level` counts |

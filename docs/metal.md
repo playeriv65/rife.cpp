@@ -1,6 +1,6 @@
 # The engine for Metal
 
-The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for the GPUs of Apple. On a Mac the library and the program are built with it; Vulkan is there too, as a file of its own ([below](#vulkan-on-a-mac)).
+The same network with the same model files, levels and options as [the one for Vulkan](vulkan.md), for the GPUs of Apple. On a Mac the library and the program are built with it; the program and Python wheel also ship [Vulkan](#vulkan-on-a-mac). For Vulkan with the C library, copy `librife-vulkan.dylib` from the program of the same version into `lib/` beside `librife.dylib`.
 
 | | |
 |---|---|

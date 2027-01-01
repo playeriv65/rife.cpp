@@ -11,10 +11,11 @@ uv venv -q --seed --python 3.13 venv && venv/bin/pip install -q "$packages"/rife
 venv/bin/python -c 'import rife; print("rife.cpp", rife.loaded().version(), [d.name for d in rife.devices()])'
 venv/bin/pip install -q torch==2.13.0 gguf==0.19.0 pillow==12.0.0
 library=$PWD/rife.cpp-library-macos-arm64
-venv/bin/python "$tools/try_mac.py" "$library/models/rife-4.25-lite-enhanced.gguf" "${@:2}"
+venv/bin/python "$tools/try_mac.py" "$packages"/*.gguf "${@:2}"
 
 cmake -S "$library/example" -B example -DCMAKE_PREFIX_PATH="$library" > /dev/null && cmake --build example > /dev/null
-example/between "$library/models/rife-4.25-lite-enhanced.gguf" a.ppm b.ppm c.ppm && cmp c.ppm middle.ppm
+example/between "$packages"/*.gguf a.ppm b.ppm c.ppm
+cmp c.ppm middle.ppm
 echo "C: the same picture"
 
 rife=./rife.cpp-program-macos-arm64/rife

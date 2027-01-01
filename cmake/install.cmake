@@ -16,9 +16,15 @@ set_target_properties(rife PROPERTIES EXPORT_NAME rifecpp SOVERSION ${soversion}
 install(TARGETS rife EXPORT rifecpp COMPONENT library PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/rife)
 
 set(package ${CMAKE_INSTALL_LIBDIR}/cmake/rifecpp)
-install(EXPORT rifecpp FILE rifecppConfig.cmake NAMESPACE rifecpp:: DESTINATION ${package} COMPONENT library)
+install(EXPORT rifecpp FILE rifecppTargets.cmake NAMESPACE rifecpp:: DESTINATION ${package} COMPONENT library)
+file(CONFIGURE OUTPUT rifecppConfig.cmake @ONLY CONTENT [[
+include("${CMAKE_CURRENT_LIST_DIR}/rifecppTargets.cmake")
+if(NOT rifecpp_FIND_QUIETLY)
+  message(STATUS "rifecpp: Download the .gguf model separately from https://github.com/playeriv65/rife.cpp/releases/tag/v@PROJECT_VERSION@ and pass its path in rife_options.model at runtime.")
+endif()
+]])
 write_basic_package_version_file(rifecppConfigVersion.cmake COMPATIBILITY ${compatible})
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/rifecppConfigVersion.cmake DESTINATION ${package} COMPONENT library)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/rifecppConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/rifecppConfigVersion.cmake DESTINATION ${package} COMPONENT library)
 
 file(RELATIVE_PATH up ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR}/pkgconfig ${CMAKE_BINARY_DIR})
 file(CONFIGURE OUTPUT rifecpp.pc @ONLY CONTENT [[

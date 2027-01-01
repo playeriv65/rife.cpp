@@ -11,14 +11,16 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 
 ## 下载
 
-**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64、ARM64）、Linux（x64、ARM64）和 Android（arm64）；0.2.3 之后的版本还支持 Apple 处理器的 [macOS](#macos)。除表中注明的以外，都已带模型。
+**[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)**，支持 Windows（x64、ARM64）、Linux（x64、ARM64）和 Android（arm64）；0.2.3 之后的版本还支持 Apple 处理器的 [macOS](#macos)。
 
 | 文件 | |
 |---|---|
-| `rife.cpp-<版本>-program-...` | 命令行程序 `rife`，处理视频和图片文件夹 |
-| `rife.cpp-<版本>-library-...` | C 和 C++ 库，支持 CMake 和 pkg-config |
-| `rife_cpp-<版本>-....whl` | Python 包，输入输出是 numpy 数组 |
-| `rife.cpp-<版本>-mpv-...` | 滤镜，用于带 VapourSynth 的 mpv |
+| `rife.cpp-<版本>-program-...` | 桌面命令行程序 `rife`，带模型，处理视频和图片文件夹 |
+| `rife.cpp-<版本>-library-...` | C 和 C++ 库，支持 CMake 和 pkg-config，使用 Vulkan（Mac 上用 Metal），不带模型 |
+| `rife-4.25-lite-enhanced-20261223.gguf` | 库的默认模型。按 `sha256sum.txt` 核对 SHA-256，把文件路径传给 `rife_options.model` |
+| `rife.cpp-<版本>-cuda-...` | Windows 和 Linux x64 可选的 [CUDA 引擎](docs/cuda.md)。把同版本的 DLL 或 .so 放到程序、动态库或滤镜旁边 |
+| `rife_cpp-<版本>-....whl` | Python 包，带模型，Windows 和 Linux x64 还带 CUDA |
+| `rife.cpp-<版本>-mpv-...` | 带模型的滤镜，用于带 VapourSynth 的 mpv |
 | `rife.cpp-<版本>-comfyui.zip` | ComfyUI 节点，还需要 Python 包 |
 | `rife.cpp-<版本>-program-android-arm64.tar.gz` | 命令行程序和 C 库，用于 Android 12 及以上，不带模型 |
 | `rife.cpp-<版本>-npm.tgz` | 用于浏览器的包，不带模型 |
@@ -105,7 +107,7 @@ NVIDIA RTX 20 系及以后的 GPU 可以用 `backend=cuda`，画面只有舍入�
 
 ## 模型
 
-自带 **RIFE 4.25 lite enhanced**：由我们在 RIFE 4.25 lite 的权重上微调 10 轮，更快，也能提前结束。它是实验性的原型。用于 PyTorch、ONNX 和 LiteRT 的版本在 [RIFE-Next](https://github.com/playeriv65/RIFE-Next)。
+默认模型是 **RIFE 4.25 lite enhanced**：由我们在 RIFE 4.25 lite 的权重上微调 10 轮，更快，也能提前结束。它是实验性的原型。用于 PyTorch、ONNX 和 LiteRT 的版本在 [RIFE-Next](https://github.com/playeriv65/RIFE-Next)。
 
 从 0.2.2 版起可以下载 [hzwer](https://github.com/hzwer/Practical-RIFE) 的原版 **RIFE 4.25 lite**，画面与原版一致：
 
@@ -164,7 +166,7 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 ## macOS
 
-0.2.3 之后的版本提供 Apple 处理器 Mac 的命令行程序 `rife`、C 库和 Python 包，用 Metal 计算，[也可以用 Vulkan](docs/metal.md#vulkan-on-a-mac)。2026-12-31 在 GitHub 的虚拟 Mac（M1，macOS 15 和 26）上测试通过。编译时的最低目标是 macOS 13。
+0.2.3 之后的版本提供 Apple 处理器 Mac 的命令行程序 `rife`、C 库和 Python 包，用 Metal 计算。程序和 Python 包[也带 Vulkan 引擎](docs/metal.md#vulkan-on-a-mac)。2026-12-31 在 GitHub 的虚拟 Mac（M1，macOS 15 和 26）上测试通过。编译时的最低目标是 macOS 13。
 
 下载的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl` 和 `tar` 下载解压的可以直接运行；浏览器下载的程序会被系统拦下：执行 `xattr -dr com.apple.quarantine <文件夹>`，或在“系统设置 > 隐私与安全性”里允许。
 
