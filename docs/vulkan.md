@@ -64,6 +64,7 @@ How long whole frames take, on every device and beside other engines, is in [num
 ## Why the output reads tiles
 
 A pixel needs four bilinear samples from each of two coefficient images. Neighbouring pixels reuse the same rows.
+[Intel's manual for an older generation](https://cdrdv2-public.intel.com/685886/intel-gfx-prm-osrc-skl-vol05-memory-views.pdf) calls linear images the slowest for the sampler, as pixels above each other do not share a cache line.
 A [Tile4 block](https://docs.mesa3d.org/isl/tiling.html) groups short pieces of adjacent rows together.
 [The address bits](https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/src/intel/isl/isl.c#L855) put four 16-byte pieces in 64 bytes.
 This illustrates the locality. Vulkan leaves the exact layout to the driver.
