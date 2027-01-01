@@ -89,6 +89,14 @@ Time per source frame on an RTX PRO 6000 Blackwell Server Edition under Linux, 8
 
 For GPU time the frames stayed on the card in both cases. Other programs were using the card. Only undisturbed frames count in the means (times within 5% of the first percentile). For Frelio we timed the two new frames separately and added the times.
 
+At 4K, after Frelio's scaler, with the same card and the same two new frames. Mean / P99 of two runs of 15 s each. rife.cpp's GPU time includes moving the frames to and from the computer's memory. The machine was busy and now and then held back programs for some 10 ms, which shows in the P99 of rife.cpp.
+
+| engine | model | GPU | whole call | where the frames go in the whole call | date |
+|---|---|---:|---:|---|---|
+| Frelio 0.5.0, CUDA (libaji 0bfa0d8) | RIFE 4.25 | 8.7 / 8.8 | 8.8 / 8.9 | They stay on the card | 2027-01-01 |
+| Frelio 0.5.0, CUDA (libaji 0bfa0d8) | RIFE 4.25 | 8.7 / 8.8 | 11.8 / 12.8 | Computer's memory in and out | 2027-01-01 |
+| rife.cpp 0.2.3, Vulkan | RIFE 4.25 lite enhanced (20261223), `quality` (1080/3) | 1.8 / 1.8 | 4.8 / 18.1 | Computer's memory in and out | 2027-01-01 |
+
 ## In use (ms)
 
 | what | device | mean / P99 | commit | date |
