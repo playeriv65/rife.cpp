@@ -20,7 +20,7 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.playeriv65.rifetest
       INFOPLIST_FILE: made/Info.plist
-      OTHER_LDFLAGS: ["${BUILD}/librifebench.a", "${BUILD}/librife_static.a", -framework, UIKit, -framework, Metal, -framework, UniformTypeIdentifiers, -framework, Foundation]
+      OTHER_LDFLAGS: ["${BUILD}/librifebench.a", "${BUILD}/librife_static.a", "${BUILD}/librife_commit.a", -framework, UIKit, -framework, Metal, -framework, UniformTypeIdentifiers, -framework, Foundation]
   tests:
     type: bundle.unit-test
     platform: iOS
