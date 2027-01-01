@@ -58,17 +58,17 @@ There is a long form with more:
 **FPS** counts new frames completed per second at full load, here at 1080p. The default level is `720-5`.
 
 | `level` | Arc 140V | Quadro RTX 6000 | Quadro RTX 6000 CUDA | Snapdragon 8 Elite Gen 5 |
-| --- | ---: | ---: | ---: | ---: |
-| `1080-5` | 114 | 413 | 510 | 123 |
-| `1080-4` | 178 | 526 | 756 | 171 |
-| `720-5` | 215 | 568 | 794 | 181 |
-| `720-4` | 293 | 704 | 1050 | 242 |
-| `480-4` | 381 | 774 | 1200 | 301 |
-| `360-4` | 454 | 855 | 1330 | 339 |
+|---|---:|---:|---:|---:|
+| `1080-5` | 121 | 498 | 524 | 125 |
+| `1080-4` | 183 | 682 | 808 | 174 |
+| `720-5` | 221 | 735 | 879 | 194 |
+| `720-4` | 288 | 995 | 1159 | 246 |
+| `480-4` | 393 | 1140 | 1364 | 309 |
+| `360-4` | 452 | 1250 | 1553 | 349 |
 
 **New frames needed per second** equal the output rate minus the originals shown each second. 30→60 needs 30, 24→60 needs 48, 25→50 needs 25 and 60→120 needs 60.
 
-Two 8-bit 4:4:4 pictures are already on the GPU. Each call makes one frame halfway between them and reuses the older frame’s features. After five seconds of warm-up we count at least 240 frames over at least five seconds. Timing includes gaps between calls and excludes video I/O, transfers and display. Snapdragon uses the GPU and NPU. The other columns use Vulkan unless marked CUDA. During playback we measure how many extra watts interpolation uses when all frames arrive on time. [4K, P99 and power](docs/numbers.md)
+Two 8-bit 4:4:4 pictures are already on the GPU. Each call makes one frame halfway between them and reuses the older frame’s features. We record the commands once before warm-up. After five seconds of warm-up we count at least 240 frames over at least five seconds. Timing includes gaps between calls and excludes video I/O, transfers and display. Snapdragon uses the GPU and NPU. The other columns use Vulkan unless marked CUDA. During playback we measure how many extra watts interpolation uses when all frames arrive on time. [4K, P99 and power](docs/numbers.md)
 
 Programs that have their frames in the memory of the GPU already hand them to the Vulkan engine there, textures of a decoder and tensors as they are: [docs/shared_memory.md](docs/shared_memory.md).
 A level is the most lines of the picture that the network sees, and how many of its blocks run; `1080-5` runs all five blocks on the whole 1080p picture. Its LPIPS, a measure of visible errors, is no better than that of `720-5`. By name there are three: `level=smooth` (360-4), `balanced` (720-4) and `quality` (720-5); in playback they follow the speed of the GPU. [docs/levels.md](docs/levels.md)

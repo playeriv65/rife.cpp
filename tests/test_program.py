@@ -710,7 +710,8 @@ def test_benchmark(rife, monkeypatch):
     for item, ms in (fast, 20), (best, 40):  # some frames are of the film, and a level may be too slow for all
         speed = item['full_speed']
         assert speed['seconds'] >= 0.5 and speed['frames'] > 0
-        assert item['fps'] == speed['fps'] == pytest.approx(speed['frames'] / speed['seconds'], rel=2e-5)
+        assert isinstance(item['fps'], int) and item['fps'] == speed['fps']
+        assert abs(speed['fps'] * speed['seconds'] - speed['frames']) <= 0.5 * speed['seconds'] + 0.005 * speed['fps']
         assert item['gpu_mean_ms'] == item['gpu_p95_ms'] == ms and 0 < item['frames'] <= 15
         assert 0 < item['mean_ms'] <= item['max_ms']
         assert item['p90_ms'] <= item['p95_ms'] <= item['p99_ms'] <= item['max_ms']

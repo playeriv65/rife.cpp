@@ -6,7 +6,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "check": "prettier --check . && astro check",
+    "check": "prettier --check . && astro check && node src/numbers.ts",
     "build": "astro build"
   },
   "dependencies": {

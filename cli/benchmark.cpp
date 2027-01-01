@@ -68,6 +68,7 @@ std::vector<FrameRate> full_speed(const Benchmark& b, const std::function<void()
       }
     };
     const auto now = [] { return ms_since({}); };
+    frame();
     measure_frames(b.seconds, 1, now, frame);
     progress();
     rates.push_back(measure_frames(b.seconds, b.seconds >= 5 ? 240 : 1, now, frame));
@@ -180,7 +181,9 @@ Json described(const Computing& c, const Interpolator& network) {
 }
 
 Json on_gpu(Json item, const Times& t) {
-  return item.add("gpu_mean_ms", t.mean()).add("gpu_p95_ms", at_share(t.ms, 0.95)).add("gpu_p99_ms", at_share(t.ms, 0.99));
+  return item.add("gpu_mean_ms", Json::hundredths(t.mean()))
+      .add("gpu_p95_ms", Json::hundredths(at_share(t.ms, 0.95)))
+      .add("gpu_p99_ms", Json::hundredths(at_share(t.ms, 0.99)));
 }
 
 // What somebody waits for who opens a program for the first time: from opening the network to the first new picture of the best level, with nothing compiled
@@ -227,24 +230,25 @@ Json benchmark(const Benchmark& b, const Run& run) {
     const auto [calls, rest] = film.play(level, b.seconds, b.fps, progress);
     if (cancelled()) break;
     const FrameRate& rate = rates.at(level);
+    const auto fps = static_cast<int64_t>(std::llround(rate.fps()));
     items.push_back(on_gpu(Json()
-                               .add("fps", rate.fps())
-                               .add("full_speed", Json().add("fps", rate.fps()).add("frames", rate.frames).add("seconds", rate.seconds))
+                               .add("fps", fps)
+                               .add("full_speed", Json().add("fps", fps).add("frames", rate.frames).add("seconds", Json::hundredths(rate.seconds)))
                                .add("id", std::to_string(level))
                                .add("level", film.network.name(level))
                                .add("frames", static_cast<int64_t>(calls.ms.size()))
-                               .add("mean_ms", calls.mean())
-                               .add("p90_ms", at_share(calls.ms, 0.9))
-                               .add("p95_ms", at_share(calls.ms, 0.95))
-                               .add("p99_ms", at_share(calls.ms, 0.99))
-                               .add("max_ms", at_share(calls.ms, 1))
+                               .add("mean_ms", Json::hundredths(calls.mean()))
+                               .add("p90_ms", Json::hundredths(at_share(calls.ms, 0.9)))
+                               .add("p95_ms", Json::hundredths(at_share(calls.ms, 0.95)))
+                               .add("p99_ms", Json::hundredths(at_share(calls.ms, 0.99)))
+                               .add("max_ms", Json::hundredths(at_share(calls.ms, 1)))
                                .add("late", calls.late_share())
-                               .add("cpu_mean_ms", rest.mean()),
+                               .add("cpu_mean_ms", Json::hundredths(rest.mean())),
                            gpu[level]));
   }
   run.progress(1, 0);
   Json result = described(b.computing, film.network);
-  if (fastest) result.add("first_picture_ms", first);
+  if (fastest) result.add("first_picture_ms", Json::hundredths(first));
   return result.add("settled", warm_up.settled()).add("items", items);
 }
 
@@ -402,7 +406,7 @@ Json find_presets(const Computing& c, bool briefly, const Run& run) {
   }
   if (c.backend == kBackendHere && !std::strcmp(kBackendHere, "vulkan") && c.gpu != RIFE_PROCESSOR) result.add("rates", rates_of(c.gpu));
   run.progress(1, 0);
-  if (!briefly) result.add("cpu_mean_ms", processor);
+  if (!briefly) result.add("cpu_mean_ms", Json::hundredths(processor));
   // Whoever takes a brief look compares its times with those before, not only the presets
   result.add("settled", briefly ? warm_up.settled() : settled);
   return result.add("sizes", sizes);

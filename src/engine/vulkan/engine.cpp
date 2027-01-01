@@ -33,6 +33,7 @@
 #include "../copies.h"
 #include "../prepared.h"
 #include "network.h"
+#include "recorded_frame.h"
 #ifdef RIFE_OPPONENTS
 #include "opponents.h"
 #endif
@@ -114,6 +115,8 @@ class VulkanEngine : public Engine {
  private:
   struct State;
   std::unique_ptr<State> state_;
+  std::unique_ptr<RecordedFrame> benchmark_;
+  int benchmark_level_ = -1;
 };
 
 struct VulkanEngine::State {
@@ -1197,21 +1200,25 @@ double VulkanEngine::interpolate(const rife_frame& given_a, const rife_frame& gi
 
 // The benchmark owns this network. Reuse the older frame and redo all work for the newer one.
 void VulkanEngine::benchmark_frame(int level) {
-  State& s = *state_;
-  auto& speed = s.speeds[level];
-  const auto slot = [&](uint64_t id) {
-    for (int i = 0; i < Frames::kSlots; ++i)
-      if (s.held[i] == id && speed.sized->encoded[i] == id) return i;
-    throw Failure(RIFE_BAD_ARGUMENT, "benchmark inputs are missing");
-  };
-  const int a = slot(1), b = slot(2);
-  Network& n = *speed.sized->network;
-  Program p = s.frames.prepare(b);
-  const auto add = [&](const Program& q) { p.insert(p.end(), q.begin(), q.end()); };
-  add(n.encode(b, false, 0));
-  add(n.flow_at(a, b, 0.5f, speed.block));
-  add(n.output(a, b, 0.5f, 0.5f, speed.block, 0));
-  s.vk.run(p, [&] { n.meanwhile(); });
+  if (benchmark_level_ != level) {
+    State& s = *state_;
+    auto& speed = s.speeds[level];
+    const auto slot = [&](uint64_t id) {
+      for (int i = 0; i < Frames::kSlots; ++i)
+        if (s.held[i] == id && speed.sized->encoded[i] == id) return i;
+      throw Failure(RIFE_BAD_ARGUMENT, "benchmark inputs are missing");
+    };
+    const int a = slot(1), b = slot(2);
+    Network& n = *speed.sized->network;
+    Program p = s.frames.prepare(b);
+    const auto add = [&](const Program& q) { p.insert(p.end(), q.begin(), q.end()); };
+    add(n.encode(b, false, 0));
+    add(n.flow_at(a, b, 0.5f, speed.block));
+    add(n.output(a, b, 0.5f, 0.5f, speed.block, 0));
+    benchmark_ = std::make_unique<RecordedFrame>(s.vk, n, p, b, speed.block);
+    benchmark_level_ = level;
+  }
+  benchmark_->run();
 }
 
 bool VulkanEngine::ready(int level) {

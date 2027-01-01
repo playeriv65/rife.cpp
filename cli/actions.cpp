@@ -107,8 +107,8 @@ Json::Array gain_items(const rife_gain* gains, int count) {
                         .add("width", g.width)
                         .add("height", g.height)
                         .add("level", name_of({0, g.lines, g.blocks - 1, std::min(g.width, g.height)}))
-                        .add("before_ms", g.before_ms)
-                        .add("after_ms", g.after_ms));
+                        .add("before_ms", Json::hundredths(g.before_ms))
+                        .add("after_ms", Json::hundredths(g.after_ms)));
   }
   return items;
 }
@@ -290,7 +290,7 @@ Json probe_video(const Arguments& a, const Run&) {
       .add("width", v.width)
       .add("height", v.height)
       .add("fps", v.fps.value())
-      .add("duration_s", v.duration_s)
+      .add("duration_s", Json::hundredths(v.duration_s))
       .add("frames", v.frames)
       .add("codec", v.codec)
       .add("bits", v.depth)

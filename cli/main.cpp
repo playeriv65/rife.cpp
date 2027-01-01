@@ -106,7 +106,7 @@ class Progress {
     if (now < next_ && done < 1) return;
     next_ = now + std::chrono::milliseconds(100);
     Json line = Json().add("progress", done);
-    if (remaining >= 0) line.add("remaining_s", remaining);
+    if (remaining >= 0) line.add("remaining_s", Json::hundredths(remaining));
     for (const auto& [name, value] : fields_) line.add(name, value);
     std::fprintf(stderr, "%s\n", line.text().c_str());
     std::fflush(stderr);

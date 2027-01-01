@@ -4,7 +4,8 @@
 import { Image } from 'astro:assets';
 import made from './assets/moment/new.webp';
 import picture from './assets/moment/first.webp';
-import { presets, type Language } from './release';
+import type { Language } from './release';
+import { presets } from './numbers';
 import Steps from './Steps.astro';
 import { texts } from './texts';
 const t = texts[Astro.currentLocale as Language];

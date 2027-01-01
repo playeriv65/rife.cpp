@@ -165,7 +165,7 @@ items: `width`, `height`, `level`, and `before_ms` and `after_ms`, the work of t
 | `gsamples_s` | billion bilinear samples per second, RGBA with 8 bits |
 | `megahertz` | clock in the plain fp16 arithmetic, where the driver tells it |
 
-`device.benchmark` measures new frames per second at each level of `model` on `device`, at `width` × `height` (1920 × 1080). It warms up for `seconds` (5), then counts finished frames for that long. For runs of 5 seconds or longer it finishes at least 240 frames per level. Each call makes one frame halfway between two prepared 8-bit 4:4:4 pictures. The GPU keeps both inputs and the result. The clock runs continuously from before the first call through completion of the last, including gaps between calls.
+`device.benchmark` measures new frames per second at each level of `model` on `device`, at `width` × `height` (1920 × 1080). It warms up for `seconds` (5), then counts finished frames for that long. For runs of 5 seconds or longer it finishes at least 240 frames per level. Each call makes one frame halfway between two prepared 8-bit 4:4:4 pictures. The GPU keeps both inputs and the result. The benchmark prepares the commands before warm-up. Each timed call submits them and waits for completion. With Hexagon this test requires direct shared memory and the default event wait. The clock runs continuously from before the first call through completion of the last, including gaps between calls.
 
 A separate test runs 24 fps film at the requested output `fps` (60) for `seconds` per level, with copies and without a player. The fastest level comes first in `items`.
 
@@ -173,7 +173,7 @@ A separate test runs 24 fps film at the requested output `fps` (60) for `seconds
 |---|---|
 | `level` | its name, such as `720-5` |
 | `fps` | new frames per second at full speed |
-| `full_speed` | `fps`, completed `frames` and elapsed `seconds` in the timed interval |
+| `full_speed` | `fps`, completed `frames` and elapsed `seconds` in the timed interval. FPS is rounded to an integer, seconds and milliseconds to two decimal places |
 | `frames` | new frames in the playback test |
 | `mean_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` | per new frame, with the copies to and from the GPU |
 | `late` | 0 to 1: the share of new frames that took longer than a frame is shown |

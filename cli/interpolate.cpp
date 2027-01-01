@@ -200,7 +200,7 @@ Json interpolate(const Job& job, const Run& run) {
     result.add("output", job.output)
         .add("frames", frames)
         .add("fps", rate)
-        .add("duration_s", static_cast<double>(frames) / rate)
+        .add("duration_s", Json::hundredths(static_cast<double>(frames) / rate))
         .add("codec", choice.encoder.codec)
         .add("encoder", choice.encoder.name)
         .add("not_kept", Json::Array(lost.begin(), lost.end()))
@@ -228,7 +228,7 @@ Json interpolate(const Job& job, const Run& run) {
     // 422 HQ has 220 Mbit/s at 1920 x 1080 and 29.97 frames per second, others go by the video
     report(choice.encoder.codec == "prores" ? 220. / 8 / 29.97 * v.width * v.height / (1920 * 1080) * static_cast<double>(frames)
                                             : v.size_mb * longer * std::sqrt(rate / v.fps.value() * longer));
-    return result.add("expected_s", static_cast<double>(made) * each + v.duration_s / 20);
+    return result.add("expected_s", Json::hundredths(static_cast<double>(made) * each + v.duration_s / 20));
   }
 
   Source source(job.input, v);

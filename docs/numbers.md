@@ -38,70 +38,70 @@ Local 0.2.4 packages, 2027-01-01, built with Zig 0.17.1 and stripped. Windows he
 
 ## Full speed (FPS)
 
-One new frame at a time, halfway between two pictures already on the GPU. The older picture’s features are reused. The timed interval excludes transfers, video decoding, video encoding and display. After five seconds of warm-up we time at least five seconds and at least 240 frames. We check the pictures outside the timed interval. FPS is rounded to three significant digits.
+One new frame at a time, halfway between two pictures already on the GPU. The older picture’s features are reused. The timed interval excludes transfers, video decoding, video encoding and display. After five seconds of warm-up we time at least five seconds and at least 240 frames. We check the pictures outside the timed interval. In rife.cpp we record the commands once before warm-up. Each timed call submits the work and waits for completion, including synchronization between GPU and NPU where both run. FPS is rounded to the nearest whole frame per second.
 
-2027-01-01, rife.cpp at 0c69dff9 with the new `bench --fps` timer. The enhanced model uses 8-bit 4:4:4. rife.cpp uses Vulkan unless marked CUDA. Arc 140V on Windows 11, driver 32.0.101.9033, uses 8×16×16 matrix steps unless marked plain. Quadro RTX 6000 on Linux, driver 550.120. OnePlus 15 uses Adreno 840 and Hexagon v81 with direct shared memory and the default event wait. The test selects levels directly, including levels outside the playback presets.
+2027-01-01, rife.cpp at b243cce with the updated `bench --end-to-end 100000 --at-most 5` timer. The enhanced model uses 8-bit 4:4:4. rife.cpp uses Vulkan unless marked CUDA. Arc 140V on Windows 11, driver 32.0.101.9033, uses 8×16×16 matrix steps unless marked plain. Quadro RTX 6000 on Linux, driver 550.120. OnePlus 15 uses Adreno 840 and Hexagon v81 with direct shared memory and the default event wait. The test selects levels directly, including levels outside the playback presets.
 
-The rows marked `original` use the same 1080p RGB pair and original RIFE 4.25 lite weights on the Quadro. rife.cpp uses `1080-5` with `--off all`. All engines use fp16. We tested ncnn 20261020 on Vulkan with and without Winograd, PyTorch 2.13 with `--fp16`, ONNX Runtime 1.29 with CUDA and TensorRT 10.13.
+The rows marked `original` use the same 1080p RGB pair and original RIFE 4.25 lite weights on the Quadro. rife.cpp uses `1080-5` with `--off all`. All engines use fp16. We tested ncnn 20261020 on Vulkan with and without Winograd, PyTorch 2.13 with `--fp16`, ONNX Runtime 1.29 with CUDA and TensorRT 10.13. We time one network call and its wait. ncnn records single-use Vulkan commands inside that call.
 
 | device | video | level | FPS | frames | seconds | mean ms | P99 ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arc 140V | 1080p | 360-4 | 454 | 2268 | 5.000914 | 2.204797 | 2.3937 |
-| Arc 140V | 1080p | 480-4 | 381 | 1906 | 5.000550 | 2.623392 | 2.7558 |
-| Arc 140V | 1080p | 720-4 | 293 | 1464 | 5.001769 | 3.416294 | 3.5532 |
-| Arc 140V | 1080p | 720-5 | 215 | 1074 | 5.003612 | 4.658599 | 4.8006 |
-| Arc 140V | 1080p | 1080-4 | 178 | 891 | 5.000627 | 5.612213 | 6.1988 |
-| Arc 140V | 1080p | 1080-5 | 114 | 570 | 5.004967 | 8.7804 | 9.4074 |
-| Arc 140V | 4K | 480-4 | 207 | 1037 | 5.003322 | 4.824585 | 5.1075 |
-| Arc 140V | 4K | 720-5 | 141 | 704 | 5.000948 | 7.103376 | 7.5656 |
-| Arc 140V plain | 1080p | 360-4 | 313 | 1565 | 5.001578 | 3.195699 | 4.3363 |
-| Arc 140V plain | 1080p | 480-4 | 251 | 1257 | 5.000420 | 3.977773 | 5.3328 |
-| Arc 140V plain | 1080p | 720-4 | 151 | 757 | 5.000674 | 6.605581 | 8.5863 |
-| Arc 140V plain | 1080p | 720-5 | 115 | 575 | 5.001522 | 8.697997 | 10.9356 |
-| Arc 140V plain | 1080p | 1080-4 | 86.0 | 431 | 5.010685 | 11.625375 | 13.8222 |
-| Arc 140V plain | 1080p | 1080-5 | 68.8 | 345 | 5.012266 | 14.528034 | 16.4749 |
-| Arc 140V plain | 4K | 480-4 | 159 | 795 | 5.004335 | 6.294583 | 6.8261 |
-| Arc 140V plain | 4K | 720-5 | 92.7 | 464 | 5.003782 | 10.783772 | 11.5837 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 360-4 | 339 | 1695 | 5.002493 | 2.950948 | 3.32073 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 480-4 | 301 | 1504 | 5.000341 | 3.324345 | 3.708646 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 720-4 | 242 | 1208 | 5.000489 | 4.139122 | 4.501927 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 720-5 | 181 | 905 | 5.003575 | 5.528455 | 5.699479 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 1080-4 | 171 | 854 | 5.004987 | 5.860284 | 6.250989 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 1080-5 | 123 | 616 | 5.003252 | 8.121956 | 8.495156 |
-| Snapdragon 8 Elite Gen 5 | 4K | 480-4 | 119 | 596 | 5.005069 | 8.397335 | 8.720886 |
-| Snapdragon 8 Elite Gen 5 | 4K | 720-5 | 96.9 | 485 | 5.003893 | 10.316866 | 10.570208 |
-| Quadro RTX 6000 | 1080p | 360-4 | 855 | 4276 | 5.000090 | 1.169131 | 1.342523 |
-| Quadro RTX 6000 | 1080p | 480-4 | 774 | 3872 | 5.000941 | 1.291336 | 1.518358 |
-| Quadro RTX 6000 | 1080p | 720-4 | 704 | 3522 | 5.000808 | 1.419624 | 1.748006 |
-| Quadro RTX 6000 | 1080p | 720-5 | 568 | 2843 | 5.001544 | 1.75898 | 2.096977 |
-| Quadro RTX 6000 | 1080p | 1080-4 | 526 | 2630 | 5.001784 | 1.901449 | 1.986281 |
-| Quadro RTX 6000 | 1080p | 1080-5 | 413 | 2064 | 5.002008 | 2.423113 | 2.53139 |
-| Quadro RTX 6000 | 4K | 480-4 | 446 | 2231 | 5.000810 | 2.241244 | 2.582156 |
-| Quadro RTX 6000 | 4K | 720-5 | 382 | 1910 | 5.002043 | 2.618651 | 2.965602 |
-| Quadro RTX 6000 | 1080p | original | 386 | 1929 | 5.001923 | 2.592833 | 2.947812 |
-| Quadro RTX 6000 CUDA | 1080p | 360-4 | 1330 | 6654 | 5.000240 | 0.751215 | 0.799137 |
-| Quadro RTX 6000 CUDA | 1080p | 480-4 | 1200 | 5997 | 5.000085 | 0.833541 | 0.892092 |
-| Quadro RTX 6000 CUDA | 1080p | 720-4 | 1050 | 5237 | 5.000396 | 0.954584 | 1.046082 |
-| Quadro RTX 6000 CUDA | 1080p | 720-5 | 794 | 3968 | 5.000420 | 1.259953 | 1.316314 |
-| Quadro RTX 6000 CUDA | 1080p | 1080-4 | 756 | 3780 | 5.000655 | 1.322709 | 1.361268 |
-| Quadro RTX 6000 CUDA | 1080p | 1080-5 | 510 | 2550 | 5.000809 | 1.960859 | 2.062764 |
-| Quadro RTX 6000 CUDA | 4K | 480-4 | 590 | 2952 | 5.001532 | 1.694023 | 1.828045 |
-| Quadro RTX 6000 CUDA | 4K | 720-5 | 443 | 2215 | 5.000756 | 2.257268 | 2.390462 |
-| Quadro RTX 6000 CUDA | 1080p | original | 414 | 2072 | 5.001837 | 2.413595 | 2.498474 |
-| Quadro RTX 6000 plain | 1080p | 360-4 | 711 | 3554 | 5.000543 | 1.406779 | 1.62683 |
-| Quadro RTX 6000 plain | 1080p | 480-4 | 668 | 3341 | 5.000091 | 1.496338 | 1.841984 |
-| Quadro RTX 6000 plain | 1080p | 720-4 | 504 | 2522 | 5.000385 | 1.982317 | 2.020055 |
-| Quadro RTX 6000 plain | 1080p | 720-5 | 408 | 2039 | 5.000542 | 2.452074 | 2.513221 |
-| Quadro RTX 6000 plain | 1080p | 1080-4 | 352 | 1760 | 5.001222 | 2.84119 | 3.006956 |
-| Quadro RTX 6000 plain | 1080p | 1080-5 | 246 | 1230 | 5.001698 | 4.065765 | 4.200445 |
-| Quadro RTX 6000 plain | 4K | 480-4 | 365 | 1827 | 5.000150 | 2.736237 | 2.883225 |
-| Quadro RTX 6000 plain | 4K | 720-5 | 277 | 1387 | 5.001561 | 3.605413 | 3.803649 |
-| Quadro RTX 6000 plain | 1080p | original | 206 | 1032 | 5.003072 | 4.847242 | 5.226712 |
-| PyTorch | 1080p | original | 61.7 | 309 | 5.009795 | 16.2105 | 16.2692 |
-| ONNX Runtime | 1080p | original | 66.7 | 334 | 5.009138 | 14.9957 | 15.0849 |
-| ncnn | 1080p | original | 51.5 | 258 | 5.012322 | 19.4272 | 20.4943 |
-| ncnn, no Winograd | 1080p | original | 59.7 | 299 | 5.011903 | 16.7619 | 18.2262 |
-| TensorRT | 1080p | original | 150 | 752 | 5.003877 | 6.6528 | 6.6925 |
+| Arc 140V | 1080p | 360-4 | 452 | 2261 | 5.00 | 2.21 | 2.28 |
+| Arc 140V | 1080p | 480-4 | 393 | 1965 | 5.00 | 2.54 | 2.61 |
+| Arc 140V | 1080p | 720-4 | 288 | 1443 | 5.00 | 3.47 | 3.54 |
+| Arc 140V | 1080p | 720-5 | 221 | 1104 | 5.00 | 4.53 | 4.61 |
+| Arc 140V | 1080p | 1080-4 | 183 | 916 | 5.00 | 5.46 | 5.78 |
+| Arc 140V | 1080p | 1080-5 | 121 | 608 | 5.00 | 8.23 | 8.66 |
+| Arc 140V | 4K | 480-4 | 208 | 1043 | 5.00 | 4.80 | 4.88 |
+| Arc 140V | 4K | 720-5 | 145 | 724 | 5.00 | 6.91 | 7.30 |
+| Arc 140V plain | 1080p | 360-4 | 348 | 1740 | 5.00 | 2.87 | 3.91 |
+| Arc 140V plain | 1080p | 480-4 | 257 | 1283 | 5.00 | 3.90 | 5.18 |
+| Arc 140V plain | 1080p | 720-4 | 152 | 761 | 5.00 | 6.57 | 8.40 |
+| Arc 140V plain | 1080p | 720-5 | 116 | 580 | 5.01 | 8.63 | 12.02 |
+| Arc 140V plain | 1080p | 1080-4 | 87 | 433 | 5.00 | 11.56 | 13.74 |
+| Arc 140V plain | 1080p | 1080-5 | 69 | 346 | 5.01 | 14.49 | 16.00 |
+| Arc 140V plain | 4K | 480-4 | 161 | 807 | 5.01 | 6.20 | 6.64 |
+| Arc 140V plain | 4K | 720-5 | 94 | 470 | 5.00 | 10.65 | 12.02 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 360-4 | 349 | 1745 | 5.00 | 2.87 | 3.23 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 480-4 | 309 | 1544 | 5.00 | 3.24 | 3.63 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 720-4 | 246 | 1230 | 5.00 | 4.07 | 4.45 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 720-5 | 194 | 969 | 5.00 | 5.16 | 5.61 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 1080-4 | 174 | 869 | 5.01 | 5.76 | 6.18 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 1080-5 | 125 | 628 | 5.01 | 7.97 | 8.10 |
+| Snapdragon 8 Elite Gen 5 | 4K | 480-4 | 121 | 603 | 5.00 | 8.30 | 8.47 |
+| Snapdragon 8 Elite Gen 5 | 4K | 720-5 | 98 | 491 | 5.00 | 10.19 | 10.43 |
+| Quadro RTX 6000 | 1080p | 360-4 | 1250 | 6251 | 5.00 | 0.80 | 0.95 |
+| Quadro RTX 6000 | 1080p | 480-4 | 1140 | 5698 | 5.00 | 0.88 | 1.03 |
+| Quadro RTX 6000 | 1080p | 720-4 | 995 | 4975 | 5.00 | 1.00 | 1.17 |
+| Quadro RTX 6000 | 1080p | 720-5 | 735 | 3678 | 5.00 | 1.36 | 1.45 |
+| Quadro RTX 6000 | 1080p | 1080-4 | 682 | 3411 | 5.00 | 1.47 | 1.53 |
+| Quadro RTX 6000 | 1080p | 1080-5 | 498 | 2491 | 5.00 | 2.01 | 2.11 |
+| Quadro RTX 6000 | 4K | 480-4 | 549 | 2745 | 5.00 | 1.82 | 1.90 |
+| Quadro RTX 6000 | 4K | 720-5 | 439 | 2196 | 5.00 | 2.28 | 2.38 |
+| Quadro RTX 6000 | 1080p | original | 436 | 2181 | 5.00 | 2.29 | 2.41 |
+| Quadro RTX 6000 CUDA | 1080p | 360-4 | 1553 | 7768 | 5.00 | 0.64 | 0.67 |
+| Quadro RTX 6000 CUDA | 1080p | 480-4 | 1364 | 6822 | 5.00 | 0.73 | 0.76 |
+| Quadro RTX 6000 CUDA | 1080p | 720-4 | 1159 | 5794 | 5.00 | 0.86 | 0.89 |
+| Quadro RTX 6000 CUDA | 1080p | 720-5 | 879 | 4394 | 5.00 | 1.14 | 1.17 |
+| Quadro RTX 6000 CUDA | 1080p | 1080-4 | 808 | 4039 | 5.00 | 1.24 | 1.33 |
+| Quadro RTX 6000 CUDA | 1080p | 1080-5 | 524 | 2621 | 5.00 | 1.91 | 2.02 |
+| Quadro RTX 6000 CUDA | 4K | 480-4 | 600 | 3001 | 5.00 | 1.67 | 1.72 |
+| Quadro RTX 6000 CUDA | 4K | 720-5 | 475 | 2376 | 5.00 | 2.10 | 2.16 |
+| Quadro RTX 6000 CUDA | 1080p | original | 451 | 2255 | 5.00 | 2.22 | 2.27 |
+| Quadro RTX 6000 plain | 1080p | 360-4 | 1137 | 5685 | 5.00 | 0.88 | 0.91 |
+| Quadro RTX 6000 plain | 1080p | 480-4 | 996 | 4982 | 5.00 | 1.00 | 1.03 |
+| Quadro RTX 6000 plain | 1080p | 720-4 | 692 | 3459 | 5.00 | 1.45 | 1.51 |
+| Quadro RTX 6000 plain | 1080p | 720-5 | 506 | 2533 | 5.00 | 1.97 | 2.04 |
+| Quadro RTX 6000 plain | 1080p | 1080-4 | 425 | 2123 | 5.00 | 2.36 | 2.45 |
+| Quadro RTX 6000 plain | 1080p | 1080-5 | 294 | 1470 | 5.00 | 3.40 | 3.50 |
+| Quadro RTX 6000 plain | 4K | 480-4 | 484 | 2419 | 5.00 | 2.07 | 2.13 |
+| Quadro RTX 6000 plain | 4K | 720-5 | 343 | 1716 | 5.00 | 2.91 | 2.99 |
+| Quadro RTX 6000 plain | 1080p | original | 237 | 1188 | 5.00 | 4.21 | 4.31 |
+| PyTorch | 1080p | original | 62 | 311 | 5.01 | 16.10 | 18.53 |
+| ONNX Runtime | 1080p | original | 67 | 334 | 5.01 | 15.00 | 15.08 |
+| ncnn | 1080p | original | 51 | 258 | 5.01 | 19.43 | 20.49 |
+| ncnn, no Winograd | 1080p | original | 60 | 299 | 5.01 | 16.76 | 18.23 |
+| TensorRT | 1080p | original | 150 | 752 | 5.00 | 6.65 | 6.69 |
 
 ## Earlier measurements (ms)
 
@@ -114,10 +114,10 @@ Reading and writing the video and copies between main memory and the GPU are not
 
 | device | original weights | `1080-5` | `720-5` | `720-4` | `480-4` | `360-4` | commit | date |
 |---|---:|---:|---:|---:|---:|---:|---|---|
-| Radeon 780M | 15.5 / 17.4 | 11.1 / 12.7 | 6.2 / 8.0 | 3.9 / 5.2 | 2.9 / 3.2 | 2.6 / 5.0 | c7db151, original weights 0236357 | 2026-12-28, 2026-12-30 |
+| Radeon 780M | 15.50 / 17.40 | 11.10 / 12.70 | 6.20 / 8.00 | 3.90 / 5.20 | 2.90 / 3.20 | 2.60 / 5.00 | c7db151, original weights 0236357 | 2026-12-28, 2026-12-30 |
 | Tesla V100 | - | 3.01 / 3.03 | 1.92 / 1.94 | 1.46 / 1.48 | 1.28 / 1.30 | 1.08 / 1.09 | c7db151 | 2026-12-28 |
 | L40S | - | 0.98 / 0.99 | 0.65 / 0.65 | 0.49 / 0.49 | 0.43 / 0.43 | 0.39 / 0.40 | c7db151 | 2026-12-28 |
-| Snapdragon 8 Elite Gen 5 | - | 14.6 / 17.6 | 8.3 / 11.5 | 6.0 / 9.1 | 4.6 / 8.0 | 3.8 / 7.1 | c7db151 | 2026-12-28 |
+| Snapdragon 8 Elite Gen 5 | - | 14.60 / 17.60 | 8.30 / 11.50 | 6.00 / 9.10 | 4.60 / 8.00 | 3.80 / 7.10 | c7db151 | 2026-12-28 |
 
 Systems: 780M in a laptop at 2.7 GHz, Windows, driver 26.12.1 (at 1.4 GHz it needs 1.5 times as long); V100 and L40S Linux, driver 580.196.11; Snapdragon in a OnePlus 15, GPU alone at 1.2 GHz, Android 16.
 
@@ -128,8 +128,8 @@ They compare the two engines and say nothing about the speed of a Mac. `gh workf
 
 | 1080p | `1080-5` | `720-5` | `720-4` | `480-4` | `360-4` |
 |---|---:|---:|---:|---:|---:|
-| Metal | 27.7 / 28.6 | 14.8 / 15.6 | 10.5 / 11.6 | 8.8 / 10.3 | 7.4 / 11.7 |
-| Vulkan, MoltenVK 1.4.2 | 30.3 / 31.2 | 15.2 / 16.3 | 10.2 / 13.6 | 6.4 / 8.3 | 5.3 / 6.9 |
+| Metal | 27.70 / 28.60 | 14.80 / 15.60 | 10.50 / 11.60 | 8.80 / 10.30 | 7.40 / 11.70 |
+| Vulkan, MoltenVK 1.4.2 | 30.30 / 31.20 | 15.20 / 16.30 | 10.20 / 13.60 | 6.40 / 8.30 | 5.30 / 6.90 |
 
 ### Beside other engines (ms)
 
@@ -137,8 +137,8 @@ Original weights at 1080p on a Radeon 780M under Windows, beside 15.5 ms with ri
 
 | engine | mean / P99 | version | date |
 |---|---:|---|---|
-| ncnn | 115.1 / 143.1 | 20261020, Vulkan, its default settings | 2026-12-30 |
-| ncnn, no Winograd | 92.5 / 123.3 | the same with `use_winograd_convolution` off | 2026-12-30 |
+| ncnn | 115.10 / 143.10 | 20261020, Vulkan, its default settings | 2026-12-30 |
+| ncnn, no Winograd | 92.50 / 123.30 | the same with `use_winograd_convolution` off | 2026-12-30 |
 
 ### Beside Frelio at 1080p, 24 to 60 frames per second (ms)
 
@@ -155,45 +155,45 @@ At 4K, after Frelio's scaler, with the same card and the same two new frames. Me
 
 | engine | model | GPU | whole call | where the frames go in the whole call | date |
 |---|---|---:|---:|---|---|
-| Frelio 0.5.0, CUDA (libaji 0bfa0d8) | RIFE 4.25 | 8.7 / 8.8 | 8.8 / 8.9 | They stay on the card | 2027-01-01 |
-| Frelio 0.5.0, CUDA (libaji 0bfa0d8) | RIFE 4.25 | 8.7 / 8.8 | 11.8 / 12.8 | Computer's memory in and out | 2027-01-01 |
-| rife.cpp 0.2.3, Vulkan | RIFE 4.25 lite enhanced (20261223), `quality` (1080-4) | 1.8 / 1.8 | 4.8 / 18.1 | Computer's memory in and out | 2027-01-01 |
+| Frelio 0.5.0, CUDA (libaji 0bfa0d8) | RIFE 4.25 | 8.70 / 8.80 | 8.80 / 8.90 | They stay on the card | 2027-01-01 |
+| Frelio 0.5.0, CUDA (libaji 0bfa0d8) | RIFE 4.25 | 8.70 / 8.80 | 11.80 / 12.80 | Computer's memory in and out | 2027-01-01 |
+| rife.cpp 0.2.3, Vulkan | RIFE 4.25 lite enhanced (20261223), `quality` (1080-4) | 1.80 / 1.80 | 4.80 / 18.10 | Computer's memory in and out | 2027-01-01 |
 
 ### In use (ms)
 
 | what | device | mean / P99 | commit | date |
 |---|---|---:|---|---|
-| 4K, `720-4`, timed as the 1080p frames above | Radeon 780M | 9.4 / 11.5 | c7db151 | 2026-12-28 |
+| 4K, `720-4`, timed as the 1080p frames above | Radeon 780M | 9.40 / 11.50 | c7db151 | 2026-12-28 |
 | Python, tensors that stay on the GPU, 1080p RGB, `quality`, one call after the other | Quadro RTX 6000 | 1.87 / 2.11 | fa85107 | 2026-12-30 |
-| Python, arrays in main memory, 8 bits, `quality`, three calls at a time | Quadro RTX 6000 | 2.1 | 0.2.1 | 2026-12-29 |
-| the same, one call after the other | Quadro RTX 6000 | 3.8 | 0.2.1 | 2026-12-29 |
-| Python, arrays in main memory, float32, `quality`, three calls at a time | Quadro RTX 6000 | 4.5 | 0.2.1 | 2026-12-29 |
-| the same, one call after the other | Quadro RTX 6000 | 6.1 | 0.2.1 | 2026-12-29 |
-| node for ComfyUI, float32, `quality` | Quadro RTX 6000 | 10.3 | 0.2.1 | 2026-12-29 |
-| Python, arrays in main memory, 8 bits, `quality`, three calls at a time | Radeon 780M | 8.2 | 0.2.1 | 2026-12-29 |
-| the same, float32 | Radeon 780M | 11.2 | 0.2.1 | 2026-12-29 |
-| mpv-lazy 20260510, 1080p, decoding included, `balanced` | Radeon 780M | 5.0 | 47d3377 | 2026-12-29 |
-| the same, `quality` | Radeon 780M | 7.1 | 47d3377 | 2026-12-29 |
-| the same, its own `MEMC_RIFE_DML` with RIFE 4.6 | Radeon 780M | 165.5 | 20260510 | 2026-12-29 |
-| VapourSynth, 1080p with conversion of colours and transfers, `quality` | Quadro RTX 6000 | 1.8 | 0.2.1 | 2026-12-30 |
-| the same, original weights | Quadro RTX 6000 | 3.0 | 0.2.1 | 2026-12-30 |
-| the same, original weights, TensorRT (vs-mlrt 15.13) | Quadro RTX 6000 | 14.0 | v15.13 | 2026-12-30 |
+| Python, arrays in main memory, 8 bits, `quality`, three calls at a time | Quadro RTX 6000 | 2.10 | 0.2.1 | 2026-12-29 |
+| the same, one call after the other | Quadro RTX 6000 | 3.80 | 0.2.1 | 2026-12-29 |
+| Python, arrays in main memory, float32, `quality`, three calls at a time | Quadro RTX 6000 | 4.50 | 0.2.1 | 2026-12-29 |
+| the same, one call after the other | Quadro RTX 6000 | 6.10 | 0.2.1 | 2026-12-29 |
+| node for ComfyUI, float32, `quality` | Quadro RTX 6000 | 10.30 | 0.2.1 | 2026-12-29 |
+| Python, arrays in main memory, 8 bits, `quality`, three calls at a time | Radeon 780M | 8.20 | 0.2.1 | 2026-12-29 |
+| the same, float32 | Radeon 780M | 11.20 | 0.2.1 | 2026-12-29 |
+| mpv-lazy 20260510, 1080p, decoding included, `balanced` | Radeon 780M | 5.00 | 47d3377 | 2026-12-29 |
+| the same, `quality` | Radeon 780M | 7.10 | 47d3377 | 2026-12-29 |
+| the same, its own `MEMC_RIFE_DML` with RIFE 4.6 | Radeon 780M | 165.50 | 20260510 | 2026-12-29 |
+| VapourSynth, 1080p with conversion of colours and transfers, `quality` | Quadro RTX 6000 | 1.80 | 0.2.1 | 2026-12-30 |
+| the same, original weights | Quadro RTX 6000 | 3.00 | 0.2.1 | 2026-12-30 |
+| the same, original weights, TensorRT (vs-mlrt 15.13) | Quadro RTX 6000 | 14.00 | v15.13 | 2026-12-30 |
 | VapourSynth, 24 to 60 frames per second, 1080p with conversion of colours and transfers, `realtime=0.7` | Quadro RTX 6000 | 1.45 / 4.35 | 0.2.3 | 2027-01-01 |
 | the same, original weights, `full-5` | Quadro RTX 6000 | 2.05 / 5.41 | 0.2.3 | 2027-01-01 |
 | the same, original weights, TensorRT (vs-mlrt 15.16, two streams) | Quadro RTX 6000 | 13.61 / 18.21 | 10.13 | 2027-01-01 |
 | VapourSynth, 24 to 60 frames per second, 4K with conversion of colours and transfers, `realtime=0.7` | Quadro RTX 6000 | 3.30 / 9.33 | 0.2.3 | 2027-01-01 |
 | the same, original weights, `full-5` | Quadro RTX 6000 | 5.69 / 12.96 | 0.2.3 | 2027-01-01 |
 | the same, original weights, TensorRT (vs-mlrt 15.16, two streams) | Quadro RTX 6000 | 101.17 / 349.83 | 10.13 | 2027-01-01 |
-| Android, GPU and NPU, 1080p, `720-5`, shared memory, `bench --seconds 5`, default `event` | OnePlus 15 | 4.536 / 4.864 | b86146a-dirty | 2027-01-01 |
-| the same, `--npu-wait semaphore` | OnePlus 15 | 6.723 / 7.244 | b86146a-dirty | 2027-01-01 |
-| Android, GPU and NPU, 1080p, `360-4`, shared memory, `bench --seconds 5`, default `event` | OnePlus 15 | 2.258 / 2.662 | b86146a-dirty | 2027-01-01 |
-| the same, `--npu-wait semaphore` | OnePlus 15 | 3.356 / 3.784 | b86146a-dirty | 2027-01-01 |
-| Android, GPU alone, 1080p, `quality`, one after the other, `bench --seconds 5` | OnePlus 15 | 7.64 / 10.9 | e25fe57 | 2026-12-30 |
-| Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.7 / 15.1 | 0.2.1 | 2026-12-28 |
-| the same | Lenovo Tab P12 | 89.7 / 91.6 | 0.2.1 | 2026-12-29 |
-| Android library on the processor, one new picture between two bitmaps of 1024 x 576, `smooth` (`360-4`) | OnePlus 15 | 22.0 / 23.9 | after 0.2.3 | 2026-12-31 |
-| the same, `balanced` (`720-4`) | OnePlus 15 | 33.6 / 37.1 | after 0.2.3 | 2026-12-31 |
-| the same, `quality` (`720-5`) | OnePlus 15 | 57.9 / 60.0 | after 0.2.3 | 2026-12-31 |
+| Android, GPU and NPU, 1080p, `720-5`, shared memory, `bench --seconds 5`, default `event` | OnePlus 15 | 4.54 / 4.86 | b86146a-dirty | 2027-01-01 |
+| the same, `--npu-wait semaphore` | OnePlus 15 | 6.72 / 7.24 | b86146a-dirty | 2027-01-01 |
+| Android, GPU and NPU, 1080p, `360-4`, shared memory, `bench --seconds 5`, default `event` | OnePlus 15 | 2.26 / 2.66 | b86146a-dirty | 2027-01-01 |
+| the same, `--npu-wait semaphore` | OnePlus 15 | 3.36 / 3.78 | b86146a-dirty | 2027-01-01 |
+| Android, GPU alone, 1080p, `quality`, one after the other, `bench --seconds 5` | OnePlus 15 | 7.64 / 10.90 | e25fe57 | 2026-12-30 |
+| Android library, 1080p, `quality` | Galaxy Tab S10+ | 13.70 / 15.10 | 0.2.1 | 2026-12-28 |
+| the same | Lenovo Tab P12 | 89.70 / 91.60 | 0.2.1 | 2026-12-29 |
+| Android library on the processor, one new picture between two bitmaps of 1024 x 576, `smooth` (`360-4`) | OnePlus 15 | 22.00 / 23.90 | after 0.2.3 | 2026-12-31 |
+| the same, `balanced` (`720-4`) | OnePlus 15 | 33.60 / 37.10 | after 0.2.3 | 2026-12-31 |
+| the same, `quality` (`720-5`) | OnePlus 15 | 57.90 / 60.00 | after 0.2.3 | 2026-12-31 |
 
 ### WebGPU
 
@@ -208,22 +208,22 @@ many cores, and of 4 and more it leaves one free.
 
 | `level` | cores | mean | P90 | P95 | P99 | most |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `360-4` | 1 | 107.0 | 110.3 | 114.8 | 149.0 | 151.6 |
-|  | 4 | 39.1 | 41.9 | 43.0 | 45.5 | 51.3 |
-|  | 8 | 19.5 | 20.5 | 21.1 | 25.4 | 27.8 |
-| `480-4` | 1 | 126.3 | 131.0 | 134.4 | 140.3 | 156.1 |
-|  | 4 | 46.7 | 49.5 | 50.1 | 55.9 | 61.8 |
-|  | 5 | 36.3 | 38.6 | 39.6 | 44.1 | 51.8 |
-|  | 8 | 23.2 | 24.2 | 25.2 | 27.1 | 30.8 |
-| `720-4` | 8 | 31.8 | 33.2 | 33.7 | 38.2 | 41.5 |
-| `720-5` | 8 | 55.9 | 59.1 | 60.6 | 64.8 | 66.5 |
+| `360-4` | 1 | 107.00 | 110.30 | 114.80 | 149.00 | 151.60 |
+|  | 4 | 39.10 | 41.90 | 43.00 | 45.50 | 51.30 |
+|  | 8 | 19.50 | 20.50 | 21.10 | 25.40 | 27.80 |
+| `480-4` | 1 | 126.30 | 131.00 | 134.40 | 140.30 | 156.10 |
+|  | 4 | 46.70 | 49.50 | 50.10 | 55.90 | 61.80 |
+|  | 5 | 36.30 | 38.60 | 39.60 | 44.10 | 51.80 |
+|  | 8 | 23.20 | 24.20 | 25.20 | 27.10 | 30.80 |
+| `720-4` | 8 | 31.80 | 33.20 | 33.70 | 38.20 | 41.50 |
+| `720-5` | 8 | 55.90 | 59.10 | 60.60 | 64.80 | 66.50 |
 
 On ARM, Neoverse-N1 (2019), measured alike with a clip of Tears of Steel, 2026-12-28:
 
 | `level` | cores | mean | P90 | P95 | P99 | most |
 |---|---:|---:|---:|---:|---:|---:|
-| `360-4` | 2 | 107.3 | 110.1 | 110.5 | 111.2 | 111.8 |
-| `480-4` | 2 | 124.3 | 127.0 | 128.3 | 130.0 | 132.9 |
+| `360-4` | 2 | 107.30 | 110.10 | 110.50 | 111.20 | 111.80 |
+| `480-4` | 2 | 124.30 | 127.00 | 128.30 | 130.00 | 132.90 |
 
 Where the motion is so fast that every new frame needs a run of its own, a frame of the film takes 215 to 280 ms there with `480-4`, in place of about 130.
 
@@ -249,8 +249,8 @@ From opening the library to the first new 1080p frame. The driver compiles the k
 
 | device, level | empty cache | later | version | date |
 |---|---:|---:|---|---|
-| Quadro RTX 6000, Linux, `1080-5` | 0.9 | 0.4 | 0.2.1 | 2026-12-29 |
-| OnePlus 15, `1080-5` | 2.3 | 0.2 | 0.2.1 | 2026-12-29 |
+| Quadro RTX 6000, Linux, `1080-5` | 0.90 | 0.40 | 0.2.1 | 2026-12-29 |
+| OnePlus 15, `1080-5` | 2.30 | 0.20 | 0.2.1 | 2026-12-29 |
 
 ## Memory (MB)
 
@@ -265,22 +265,22 @@ Playback from 24 to 60 at 1080p or 4K. Extra power is the difference from the sa
 
 | what | extra | whole phone | commit | date |
 |---|---:|---:|---|---|
-| OnePlus 15, 1080p, `360-4`, GPU and NPU | 0.924 | 1.51 | 0427f846 | 2027-01-01 |
-| OnePlus 15, 1080p, `720-5`, GPU and NPU | 1.397 | 2.00 | 0427f846 | 2027-01-01 |
+| OnePlus 15, 1080p, `360-4`, GPU and NPU | 0.9 | 1.5 | 0427f846 | 2027-01-01 |
+| OnePlus 15, 1080p, `720-5`, GPU and NPU | 1.4 | 2.0 | 0427f846 | 2027-01-01 |
 | OnePlus 15, RIFE Kit's player, 1080p from 24 to 60, `720-5`, GPU and DSP, on battery | - | 2.0 | 048cbdb | 2026-12-29 |
 
 OnePlus 15, 8-bit 4:2:0, on battery with a lit black screen. Two 30 s samples per level after 15 s of warm-up, no decoding or display. We calibrated current against the charge counter and subtracted idle power. No late frames in 2,160 source intervals per level.
 
 | Arc 140V, video and level | extra | whole processor package | commit | date |
 |---|---:|---:|---|---|
-| 1080p `360-4` | 1.91 | 5.77 | 2606a412 | 2027-01-01 |
-| 1080p `480-4` | 2.05 | 5.94 | 2606a412 | 2027-01-01 |
-| 1080p `720-4` | 1.82 | 5.65 | 2606a412 | 2027-01-01 |
-| 1080p `720-5` | 2.58 | 6.43 | 2606a412 | 2027-01-01 |
-| 1080p `1080-4` | 2.01 | 6.73 | 2606a412 | 2027-01-01 |
-| 1080p `1080-5` | 3.63 | 8.65 | 2606a412 | 2027-01-01 |
-| 4K `480-4` | 4.54 | 11.49 | 2606a412 | 2027-01-01 |
-| 4K `720-5` | 6.11 | 13.10 | 2606a412 | 2027-01-01 |
+| 1080p `360-4` | 1.9 | 5.8 | 2606a412 | 2027-01-01 |
+| 1080p `480-4` | 2.1 | 5.9 | 2606a412 | 2027-01-01 |
+| 1080p `720-4` | 1.8 | 5.7 | 2606a412 | 2027-01-01 |
+| 1080p `720-5` | 2.6 | 6.4 | 2606a412 | 2027-01-01 |
+| 1080p `1080-4` | 2.0 | 6.7 | 2606a412 | 2027-01-01 |
+| 1080p `1080-5` | 3.6 | 8.7 | 2606a412 | 2027-01-01 |
+| 4K `480-4` | 4.5 | 11.5 | 2606a412 | 2027-01-01 |
+| 4K `720-5` | 6.1 | 13.1 | 2606a412 | 2027-01-01 |
 
 Arc 140V, same kernels in 0c69dff9. Intel package energy counter, paired 20 s runs after 5 s of warm-up. Both decode NV12 and copy 60 outputs per second to memory without display. The 4K clip is upscaled. With one source frame of buffering all 9,600 outputs met their deadlines. At 4K `720-5` one pair took longer than a source interval.
 
@@ -290,6 +290,6 @@ Interpolation alone at the pace of a player: 1080p, 24 to 60 frames per second, 
 
 | VapourSynth, 24 to 60 frames per second, 1080p | extra | whole card | version | date |
 |---|---:|---:|---|---|
-| rife.cpp, `realtime=0.7` | 8.5 | 39 | 0.2.3 | 2027-01-01 |
-| rife.cpp, original weights, `full-5` | 14 | 44 | 0.2.3 | 2027-01-01 |
-| TensorRT (vs-mlrt 15.16, two streams), original weights | 181 | 211 | 10.13 | 2027-01-01 |
+| rife.cpp, `realtime=0.7` | 8.5 | 39.0 | 0.2.3 | 2027-01-01 |
+| rife.cpp, original weights, `full-5` | 14.0 | 44.0 | 0.2.3 | 2027-01-01 |
+| TensorRT (vs-mlrt 15.16, two streams), original weights | 181.0 | 211.0 | 10.13 | 2027-01-01 |

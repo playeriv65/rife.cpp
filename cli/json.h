@@ -21,6 +21,12 @@ class Json {
   Json(Array v) : value_(std::move(v)) {}
   Json(Object v) : value_(std::move(v)) {}
 
+  static Json hundredths(double v) {
+    Json value(v);
+    value.hundredths_ = true;
+    return value;
+  }
+
   Json& add(std::string key, Json v) {  // to an object
     if (is_null()) value_ = Object();
     std::get<Object>(value_).emplace_back(std::move(key), std::move(v));
@@ -41,5 +47,6 @@ class Json {
   int64_t integer() const { return std::get<int64_t>(value_); }
 
  private:
+  bool hundredths_ = false;
   std::variant<std::monostate, bool, int64_t, double, std::string, Array, Object> value_;
 };

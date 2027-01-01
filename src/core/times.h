@@ -36,13 +36,18 @@ struct FrameRate {
 };
 
 template <class Clock, class Frame>
-FrameRate measure_frames(double seconds, int minimum, Clock now_ms, Frame finish) {
+FrameRate measure_frames(double seconds, int minimum, Clock now_ms, Frame finish, int64_t maximum = INT64_MAX) {
   FrameRate rate;
   const double start = now_ms();
   do {
     finish();
     ++rate.frames;
     rate.seconds = (now_ms() - start) / 1000;
-  } while (rate.seconds < seconds || rate.frames < minimum);
+  } while (rate.frames < maximum && (rate.seconds < seconds || rate.frames < minimum));
   return rate;
+}
+
+template <class Clock, class Prepare>
+FrameRate measure_prepared(double seconds, int minimum, int maximum, Clock now_ms, Prepare prepare) {
+  return measure_frames(seconds, minimum, now_ms, prepare(), maximum);
 }

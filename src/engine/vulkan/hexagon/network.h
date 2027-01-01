@@ -23,6 +23,7 @@ class HexagonNetwork : public Network {
   Program flow_at(int i, int j, float run, int last) override;
   bool only_gpu() const override { return false; }
   void meanwhile() override;
+  void replay(int slot, int last);  // reset the handshake for a recorded benchmark frame
 
  protected:
   void features(Program& p, int slot) override;

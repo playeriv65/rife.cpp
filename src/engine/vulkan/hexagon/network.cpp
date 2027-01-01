@@ -347,6 +347,14 @@ void HexagonNetwork::full_resolution_block(Program& p, int k, int slot0, int slo
   wait(p, k + 1), tell(p, kWordSeen, 1);
 }
 
+void HexagonNetwork::replay(int slot, int last) {
+  encodes.assign(1, slot);
+  last_ = last;
+  for (const int w : {WORD_LUMA, WORD_FEATURES}) __atomic_store_n(word(w + slot * WORD_STEP), 0, __ATOMIC_RELEASE);
+  for (const int w : {static_cast<int>(WORD_INPUT), static_cast<int>(WORD_OUTPUT), kWordSeen}) __atomic_store_n(word(w), 0, __ATOMIC_RELEASE);
+  for (int i = 0; i < last + 2; ++i) Vulkan::check(events->reset(vk.dev, events->results[i]), "reset event");
+}
+
 void HexagonNetwork::meanwhile() {
   const std::vector<int> slots_now = std::move(encodes);
   const int last = last_;

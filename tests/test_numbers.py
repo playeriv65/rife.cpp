@@ -59,9 +59,11 @@ def test_the_pictures_show_the_numbers():
 def test_measured_rates():
     rows = speed_pictures.rows('Full speed')
     for row in rows:
-        frames, seconds = int(row['frames']), float(row['seconds'])
+        fps, frames, seconds = int(row['FPS']), int(row['frames']), float(row['seconds'])
         assert frames >= 240 and seconds >= 5
-        assert float(row['FPS']) == float(f'{frames / seconds:.3g}'), row
+        # The printed FPS and seconds are rounded independently.
+        assert abs(fps * seconds - frames) <= 0.5 * seconds + 0.005 * (fps + 0.5), row
+        assert abs(fps * float(row['mean ms']) - 1000) <= 20, row
     for name in ('README.md', 'README.zh.md'):
         lines = (ROOT / name).read_text(encoding='utf-8').splitlines()
         table = [
@@ -78,3 +80,39 @@ def test_measured_rates():
                     if r['device'] == device.strip() and r['level'] == level.split('`')[1] and r['video'] == '1080p'
                 ]
                 assert matches == [cell.strip()], (name, device, level)
+
+
+def test_table_precision():
+    for name in ('docs/numbers.md', 'README.md', 'README.zh.md'):
+        unit = None
+        header = None
+        for line in (ROOT / name).read_text(encoding='utf-8').splitlines():
+            if line.startswith('## '):
+                unit = line.split('(')[-1].rstrip(')')
+            if line.startswith('| `level`') and name.startswith('README'):
+                unit = 'FPS'
+            if not line.startswith('|'):
+                header = None
+                continue
+            if unit not in ('FPS', 'ms', 's', 'W'):
+                continue
+            cells = [c.strip() for c in line.strip('|').split('|')]
+            if header is None:
+                header = cells
+                continue
+            if name.startswith('README'):
+                if not re.match(r'^`\d+-\d+`', cells[0]):
+                    continue
+                values = [(v, 0) for v in cells[1:]]
+            elif unit == 'FPS':
+                values = zip(cells[3:], (0, 0, 2, 2, 2), strict=True)
+            else:
+                values = [
+                    (v, 1 if unit == 'W' else 2)
+                    for h, c in zip(header[1:], cells[1:], strict=True)
+                    if h not in ('cores', 'version', 'commit', 'date')
+                    for v in c.split(' / ')
+                ]
+            for value, digits in values:
+                if re.fullmatch(r'\d+(?:\.\d+)?', value):
+                    assert len(value.partition('.')[2]) == digits, (name, line, value)

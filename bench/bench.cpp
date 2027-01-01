@@ -19,6 +19,7 @@
 #include "../src/core/times.h"
 #include "../src/engine/vulkan/network.h"
 #include "../src/engine/vulkan/rates.h"
+#include "../src/engine/vulkan/recorded_frame.h"
 #include "../src/engine/vulkan/tune.h"
 #ifdef RIFE_OPPONENTS
 #include "../src/engine/vulkan/opponents.h"
@@ -49,7 +50,6 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --level <level>       only this one, such as 720-5: lines of the network's picture ("full": those of the frames) and how many blocks run. Pictures are
                         compared where the clip holds those of this level
   --gpu <text>          the first GPU with this in its name or UUID
-  --fps                 one new frame at a time, 5 s warm-up then 5 s and at least 240 frames, with a reference at t=0.5
   --seconds <s>         of measuring per exit, 2
   --kernels             the time of every layer
   --tune                finds the fastest cuts of the layers first, as `rife device.tune`, and times with them
@@ -71,9 +71,9 @@ Every measurement is a line of JSON. Times are those of the GPU for one new fram
   --npu-wait <name>     event (default) or semaphore with shared DSP memory
   --arithmetic <name>   fp16 (default) or int8, if the model file holds both
   --levels <s>          only this: 100 frames of every level that the network can have for this clip, until so many seconds are over
-  --end-to-end <n>      only this: n new frames one by one, each from the submission to the end of the wait for the GPU, and beside it the time of the GPU
+  --end-to-end <n>      after 5 s of warm-up, measure FPS and ms for n frames, from submission of a recorded frame to the end of the wait
                         for the same frames; the levels of README.md, or the one of --level
-  --at-most <s>         ends --end-to-end earlier at a level that takes longer
+  --at-most <s>         ends --end-to-end earlier once both this time and 240 frames have passed
   --submissions <n>     of --end-to-end: a frame in so many pieces, each waited for before the next one
   --search <s>          only this: for so many seconds the fastest ways to compute the layers of the first level of the clip (lab/search.h); with --found
   --found <file>        what a search has found: it writes there, all others compute that way
@@ -253,7 +253,7 @@ std::string mean_and_tail(const std::vector<double>& ms) {
   const double slow = 1.8 * median(ms);
   const auto count = std::count_if(ms.begin(), ms.end(), [slow](double t) { return t >= slow; });
   char s[240];
-  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.3f, \"p90_ms\": %.3f, \"p95_ms\": %.3f, \"p99_ms\": %.3f, \"max_ms\": %.3f, \"slow\": %zu",
+  std::snprintf(s, sizeof(s), "\"count\": %zu, \"mean_ms\": %.9f, \"p90_ms\": %.3f, \"p95_ms\": %.3f, \"p99_ms\": %.9f, \"max_ms\": %.3f, \"slow\": %zu",
                 ms.size(), mean(ms), at_share(ms, 0.9), at_share(ms, 0.95), at_share(ms, 0.99), at_share(ms, 1), static_cast<size_t>(count));
   return s;
 }
@@ -265,7 +265,7 @@ struct Options {
   int off = 0;
   double seconds = 2, sustained = 0, period = 0, levels = 0, end_to_end = 0, play = 0, corner = -1, gpu_mhz = 0, on_chip = 0, at_most = 1e9, submissions = 1,
          soak = 0, search = 0;
-  bool fps = false, gpu_only = false, wall = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
+  bool gpu_only = false, wall = false, kernels = false, tune = false, statistics = false, plain = false, one_by_one = false;
 
   Options(int argc, char** argv) {
     std::map<std::string, std::string*> texts = {
@@ -276,8 +276,8 @@ struct Options {
         {"--seconds", &seconds},         {"--sustained", &sustained}, {"--period", &period},   {"--levels", &levels},         {"--play", &play},
         {"--corner", &corner},           {"--gpu-mhz", &gpu_mhz},     {"--on-chip", &on_chip}, {"--end-to-end", &end_to_end}, {"--at-most", &at_most},
         {"--submissions", &submissions}, {"--search", &search},       {"--soak", &soak}};
-    std::map<std::string, bool*> switches = {{"--fps", &fps},     {"--kernels", &kernels},   {"--tune", &tune}, {"--statistics", &statistics},
-                                             {"--plain", &plain}, {"--gpu-only", &gpu_only}, {"--wall", &wall}, {"--one-by-one", &one_by_one}};
+    std::map<std::string, bool*> switches = {{"--kernels", &kernels},   {"--tune", &tune}, {"--statistics", &statistics}, {"--plain", &plain},
+                                             {"--gpu-only", &gpu_only}, {"--wall", &wall}, {"--one-by-one", &one_by_one}};
     const std::vector<std::string> words(argv + 1, argv + argc);
     for (size_t i = 0; i < words.size(); ++i) {
       const std::string& o = words[i];
@@ -513,73 +513,6 @@ void cut(Vulkan& vk, const Program& p, const std::string& way) {
   vk.d.cuts = all;
 }
 
-// One new frame of each level, submitted alone
-void time_end_to_end(Vulkan& vk, const Model& model, const Clip& clip, const std::vector<std::pair<int, int>>& levels, int count, int off,
-                     const std::string& way, double at_most, int submissions, const std::string& filter) {
-  WarmUp warm_up;
-  BenchClock clock(vk);
-  PackedWeights weights(vk, model);
-  Frames frames(vk, clip.video, model.filter);
-  upload(vk, clip, frames);
-  for (const auto& [lines, last] : levels) {
-    Network net(vk, weights, frames, picture_size(clip.video, lines, 0, model.padding()), off);
-    const auto new_frame = [&, last = last] {
-      Program p = frames.prepare(1);
-      append(p, net.encode(1, false, 0));
-      append(p, net.flow_at(0, 1, 0.5f, last));
-      append(p, net.output(0, 1, 0.5f, 0.5f, last, 0));
-      return p;
-    };
-    if (!way.empty()) cut(vk, new_frame(), way), net.cut_again();
-    vk.run(net.encode(0, false, 0));
-    PictureSamples checks(vk, frames);
-    Program p = new_frame();
-    checks.append_to(p);
-    std::vector<std::unique_ptr<Timed>> pieces;
-    for (int i = 0; i < submissions; ++i) {
-      const auto from = [&](int n) { return p.begin() + static_cast<ptrdiff_t>(p.size() * n / submissions); };
-      pieces.push_back(std::make_unique<Timed>(vk, Program(from(i), from(i + 1)), 1));
-    }
-    const auto* expected = clip.off == off ? clip.picture(lines, last, 0, 0.5f, filter) : nullptr;
-    if (!expected) std::puts(R"({"reference":"missing","comparison":"repeats only"})");
-    FirstPicture first;
-    bool compared = false;
-    const auto frame = [&, last = last] {
-      double ms = 0;
-      for (const auto& piece : pieces) ms += piece->ms();
-      const bool need_reference = expected && !compared;
-      checks.read({last, 0, 0.5f});
-      if (need_reference) {
-        if (checks.pictures.checked)
-          first.verify(vk, frames, *expected, {last, 0, 0.5f}, checks.pictures);
-        else if (reference(vk, frames, *expected, last))
-          throw std::runtime_error("the picture is wrong: less than 55 dB");
-        compared = !first.error;
-      }
-      return ms;
-    };
-    Sampled with_clock(clock, p, 20);
-    keep_busy(warm_up, [&] { return std::vector<double>{frame()}; });
-    std::vector<double> whole, gpu, mhz;
-    const double begun = now_ms();
-    for (int i = 0; i < count && now_ms() - begun < at_most * 1e3; ++i) {
-      const double start = now_ms();
-      gpu.push_back(frame());
-      whole.push_back(now_ms() - start);
-    }
-    if (clock.follows() && !first.error) {
-      for (const auto& s : with_clock.run())  // not beside the frames that count: the clock is read by a kernel, which may miss some
-        if (s.mhz > 0) mhz.push_back(s.mhz);
-      checks.read({last, 0, 0.5f}, 20);
-    }
-    const auto reading = clock.reading(mean(mhz));
-    std::printf("{\"level\": \"%s\", \"end_to_end\": {%s}, \"gpu\": {%s}, %s, %s}\n", name_of({0, lines, last, clip.shorter()}).c_str(),
-                mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), reading.c_str(), temperatures().c_str());
-    if (!checks.report()) throw std::runtime_error("output picture check failed");
-    std::fflush(stdout);
-  }
-}
-
 // Which launch does a driver not survive? A new frame, launch by launch
 void one_by_one(Vulkan& vk, const Model& model, const Clip& clip, int off) {
   vk.instruments.watch = [](const std::string& key, double ms) {
@@ -718,34 +651,48 @@ class Bench {
     }
   }
 
-  void fps() {
-    for (const int last : clip.blocks) {
-      const auto* expected = clip.picture(clip.lines, last, 0, 0.5f);
-      if (!expected || clip.off != off || !same_filter) throw std::runtime_error("--fps needs a reference at t=0.5 for this level and model");
-      const auto frame = [&] {
-        Program p = new_frame();
-        append(p, interpolate(0.5f, last));
-        run(p);
-      };
-      const auto check_output = [&] {
-        if (reference(vk, frames, *expected, last)) throw std::runtime_error("the picture is wrong: less than 55 dB");
-      };
-      frame();
+  void time_end_to_end(int count, double at_most, int submissions, const std::string& filter) {
+    const int last = clip.blocks.front();
+    const auto* expected = clip.off == off ? clip.picture(clip.lines, last, 0, 0.5f, filter) : nullptr;
+    if (!expected) std::puts(R"({"reference":"missing","comparison":"repeats only"})");
+    const auto check_output = [&] {
+      if (expected && reference(vk, frames, *expected, last)) throw std::runtime_error("the picture is wrong: less than 55 dB");
+      Program sample;
+      checks->append_to(sample);
+      if (!sample.empty()) vk.run(sample);
+      checks->read({last, 0, 0.5f});
+    };
+    std::vector<double> whole, gpu, mhz;
+    Program p;
+    const auto rate = measure_prepared(at_most, 240, count, now_ms, [&] {
+      p = new_frame();
+      append(p, interpolate(0.5f, last));
+      RecordedFrame frame(vk, *net, p, 1, last, submissions);
+      frame.run();
       check_output();
-      std::vector<double> wall;
-      measure_frames(5, 1, now_ms, frame);
-      const auto rate = measure_frames(5, 240, now_ms, [&] {
+      const auto warm = measure_frames(5, 1, now_ms, [&] { frame.run(); });
+      whole.reserve(static_cast<size_t>(std::min<int64_t>(count, 2 * warm.frames + 240)));
+      return [&, frame = std::move(frame)]() mutable {
         const double start = now_ms();
-        frame();
-        wall.push_back(now_ms() - start);
-      });
-      check_output();
-      std::printf(R"({"level": "%s", "fps": %.9f, "frames": %lld, "seconds": %.9f, "mean_ms": %.6f, "p99_ms": %.6f})"
-                  "\n",
-                  name_of({0, clip.lines, last, clip.shorter()}).c_str(), rate.fps(), static_cast<long long>(rate.frames), rate.seconds, mean(wall),
-                  at_share(wall, 0.99));
-      std::fflush(stdout);
+        frame.run();
+        whole.push_back(now_ms() - start);
+      };
+    });
+    check_output();
+    if (!checks->report()) throw std::runtime_error("output picture check failed");
+    // Read GPU timestamps and follow the clock separately from the timed submissions.
+    if (!with_dsp()) {
+      for (const auto& sample : Sampled(clock, p, 20).run()) {
+        gpu.push_back(sample.ms);
+        if (sample.mhz > 0) mhz.push_back(sample.mhz);
+      }
     }
+    const auto reading = clock.reading(mean(mhz));
+    std::printf(R"({"level": "%s", "fps": %.9f, "frames": %lld, "seconds": %.9f, "end_to_end": {%s}, "gpu": {%s}, %s, %s})"
+                "\n",
+                name_of({0, clip.lines, last, clip.shorter()}).c_str(), rate.fps(), static_cast<long long>(rate.frames), rate.seconds,
+                mean_and_tail(whole).c_str(), mean_and_tail(gpu).c_str(), reading.c_str(), temperatures().c_str());
+    std::fflush(stdout);
   }
 
   bool with_dsp() const {
@@ -1239,7 +1186,12 @@ int run(const Options& o) {
   if (o.end_to_end > 0) {
     std::vector<std::pair<int, int>> levels = {{360, 3}, {480, 3}, {720, 3}, {720, 4}, {0, 4}};
     if (!o.level.empty()) levels = {{clip.lines, clip.blocks[0]}};
-    time_end_to_end(vk, model, clip, levels, static_cast<int>(o.end_to_end), o.off, o.cut, o.at_most, static_cast<int>(o.submissions), o.filter);
+    for (const auto& [lines, last] : levels) {
+      clip.choose(lines, last);
+      Bench bench(vk, model, clip, o.off, !o.gpu_only, o.npu_wait, static_cast<int>(o.corner), o.on_chip, o.filter.empty());
+      if (!o.cut.empty()) bench.cut(o.cut);
+      bench.time_end_to_end(static_cast<int>(o.end_to_end), o.at_most, static_cast<int>(o.submissions), o.filter);
+    }
     return 0;
   }
 #ifdef RIFE_SEARCH
@@ -1258,7 +1210,6 @@ int run(const Options& o) {
   if (!o.beside.empty()) return bench.beside(o.beside), bench.statistics(o.code), bench.result();
 #endif
   const bool as_clip = o.off == clip.off && o.filter.empty() && compared;  // else the clip has other pictures
-  if (o.fps) return bench.fps(), 0;
   if (o.soak) {
     if (!as_clip || clip.blocks.size() != 1) throw std::runtime_error("soak needs one level with a reference");
     if (!o.gpu_only && !bench.with_dsp()) return std::puts(R"({"skip":"no DSP for this level"})"), 0;

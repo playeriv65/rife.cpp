@@ -92,11 +92,11 @@ Make the clips again with the exact model being tested. `clip.py` writes full fp
 `--cases` also covers the different filters and sizes of the lab's end-to-end cases. A reference check requires 55 dB on **each** plane.
 With old clips or other settings a missing reference is reported as `repeats only`. DIS and MEMC have no network reference.
 
-The Vulkan benchmark samples 128 words in each plane after every output, before the next one overwrites it. All samples of a submission are read at its existing fence.
+Outside `--end-to-end`, the Vulkan benchmark samples 128 words in each plane after every output, before the next one overwrites it. All samples of a submission are read at its existing fence.
 This catches changes at the sampled positions. A local error elsewhere can go unseen. A fixed GPU program must repeat those bytes exactly for the same ordered pair, time and level.
 The DSP and newly tuned kernels may round differently, so those runs allow one 8-bit code of difference (scaled for higher bit depths).
 `checked` includes warmup. `first_wrong` is one-based, zero for no error. Each inclusive span in `wrong_runs` gives its largest code difference and whether the following
-output recovered (`null` if the run ends with the last output). On a failed first picture, `--soak` and `--end-to-end` recheck the full picture when the samples change.
+output recovered (`null` if the run ends with the last output). On a failed first picture, `--soak` rechecks the full picture when the samples change.
 
 For `--wall` and `--play`, a failed reference or repeat check marks the timing with `picture_wrong: true`. The case still runs to completion and returns failure.
 For a shared run of an fp16 luma model, set `RIFE_WRONG_MAP` to the destination file and put `stages.bin` in the working directory to save the first wrong map.
@@ -127,10 +127,12 @@ GPU-only `check_percent` divides the sum of the sampling dispatch time and CPU c
 are in `.env.example`.
 
 - `bench MODEL CLIP --levels 60` prints a line for every level that the network can have at the size of the clip.
-- `bench MODEL CLIP --fps --level 720-5` checks a full picture against the clip before and after timing. Include the reference at t = 0.5 for this level.
-  Both inputs are already on the GPU. It keeps the older frame’s features and encodes the newer frame on every call. After 5 s of warm-up it counts completed new frames for at least 5 s and at least 240 frames, one at a time.
-  `fps` is `frames` divided by the elapsed `seconds`, including gaps between calls. `mean_ms` and `p99_ms` describe the individual calls.
-- `bench MODEL CLIP --end-to-end 300` measures latency from submission to completion for individual frames.
+- `bench MODEL CLIP --end-to-end 100000 --at-most 5 --level 720-5` checks the full picture before warm-up and after timing. Include the reference at t = 0.5 for this level.
+  Both inputs and the older frame’s features are on the GPU. The benchmark records the commands once. Each submission encodes the newer input and produces one new frame.
+  After 5 s of warm-up, it submits and waits for one frame at a time. It stops after 100000 frames or after both 5 s and 240 frames, whichever comes first.
+  `fps` divides completed `frames` by elapsed `seconds`, including gaps between submissions. `end_to_end` gives the mean and percentiles in ms from submission to completion.
+  On the GPU alone, a separate run of 20 frames supplies GPU timestamps. With Hexagon, replay needs shared memory and events. Each submission resets the events and words
+  used to signal between the GPU and the DSP.
 - `mhz` is the GPU clock. Where there is no cycle trace, Android frame timings use a system reading just after the last frame of each interval
   ([docs/android.md](../docs/android.md)). Interleaved exits share that reading. Individual samples without a trace have no clock.
   If the shell or app cannot read it, `mhz` is null and `probe_tflops` is the rate of a separate kernel after the interval, outside the frame times.

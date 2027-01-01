@@ -326,11 +326,14 @@ EXPORT int shared_patterns() {
 EXPORT double measured_fps() {
   double now = 1000;
   int calls = 0;
-  const auto result = measure_frames(
-      0.1, 3, [&] { return now; },
+  const auto result = measure_prepared(
+      0.1, 3, 100, [&] { return now; },
       [&] {
-        if (calls++) now += 50;  // waiting between submissions
-        now += 10;
+        now += 1000;  // preparing and recording the commands
+        return [&] {
+          if (calls++) now += 50;  // waiting between submissions
+          now += 10;
+        };
       });
   return result.fps();
 }

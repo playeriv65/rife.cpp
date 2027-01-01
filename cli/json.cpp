@@ -11,13 +11,14 @@
 namespace {
 
 struct Writer {
+  bool hundredths;
   std::string operator()(std::monostate) const { return "null"; }
   std::string operator()(bool v) const { return v ? "true" : "false"; }
   std::string operator()(int64_t v) const { return std::to_string(v); }
   std::string operator()(double v) const {
     if (!std::isfinite(v)) return "null";
     char number[32];
-    std::snprintf(number, sizeof(number), "%.6g", v);
+    std::snprintf(number, sizeof(number), hundredths ? "%.2f" : "%.6g", v);
     return number;
   }
   std::string operator()(const std::string& v) const { return json_string(v); }
@@ -169,4 +170,4 @@ const Json& Json::operator[](const char* key) const {
   throw std::runtime_error(std::string("there is no ") + key);
 }
 
-std::string Json::text() const { return std::visit(Writer(), value_); }
+std::string Json::text() const { return std::visit(Writer{hundredths_}, value_); }

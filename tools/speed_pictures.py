@@ -31,7 +31,7 @@ def rows(heading):
 
 
 def bars(same):
-    rates = {(r['device'], r['level']): float(r['FPS']) for r in rows('Full speed') if r['video'] == '1080p'}
+    rates = {(r['device'], r['level']): int(r['FPS']) for r in rows('Full speed') if r['video'] == '1080p'}
     others = [
         (name.split(',')[0], api, rates[name, 'original'], False)
         for name, api in APIS.items()
@@ -55,7 +55,7 @@ def picture(title, same, colours):
         out += [
             f'<text x="0" y="{y}" font-size="14" fill="{text}">{name}</text><text x="110" y="{y}" font-size="14" fill="{second}">{about}</text>',
             f'<path d="M{LEFT} {y - 14}h{long - 4:.1f}a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-{long - 4:.1f}z" fill="{our if mine else other}"/>',
-            f'<text x="{LEFT + long + 8:.1f}" y="{y}" font-size="14" fill="{text}">{fps:g}</text>',
+            f'<text x="{LEFT + long + 8:.1f}" y="{y}" font-size="14" fill="{text}">{fps}</text>',
         ]
     return '\n'.join(out) + '</svg>\n'
 
