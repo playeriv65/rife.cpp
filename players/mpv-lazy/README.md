@@ -37,3 +37,5 @@ F7                   script-message-to rife level smooth       # 还有 balanced
 ```
 
 `rife.lua` 开着时会停用其它补帧脚本，并把硬件解码换成带拷回的模式；关掉后恢复解码设置。选项写在 `portable_config/script-opts/rife.conf`，见脚本开头。
+
+VapourSynth 插件、内置引擎、mpv-lazy 脚本及其源码可任选 Apache-2.0 或 GPL-2.0-or-later，Windows 运行库例外见 NOTICE。其他部分的许可证保持不变。

@@ -31,3 +31,5 @@ script: `core.std.LoadPlugin('/path/to/rifecpp.so')`.
 
 The minimum is VapourSynth R55. Its header `VapourSynth4.h` is LGPL-2.1 and not part of this repository; a program that uses only declarations and short inline functions of a header is free of that license
 (section 5).
+
+You may use the VapourSynth plugin, its built-in engine, the mpv-lazy scripts and their source code under either Apache-2.0 or GPL-2.0-or-later, with a Windows runtime exception in NOTICE.

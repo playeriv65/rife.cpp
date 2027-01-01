@@ -156,6 +156,19 @@ def packages(native, system, assets, work):
     if system == 'windows-x64':  # mpv-lazy is an mpv for Windows
         shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
     finish(plugin, assets)
+    shutil.copy(ROOT / 'LICENSE-GPL', plugin)
+    for paper, note in (
+        (
+            'README.md',
+            'You may use the VapourSynth plugin, its built-in engine, the mpv-lazy scripts and their source code under either Apache-2.0 or GPL-2.0-or-later, with a Windows runtime exception in NOTICE. All other licenses stay unchanged.',
+        ),
+        (
+            'README.zh.md',
+            'VapourSynth 插件、内置引擎、mpv-lazy 脚本及其源码可任选 Apache-2.0 或 GPL-2.0-or-later，Windows 运行库例外见 NOTICE。其他部分的许可证保持不变。',
+        ),
+    ):
+        with (plugin / paper).open('a', encoding='utf-8', newline='\n') as f:
+            f.write(f'\n{note}\n')
 
 
 def update(native, system, work):
@@ -163,6 +176,7 @@ def update(native, system, work):
     folder = work / f'rife.cpp-update-{system}'
     shutil.copytree(native / 'program', folder)
     if system == 'windows-x64':
+        shutil.copy(ROOT / 'LICENSE-GPL', folder)
         shutil.copy(native / 'library/bin/rife.dll', folder)
         (folder / 'players').mkdir()
         for file in (

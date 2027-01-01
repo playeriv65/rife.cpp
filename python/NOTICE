@@ -1,6 +1,10 @@
 rife.cpp
 Copyright 2026 playeriv65
 
+You may use the VapourSynth plugin, its built-in engine, the mpv-lazy scripts and their source code under either Apache-2.0 or GPL-2.0-or-later.
+As a special exception to the GPL, playeriv65 permits you to link the plugin with the Microsoft Visual C++ runtime and distribute them together
+without providing the runtime's source code. Follow the GPL for the plugin and Microsoft's terms for the runtime. All other licenses stay unchanged.
+
 The network RIFE, its description in tests/reference.py, and the weights that RIFE 4.25 lite enhanced was fine-tuned from:
 Practical-RIFE, https://github.com/hzwer/Practical-RIFE, MIT License
 

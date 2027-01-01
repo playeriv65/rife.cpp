@@ -108,11 +108,15 @@ def test_what_the_packages_hold(made):
     assert inside(files[f'rife.cpp-{ENGINE}-library-ios.tar.gz']) == parts | {'iphoneos/librife.dylib'}
     players = {'players/rifecpp.dll', 'players/MEMC_RIFE_VK.vpy', 'players/rife.lua'}
     windows = {'rife.exe', 'rife-cuda.dll', 'rife.dll'}
-    assert inside(files[f'rife.cpp-{ENGINE}-update-windows-x64.zip']) == parts | windows | players
+    assert inside(files[f'rife.cpp-{ENGINE}-update-windows-x64.zip']) == parts | windows | players | {'LICENSE-GPL'}
     for system in ('linux-x64', 'linux-arm64'):
-        assert inside(files[f'rife.cpp-{ENGINE}-mpv-{system}.tar.gz']) == papers | {'rifecpp.so', 'vapoursynth.md'}
+        assert inside(files[f'rife.cpp-{ENGINE}-mpv-{system}.tar.gz']) == papers | {
+            'LICENSE-GPL',
+            'rifecpp.so',
+            'vapoursynth.md',
+        }
     windows = files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip']
-    assert 'mpv-lazy/rife.lua' in inside(windows)
+    assert papers | {'LICENSE-GPL', 'rifecpp.dll', 'mpv-lazy/rife.lua'} <= inside(windows)
     with zipfile.ZipFile(windows) as z:
         listed = json.loads(z.read('rife.cpp-mpv-windows-x64/files.json'))
         assert listed['version'] == ENGINE and set(listed['files']) == inside(windows) - {'files.json'}
