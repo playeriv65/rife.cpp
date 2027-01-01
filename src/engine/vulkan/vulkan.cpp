@@ -46,6 +46,8 @@ constexpr char kNoVulkan[] =
 constexpr char kNoVulkan[] = "there is no Vulkan on this computer: install the driver of the graphics card";
 #endif
 
+bool serial(const Device& d) { return d.plain && d.kind != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU; }
+
 PFN_vkGetInstanceProcAddr loader() {
 #ifdef _WIN32
   static const HMODULE library = LoadLibraryW(L"vulkan-1.dll");
@@ -1189,7 +1191,8 @@ void Vulkan::ready(VkImage i, bool clear) {  // brings it to the layout of the k
                                   VK_QUEUE_FAMILY_IGNORED,
                                   i,
                                   kWhole};
-  CmdPipelineBarrier(c, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+  const auto from = serial(d) ? VK_PIPELINE_STAGE_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+  CmdPipelineBarrier(c, from, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
   const VkClearColorValue zero = {};
   if (clear) CmdClearColorImage(c, i, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &kWhole);
   barrier(c);
@@ -1259,6 +1262,7 @@ VkSampler Vulkan::sampler(SamplerKind kind) {
 void Vulkan::copy(VkCommandBuffer c, const Buf& from, const Buf& to, size_t bytes) const {
   const VkBufferCopy all = {0, 0, bytes};
   CmdCopyBuffer(c, from.b, to.b, 1, &all);
+  if (serial(d)) barrier(c);
 }
 
 bool Vulkan::on_gpu(const void*, ptrdiff_t) const { return false; }
@@ -1269,12 +1273,14 @@ void Vulkan::copy_out(VkCommandBuffer, const Buf&, size_t, size_t, void*, ptrdif
 void Vulkan::copy(VkCommandBuffer c, const Buf& from, size_t at, const Img& to) const {
   const VkBufferImageCopy all = {at, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {static_cast<uint32_t>(to.w), static_cast<uint32_t>(to.h), 1}};
   CmdCopyBufferToImage(c, from.b, to.i, VK_IMAGE_LAYOUT_GENERAL, 1, &all);
+  if (serial(d)) barrier(c);
 }
 
 void Vulkan::copy(VkCommandBuffer c, const Img& from, const Buf& to, size_t at, int row) const {
   const VkBufferImageCopy r = {
       at, static_cast<uint32_t>(row), 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {}, {static_cast<uint32_t>(from.w), static_cast<uint32_t>(from.h), 1}};
   CmdCopyImageToBuffer(c, from.i, VK_IMAGE_LAYOUT_GENERAL, to.b, 1, &r);
+  if (serial(d)) barrier(c);
 }
 
 void Vulkan::upload(const Buf& b, const void* data, size_t bytes) {
@@ -1511,6 +1517,14 @@ const std::map<std::string, Pipe>& Vulkan::pipelines() const {
 // ------------------------------------------------------------------------------------------------------------ running
 
 void Vulkan::barrier(VkCommandBuffer c) const {
+  if (serial(d)) {
+    // Cover transfers and the alias between sampled images and buffers, including the first use after setup.
+    constexpr VkPipelineStageFlags kStages = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT;
+    constexpr VkAccessFlags kAccess = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, kAccess, kAccess};
+    CmdPipelineBarrier(c, kStages, kStages, 0, 1, &b, 0, nullptr, 0, nullptr);
+    return;
+  }
   constexpr VkAccessFlags kAll = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT |
                                  VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
   constexpr VkPipelineStageFlags kStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;
@@ -1549,8 +1563,8 @@ void Vulkan::dispatch(VkCommandBuffer c, const Launch& l) const {
   CmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, l.pipe->layout, 0, 1, &l.set, 0, nullptr);
   if (!l.args.empty()) CmdPushConstants(c, l.pipe->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, static_cast<uint32_t>(l.args.size()), l.args.data());
   CmdDispatch(c, l.groups[0], l.groups[1], l.groups[2]);
-  // On Adreno 730, 14 of 100 starts gave wrong pictures with overlap, 0 of 101 with a memory barrier after every dispatch.
-  if (l.parallel && (!d.plain || d.kind == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)) return;
+  if (serial(d)) return barrier(c);
+  if (l.parallel) return;
   const VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
   CmdPipelineBarrier(c, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &b, 0, nullptr, 0, nullptr);
 }
@@ -1665,6 +1679,7 @@ VkCommandBuffer Vulkan::setup() {
   if (setup_state_ == kSent) wait(setup_done_);
   setup_state_ = kIdle;
   begin(setup_);
+  if (serial(d)) barrier(setup_);
   setup_state_ = kRecording, staged_ = 0;
   return setup_;
 }

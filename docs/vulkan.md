@@ -245,8 +245,10 @@ The maps that kernels write through a buffer and read as an image over the same 
 cleared, whatever is written through the buffer: nearly every map is zero when it is read, and the picture plain grey. On an H100 most such images differ from their buffers too, in half to three quarters of
 the texels (driver 580.196.11). On both, leaving out the clear cures it, and barriers, another queue or an allocation of its own do not.
 
-On Adreno 730, 14 of 100 starts gave wrong pictures with overlapping dispatches. An execution dependency alone still gave wrong pictures.
-With a compute memory barrier after every dispatch, all 101 starts and 300 frames passed. The plain kernels on non-discrete GPUs use this barrier.
+On Adreno 730, a compute memory barrier after every dispatch passed the fixed-input benchmark with uploads and downloads in separate submissions.
+The library also copies the planes in the command buffer that computes the frame. With the same compute barriers, some 720-line outputs were damaged,
+including a frame on the GPU after the DSP stopped. On non-discrete GPUs the plain path now orders all memory accesses across dispatches and copies,
+including the setup of images. A replacement engine records its own commands with the same dependencies.
 Matrix kernels and discrete GPUs keep the overlap between independent dispatches. Timestamps group independent launches together in both cases.
 
 ## Without a matrix unit
