@@ -20,6 +20,7 @@
 #include <vector>
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <malloc.h>
 #endif
 
 #include "checked.h"
@@ -420,10 +421,18 @@ rife* rife_open(const rife_options* options, const rife_video* video) {
 }
 
 void rife_close(rife* r) {
-  if (r && r->stop())
-    Closing::add([r] { delete r; });
-  else
+  if (!r) return;
+  const auto close = [r] {
     delete r;
+#ifdef __ANDROID__
+    // Once the engine and model are gone, return free heap pages without changing the allocator's decay policy.
+    if (__builtin_available(android 28, *)) mallopt(M_PURGE, 0);
+#endif
+  };
+  if (r->stop())
+    Closing::add(close);
+  else
+    close();
 }
 
 int rife_level_ready(rife* r, int level) {
