@@ -18,6 +18,7 @@
 #include "direct3d.h"
 #endif
 #include "../../core/files.h"
+#include "rates.h"
 #ifdef _WIN32
 #include <windows.h>
 #undef CreateSemaphore  // a function of Vulkan has this name too
@@ -266,7 +267,7 @@ struct Driver {
 
 // Which GPU it is, and with which driver
 struct Identity {
-  std::string driver;
+  std::string driver, cache_key;
   uint8_t uuid[VK_UUID_SIZE];
   std::string luid;  // of the system; empty where it has none
   uint32_t vendor, device;
@@ -279,6 +280,8 @@ struct Identity {
     d.chain(all, name, VK_API_VERSION_1_2, "VK_KHR_driver_properties");
     GetPhysicalDeviceProperties2(p, &all);
     driver = *name.driverName ? std::string(name.driverName) + ' ' + name.driverInfo : "driver " + std::to_string(all.properties.driverVersion);
+    cache_key = uuid_text(id.deviceUUID) + uuid_text(all.properties.pipelineCacheUUID);
+    cache_key.append(reinterpret_cast<const char*>(&all.properties.driverVersion), sizeof(all.properties.driverVersion));
     std::copy_n(id.deviceUUID, VK_UUID_SIZE, uuid);
     if (id.deviceLUIDValid) luid.assign(reinterpret_cast<const char*>(id.deviceLUID), VK_LUID_SIZE);
     vendor = all.properties.vendorID, device = all.properties.deviceID, limits = all.properties.limits;
@@ -582,6 +585,7 @@ Vulkan::Vulkan(int gpu, const std::string& cache, bool with_instruments, const s
 #ifdef __APPLE__
     try_images();
 #endif
+    layout_key_ = id.cache_key;
     open_cache(cache_folder(cache), id.uuid);
 #ifdef __ANDROID__
     // Android's allocator gives freed memory back to the system at once, unless the program is an app. That was three quarters of the time of Adreno's
@@ -734,6 +738,7 @@ PFN_vkVoidFunction Vulkan::function(const char* name) const {
 
 void Vulkan::destroy() {
   compiler_.reset();
+  if (layout_changed_) save_cache();
   if (dev) {
     if (DeviceWaitIdle) idle();
     // every function below was found, or nothing of its kind was made
@@ -766,6 +771,8 @@ VkPipelineCache Vulkan::make_cache(const std::vector<char>& data) const {
 
 namespace {
 
+const std::string kLayoutTag = "RIFECOEF1";
+
 fs::file_time_type written(const fs::path& file) {
   std::error_code none;
   const auto t = fs::last_write_time(file, none);
@@ -776,12 +783,23 @@ fs::file_time_type written(const fs::path& file) {
 
 // A driver may crash at what it has written itself (PowerVR DXT-48-1536, 25.1@6794074). The file beside the cache is there while the driver reads it: if it
 // stays, a program has died at that, and the next one compiles anew
-VkPipelineCache Vulkan::read_cache(const fs::path& file) const {
+VkPipelineCache Vulkan::read_cache(const fs::path& file) {
   const fs::path mark = fs::path(file) += ".reading";
   std::error_code ignored;
   for (int i = 0; i < 20 && fs::exists(mark, ignored); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));  // by another program, right now?
   if (fs::exists(mark, ignored)) fs::remove(file, ignored);
-  const std::vector<char> data = read_file(file).value_or(std::vector<char>());
+  std::vector<char> data = read_file(file).value_or(std::vector<char>());
+  // Strip our footer even after a driver update. Vulkan only receives its own bytes.
+  const size_t footer = layout_key_.size() + layout_.size() + kLayoutTag.size();
+  if (data.size() >= footer && std::equal(kLayoutTag.rbegin(), kLayoutTag.rend(), data.rbegin())) {
+    const auto key = data.end() - static_cast<ptrdiff_t>(footer);
+    if (std::equal(layout_key_.begin(), layout_key_.end(), key))
+      for (size_t i = 0; i < layout_.size(); ++i) {
+        const char layout = key[layout_key_.size() + i];
+        if (layout_[i] == '-' && (layout == 'r' || layout == 't')) layout_[i] = layout;
+      }
+    data.resize(data.size() - footer);
+  }
   if (!data.empty()) write_file(mark, {});
   const VkPipelineCache c = make_cache(data);
   fs::remove(mark, ignored);
@@ -797,6 +815,19 @@ void Vulkan::open_cache(const std::string& folder, const uint8_t* device) {
   GetPipelineCacheData(dev, cache_, &cached_, nullptr);  // what the driver took of it
 }
 
+bool Vulkan::tiled_coefficients(bool together) {
+  {
+    const std::lock_guard<std::mutex> lock(cache_mutex_);
+    if (layout_[together] != '-') return layout_[together] == 't';
+  }
+  // Compiling a trial can itself cause the compiler to save the cache.
+  const bool tiled = Rates::tiled_coefficients(*this, together);
+  const std::lock_guard<std::mutex> lock(cache_mutex_);
+  layout_[together] = tiled ? 't' : 'r';
+  layout_changed_ = true;
+  return tiled;
+}
+
 // Intel's Windows driver can crash if a pipeline is created while its cache is read. Keep the file operations outside the pipeline lock.
 void Vulkan::save_cache() {
   const std::lock_guard<std::mutex> lock(cache_mutex_);
@@ -805,7 +836,7 @@ void Vulkan::save_cache() {
   const auto now = written(file);
   size_t n = 0;
   std::unique_lock<std::shared_mutex> snapshot(pipelines_);
-  if (GetPipelineCacheData(dev, cache_, &n, nullptr) != VK_SUCCESS || n <= cached_) return;
+  if (GetPipelineCacheData(dev, cache_, &n, nullptr) != VK_SUCCESS || (n <= cached_ && !layout_changed_)) return;
   VkPipelineCache all = cache_;
   if (now != cache_seen_ && now != fs::file_time_type()) {  // another program has saved its kernels since: keep them
     snapshot.unlock();
@@ -820,6 +851,11 @@ void Vulkan::save_cache() {
   if (all != cache_) DestroyPipelineCache(dev, all, nullptr);
   if (read != VK_SUCCESS) return;
   data.resize(n);
+  if (layout_[0] != '-' || layout_[1] != '-') {
+    data.insert(data.end(), layout_key_.begin(), layout_key_.end());
+    data.insert(data.end(), layout_.begin(), layout_.end());
+    data.insert(data.end(), kLayoutTag.begin(), kLayoutTag.end());
+  }
   // Renamed when complete, as another program may read it; under a name of its own, as another one may write too
   std::error_code ignored;
   const fs::path part = fs::u8path(cache_file_ + '.' + std::to_string(std::random_device()()) + ".part");
@@ -827,6 +863,7 @@ void Vulkan::save_cache() {
   const bool complete = write_file(part, data);
   if (complete) fs::rename(part, file, ignored);
   if (!complete || ignored) return void(fs::remove(part, ignored));
+  layout_changed_ = false;
   cached_ = n, cache_seen_ = written(file);
 }
 

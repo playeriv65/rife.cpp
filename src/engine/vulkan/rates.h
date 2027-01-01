@@ -7,7 +7,7 @@
 
 class Rates {
  public:
-  static bool tiled_coefficients(Vulkan& vk);
+  static bool tiled_coefficients(Vulkan& vk, bool together);
   struct Args {  // of probe.slang
     int n, m, w, h;
     float dx, dy;

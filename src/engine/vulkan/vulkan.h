@@ -216,7 +216,8 @@ class Vulkan {
   bool behind = false;
   void hurry(const Pipe& p) const;
   static bool compiled(const Pipe& p) { return p.compiled->done; }
-  int stop() const;                                // nothing more is compiled. How many kernels the driver still works on; the destructor waits for them
+  int stop() const;  // nothing more is compiled. How many kernels the driver still works on; the destructor waits for them
+  bool tiled_coefficients(bool together);
   void keep_no_kernels() { cache_file_.clear(); }  // right after the constructor: those that are compiled from now on are not saved
   [[noreturn]] void refuse(const std::string& why) const;
 
@@ -332,7 +333,7 @@ class Vulkan {
   void open_cache(const std::string& folder, const uint8_t* uuid);
   void save_cache();
   VkPipelineCache make_cache(const std::vector<char>& data) const;
-  VkPipelineCache read_cache(const std::filesystem::path& file) const;
+  VkPipelineCache read_cache(const std::filesystem::path& file);
   struct Place {
     VkDeviceMemory memory;
     size_t at;
@@ -388,12 +389,15 @@ class Vulkan {
   mutable std::shared_mutex pipelines_;  // concurrent creation, exclusive snapshot
   std::string cache_file_;
   std::mutex cache_mutex_;  // of the following, for save_cache
-  size_t cached_ = 0;       // bytes
+  std::string layout_key_;
+  size_t cached_ = 0;  // bytes
   std::filesystem::file_time_type cache_seen_;
   std::future<const std::vector<uint32_t>&> unpacking_;  // the kernels, on a thread of its own while the driver starts
   std::shared_ptr<Compiler> compiler_;
   VkPhysicalDeviceLimits limits_{};
   uint32_t timestamp_bits_ = 0;
+  std::array<char, 2> layout_ = {'-', '-'};  // separate planes, then all three together
+  bool layout_changed_ = false;
   std::map<uint32_t, std::pair<Place, size_t>> pieces_;  // per type of memory: free from here, bytes left
   Buf stage_;                                            // for upload and download
   size_t staged_ = 0;                                    // bytes of it that `setup_` reads

@@ -122,3 +122,31 @@ library.open({str(small_model)!r}, Video(64, 64, 8, 0, 0, 1), cache={str(tmp_pat
     assert not crashes(100)
     assert [crashes(size, **fault) for size in (100, 0)] == [True, False]
     assert not crashes(100) and not list(tmp_path.glob('*.reading'))
+
+
+@pytest.mark.skipif(bool(GPU), reason='uses the software Vulkan driver')
+def test_coefficient_choice_survives_new_video_but_not_new_driver(small_model, tmp_path):
+    """The driver may return the same pipeline data after the timing. The choice must still reach disk."""
+    from rife.library import Library, Video
+
+    library = Library(built('rife_emulated'))
+
+    def open_video(sub_x, sub_y):
+        with library.open(small_model, Video(64, 64, 8, sub_x, sub_y), cache=tmp_path, output_filter='bspline9'):
+            pass
+
+    open_video(1, 0)
+    (path,) = tmp_path.glob('pipelines-*.bin')
+    saved = path.read_bytes()
+    assert saved.endswith(b'-RIFECOEF1') and saved[-11:-10] in (b'r', b't')
+    open_video(1, 1)
+    assert path.read_bytes().endswith(saved[-15:])
+    open_video(0, 0)
+    joined = path.read_bytes()
+    assert joined[-11:-10] == saved[-11:-10] and joined[-10:-9] in (b'r', b't')
+    # Change a byte of the driver version in the footer, leaving Vulkan's own bytes intact.
+    stale = bytearray(joined)
+    stale[-15] ^= 1
+    path.write_bytes(stale)
+    open_video(1, 0)
+    assert path.read_bytes().endswith(saved[-15:])

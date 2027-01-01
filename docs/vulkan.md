@@ -10,14 +10,14 @@
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep
   their place relative to the luma. The model file names the filter. For the cubic B-spline `coefficients.slang` prepares every new frame, and four bilinear samples make one of its 16 taps.
   Each output pixel samples a neighbourhood in both frames. Tiling can make these reads cheaper, but rows let the writer store four texels at once.
-  For 4:2:0 Vulkan times a luma coefficient pass and a two-frame B-spline output together on first use per device in the process.
-  It uses tiled images if they win at least two of three pairs of GPU timings. Other formats keep the tiled layout. Both require linear filtering for tiling.
+  On first use Vulkan times the coefficient pass and two-frame B-spline output together. For 4:2:0 and 4:2:2 the luma has its own image.
+  They share one measurement on a 3840×384 strip. For 4:4:4 and RGB, all three planes share one image, measured separately on 3840×96.
+  Tiling requires linear filtering and wins if it is faster in at least two of three pairs of GPU timings.
   The 16×8 output group requests one 16-lane subgroup per row when the device can set this size and run eight such subgroups together.
   With 4K 480-4 (8-bit 4:4:4, 5 s warm-up and 5 s measured in turns), tiling at 16 lanes reduced frame time on the Arc 140V with plain convolutions from 12.26 to 6.24 ms.
   On tiled images there, requesting 16 lanes reduced output from 2.24 to 1.74 ms. On the Quadro RTX 6000 with matrix steps, tiling took frame time from 1.81 to 1.85 ms
   and allocated 1.4 MiB more. On the OnePlus 15 with GPU and DSP it took frame time from 8.85 to 8.39 ms and allocated 0.8 MiB more.
-  Only the GPU of that phone alone, hot, is slower with tiles at 4K, 14.94 instead of 13.76 ms, as each thread could store four pixels at once into rows; cold it is 2.5% faster.
-  That is no way anybody plays 4K, so there is one rule for all GPUs.
+  On that phone the GPU alone, hot, was slower with tiles at 4K, 14.94 instead of 13.76 ms, as each thread could store four pixels at once into rows; cold it is 2.5% faster.
 - Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the frame has 1.8 times the
   lines of the network's picture. At times other than 0.5 only for such frames. The step at 1/2 also says how much difference it leaves; the step at 1/1 looks only at places of 60 x 28 pixels where
   that is more than 2 of 255. That is 35% of the picture (115 pairs; P95 75%), and costs 0.5% LPIPS.
@@ -63,7 +63,7 @@ The 16 x 8 path also needs K = 8 for short channel counts and 16 x 16 x 16 for t
 
 How long whole frames take, on every device and beside other engines, is in [numbers.md](numbers.md). Here is why.
 
-## Why the output reads tiles
+## When tiling pays for its stores
 
 A pixel needs four bilinear samples from each of two coefficient images. Neighbouring pixels reuse the same rows.
 [Intel's manual for an older generation](https://cdrdv2-public.intel.com/685886/intel-gfx-prm-osrc-skl-vol05-memory-views.pdf) calls linear images the slowest for the sampler, as pixels above each other do not share a cache line.
@@ -93,7 +93,9 @@ For 4K the two frames need 66.36 million coefficient samples. A separate run wit
 That gives 6.98 and 1.56 ms for those samples alone. The whole output took 7.33 and 1.76 ms with plain convolutions.
 The Quadro took 0.720 and 0.718 ms. The 780M took 3.31 and 3.14 ms, the Adreno 840 on a cold start 3.76 and 3.22 ms.
 
-Use optimal tiling for dense output reads when the format supports filtering. Measure sparse reads separately.
+Dense sampling can benefit from tiling. Whether it saves time depends on how much more it costs to produce the image.
+Rows let the coefficient kernel write four adjacent texels in one store for luma and for paired chroma. A tiled image takes one store per texel.
+Sparse reads have a different cost.
 At 1080p 720-5, tiling just the luma and encoder features took the block inputs from 0.75 to 0.36 ms on the Arc
 and from 0.094 to 0.103 ms on the Quadro. These times exclude the cost of producing the maps.
 
@@ -145,7 +147,7 @@ A GPU that hangs is reset by the system: Windows does so after [2 seconds](https
 
 ## The first start
 
-The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of video is new. The cache of pipelines makes later starts immediate.
+The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of video is new. The pipeline cache reduces the cost of later starts.
 
 - **Order** (`src/engine/vulkan/compiler.h`). A launch gets its layouts at once and waits for its pipeline only when it is recorded. The kernels of the level that is asked for are compiled side by side, those of the faster
   ones, to which a preset may fall back, behind them on one thread of low priority. Levels that nobody asks for are not compiled; whatever a frame waits for moves to the front. Playback goes on with its own frames until its level is ready (`rife_pick_level` says -1).
@@ -153,6 +155,9 @@ The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of vi
 - **One cache for all threads.** Threads create pipelines in parallel. Reading or merging the same cache waits for exclusive access.
   [Intel's Windows driver can crash](https://www.intel.com/content/www/us/en/support/articles/000103625/graphics.html) if `vkGetPipelineCacheData` overlaps `vkCreateComputePipelines`.
   The compiler saves the cache between batches and every 5 s, including what another program has saved meanwhile. File I/O leaves other threads free to compile.
+- **Coefficient images.** The pipeline file also holds the two layout choices. The loader removes this footer before handing the bytes to Vulkan.
+  A change of device UUID, pipeline cache UUID or driver version invalidates the choices. A cache without a footer can still supply the kernels.
+  With no writable cache the process keeps the measurements in memory.
 - **How far it is.** `rife_level_kernels` counts the kernels of a level that are done, `rife_level_kernels(NULL, ...)` those of the test picture. RIFE Kit shows them on its page "This device".
 - **Closing.** Nothing stops a driver that compiles. `rife_close` returns at once, and the exit of the process waits for the kernels in work: a driver whose libraries are unloaded under its threads crashes.
 

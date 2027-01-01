@@ -10,9 +10,6 @@
 
 #include "../../core/compare.h"
 #include "../../core/failure.h"
-#if !defined(__EMSCRIPTEN__) && !defined(RIFE_CUDA) && !defined(RIFE_METAL)
-#include "rates.h"
-#endif
 
 using namespace kernel_arguments;
 
@@ -109,7 +106,9 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
 #if defined(__EMSCRIPTEN__) || defined(RIFE_CUDA) || defined(RIFE_METAL)
   constexpr bool use_tiles = false;
 #else
-  const bool use_tiles = filter == Model::BSPLINE && (!(v.subsample_x && v.subsample_y) || (vk.filters(half, Vulkan::LINEAR) && Rates::tiled_coefficients(vk)));
+  const bool together_planes = together(0) == 3;
+  const bool use_tiles =
+      filter == Model::BSPLINE && vk.filters(together_planes ? VK_FORMAT_R16G16B16A16_SFLOAT : half, Vulkan::LINEAR) && vk.tiled_coefficients(together_planes);
 #endif
   for (int i = 0; i < 3 && filter == Model::BSPLINE; i += together(i)) {
     const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
