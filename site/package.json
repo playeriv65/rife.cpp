@@ -12,13 +12,13 @@
   "dependencies": {
     "@astrojs/markdown-remark": "7.4.0",
     "@astrojs/sitemap": "3.7.8",
-    "astro": "7.5.3"
+    "astro": "7.5.4"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@types/node": "26.6.12",
     "prettier": "3.10.3",
     "prettier-plugin-astro": "1.1.2",
-    "typescript": "6.0.3"
+    "typescript": "7.1.2"
   }
 }
