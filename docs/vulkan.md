@@ -9,8 +9,17 @@
   15 inputs fit into the 16 channels of the first block, 28 take 32 instead of 24. All convolutions are the same. 21 kernels, 52 KB of the library.
 - The planes of the output are sampled from the planes of the frames, with flow and mask enlarged from the maps of the blocks to the pixels of each plane (`output.slang`, `flow.slang`); chroma planes keep
   their place relative to the luma. The model file names the filter. For the cubic B-spline `coefficients.slang` prepares every new frame, and four bilinear samples make one of its 16 taps.
-  On the 8×16 matrix path the output reads the coefficients of both frames from optimally tiled images when the format supports linear filtering. The coefficient kernel writes the image directly.
-  On a matrix device with 16 lanes per wave the B-spline output requests one wave per row if the driver supports eight waves per group.
+  Each output pixel samples a neighbourhood in both frames. Vulkan writes directly to optimally tiled images when the format supports linear filtering.
+  The 16×8 output group requests one 16-lane subgroup per row when the device can set this size and run eight such subgroups together.
+  With 4K 480-4 (8-bit 4:4:4, 5 s warm-up and 5 s measured in turns), tiling at 16 lanes reduced frame time on the Arc 140V with plain convolutions from 12.26 to 6.24 ms.
+  On tiled images there, requesting 16 lanes reduced output from 2.24 to 1.74 ms. On the Quadro RTX 6000 with matrix steps, tiling took frame time from 1.81 to 1.85 ms
+  and allocated 1.4 MiB more. On the OnePlus 15 with GPU and DSP it took frame time from 8.85 to 8.39 ms and allocated 0.8 MiB more.
+  Under sustained load on the GPU alone the same phone took 13.76 ms with rows and 14.94 ms with tiles. Output took 5.04 and 5.01 ms.
+  In a separate run the pyramid and coefficients took 2.51 and 3.08 ms. With three planes together, rows let each thread store four pixels as two 128-bit words.
+  Holding the layout linear and switching just the writes to image stores raised preparation from 2.51 to 3.49 ms in a further test.
+  The fp16 probe after each turn gave 7.15 TFLOPS cold and 4.92 TFLOPS hot with all three paths.
+  For these planes we keep rows when [Android reports moderate throttling or worse](https://developer.android.com/ndk/reference/group/thermal)
+  at frame allocation. The layout stays fixed until the frames are freed. A cold start can therefore run into this slowdown later.
 - Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the frame has 1.8 times the
   lines of the network's picture. At times other than 0.5 only for such frames. The step at 1/2 also says how much difference it leaves; the step at 1/1 looks only at places of 60 x 28 pixels where
   that is more than 2 of 255. That is 35% of the picture (115 pairs; P95 75%), and costs 0.5% LPIPS.

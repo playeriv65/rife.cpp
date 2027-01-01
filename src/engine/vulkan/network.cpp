@@ -1,5 +1,9 @@
 #include "network.h"
 
+#ifdef __ANDROID__
+#include <android/thermal.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -14,6 +18,19 @@
 using namespace kernel_arguments;
 
 namespace {
+
+#ifdef __ANDROID__
+bool throttled() {
+  if (__builtin_available(android 30, *)) {
+    if (auto* manager = AThermal_acquireManager()) {
+      const auto status = AThermal_getCurrentThermalStatus(manager);
+      AThermal_releaseManager(manager);
+      return status >= ATHERMAL_STATUS_MODERATE;
+    }
+  }
+  return false;
+}
+#endif
 
 // Tiling, timed on the phone. Rows per strip of layers whose launches read the same map (strips): Encoder, entry.1 and ResConvs of the full-resolution
 // block. WAVES: a matrix layer with fewer waves is split (conv.slang); that GPU has 12 compute units.
@@ -107,8 +124,14 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
     const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
     const VkFormat coefficients = formats[together(i) - 1];
     const int texel = 1 << together(i), h = plane[i].size.h, w = plane[i].size.w;
-    // On the 8x16 path the displaced samples in output.slang are much faster from tiled images.
-    const bool tiled = vk.d.M == 8 && vk.d.N == 16 && vk.filters(coefficients, Vulkan::LINEAR);
+    // Output samples a neighbourhood in both frames. With all three planes together, packed stores save work under thermal throttling.
+#if defined(__EMSCRIPTEN__) || defined(RIFE_CUDA) || defined(RIFE_METAL)
+    constexpr bool tiled = false;
+#elif defined(__ANDROID__)
+    const bool tiled = vk.filters(coefficients, Vulkan::LINEAR) && !(together(i) == 3 && throttled());
+#else
+    const bool tiled = vk.filters(coefficients, Vulkan::LINEAR);
+#endif
     for (Slot& s : slot)
       s.coefficients[i] = tiled ? vk.image(w, h, coefficients, texel) : vk.images(w, h, {{coefficients, texel}}, &s.coefficients_memory[i])[0];
   }
@@ -1332,7 +1355,8 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, in
     a.h = plane.size.h, a.w = plane.size.w;
     const int words = columns ? std::min(plane.row_words, ::tiles(::tiles(columns, 1 << plane.sub_x), 4 / plane.bytes)) : plane.row_words;
     // One row per wave for the two sets of B-spline samples. The 16 x 8 group needs eight such waves.
-    const int lanes = filter == kernel_arguments::BSPLINE && vk.d.matrix && vk.d.lanes == 16 && vk.d.sets_lanes && vk.d.most_waves >= 8 ? 16 : 0;
+    const int lanes =
+        filter == kernel_arguments::BSPLINE && vk.d.sets_lanes && vk.d.least_lanes <= 16 && vk.d.most_lanes >= 16 && vk.d.most_waves >= 8 ? 16 : 0;
     whole.emplace_back(vk.launch(Kernel("output", constants, lanes), "output frame", binds, a, ::tiles(words, 16)), &plane);
     whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }
