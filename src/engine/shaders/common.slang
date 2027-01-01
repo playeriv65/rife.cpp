@@ -193,9 +193,8 @@ half4 unpack4(uint2 v) { return half4(halves(v.x), halves(v.y)); }
 uint4 pack8(half4 p, half4 q) { return uint4(bits(p.xy), bits(p.zw), bits(q.xy), bits(q.zw)); }
 
 // Filters of the kernels that work per pixel are uniform buffers: values for 4 x 4 channels, [input channel][output channel], and the bias for 4 channels.
-//   fp32 on Adreno: there they sit in the constant registers for the whole launch, about 450 vec4 of them. (Its driver reads uniform buffers with fp16 members
-//   wrongly and does not list them, and unpacking pairs costs as much as the arithmetic.)
-//   PAIRS of fp16 on all others, which use them as they are; converting fp32 values would cost every lane more than the arithmetic
+//   Plane filters normally use float4. With a fully unrolled float4 filter in enc_conv_8 some drivers turn the negative slope of LeakyReLU into zero.
+//   PAIRS stores two fp16 weights per uint, halving the size of the filter without requiring 16-bit uniform access.
 //   FP32: on NVIDIA, sums in fp32 too, which are as fast there. Its driver 550.120 multiplies fp16 pairs from uniform buffers wrongly on a Quadro RTX 6000
 #ifdef FP32
 typedef float4 Sum4;

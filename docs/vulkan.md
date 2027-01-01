@@ -70,8 +70,8 @@ How long whole frames take, on every device and beside other engines, is in [num
 
 A driver that computes wrongly reports nothing. So `rife_open` computes the test pictures in the model file (640 x 360) when a model is new to a GPU, its driver or this version of the library (`src/checked.cpp`):
 
-1. The kernels are tried in this order, as far as the driver has what they need: with matrix units, `plain` in fp16, `plain fp32`; before them, where there is one, together with the DSP ([hexagon.md](hexagon.md)). 50 dB or more: right, used and
-   remembered. A wrong picture, an error of the driver (also a GPU that it has reset), or two programs that ended meanwhile: the next ones, until driver or library change, and every `rife_open` says why on the standard error.
+1. The kernels are tried in this order, as far as the driver has what they need: with matrix units, `plain` in fp16, then `plain fp32`. The first choice runs with the DSP first where available ([hexagon.md](hexagon.md)).
+   At least 50 dB at every tested exit: right, used and remembered. A wrong picture, an error of the driver (also a GPU that it has reset), or two programs that ended meanwhile: the next ones, until driver or library change, and every `rife_open` says why on the standard error.
 2. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed, or a person has ended it: hence the second try. Such ends count for
    every model. A program that exits in the ordinary way takes its line back.
 3. None right: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. If nobody has named this GPU, the program, the plugin for VapourSynth and the Python package take the processor instead and say so ([cpu.md](cpu.md)). Else the program says `wrong_picture`; in playback the plugin returns the film as it is, and so does our mpv.

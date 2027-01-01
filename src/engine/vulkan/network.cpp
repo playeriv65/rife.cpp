@@ -561,23 +561,33 @@ Layer PackedWeights::layer(const std::string& name) const {
   // behind the full-resolution block comes no other block that would read its features
   return Layer(model, name, model.blocks[std::stoi(name.substr(6))].scale == 1 ? 5 : 13);
 }
-Bind PackedWeights::constants(const std::string& name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make, bool pairs) {
-  if (!pairs) return Bind::uniform(get<float>(name + part, [&] { return make(layer(name)); }));
-  return Bind::uniform(get<uint16_t>(name + part + ".pairs", [&] {
-    std::vector<uint16_t> v = halves(make(layer(name)));
-    v.resize(static_cast<size_t>(tiles(static_cast<int>(v.size()), 8)) * 8);
-    return v;
-  }));
-}
 #ifdef RIFE_FAULTS
-// For tests: RIFE_FAULT is the start of the names of layers, such as "block.2", whose filters the kernels with matrix steps get wrong
-static std::vector<uint16_t> damaged(const std::string& name, std::vector<uint16_t> filter) {
+// For tests: RIFE_FAULT is the start of the names of layers, such as "block.2", whose matrix or unpacked uniform filters are wrong
+template <class T>
+static std::vector<T> damaged(const std::string& name, std::vector<T> filter) {
   if (const char* const fault = std::getenv("RIFE_FAULT"); fault && !name.compare(0, std::strlen(fault), fault)) std::reverse(filter.begin(), filter.end());
   return filter;
 }
 #else
 #define damaged(name, filter) filter
 #endif
+Bind PackedWeights::constants(const std::string& name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make, bool pairs) {
+  // A final float4 gives the unrolled plane filters a runtime LeakyReLU slope.
+  if (!pairs)
+    return Bind::uniform(get<float>(name + part, [&] {
+      auto v = damaged(name, make(layer(name)));
+      v.resize(v.size() + 4, 0.2f);
+      return v;
+    }));
+  return Bind::uniform(get<uint16_t>(name + part + ".pairs", [&] {
+    std::vector<uint16_t> v = halves(make(layer(name)));
+    v.resize(static_cast<size_t>(tiles(static_cast<int>(v.size()), 8)) * 8);
+    const float slope = 0.2f;
+    v.resize(v.size() + 8);
+    std::memcpy(&v[v.size() - 8], &slope, sizeof(slope));
+    return v;
+  }));
+}
 Bind PackedWeights::fragment(const std::string& name, const Rows& r, const std::vector<int>& steps) {
   if (small(name)) return get<int8_t>(name + ".w" + std::to_string(r.size()), [&] { return fragments8(layer(name), r, vk_.d.N); });
   return get<uint16_t>(name + ".w" + std::to_string(r.size()), [&] { return damaged(name, fragments(layer(name), r, vk_.d.N, steps, vk_.d.filter_rows)); });

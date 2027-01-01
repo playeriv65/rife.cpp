@@ -468,9 +468,9 @@ def unchecked(tmp_path_factory):
     return path, tensors
 
 
-@of_vulkan
-def test_wrong_kernels_for_matrices_are_not_used(engine, unchecked, tmp_path, monkeypatch):
-    """The film then has the pictures of the plain ones, and the note says which part of the network was wrong"""
+@pytest.mark.parametrize('engine', [None] if GPU else ['16', 'plain registers'], indirect=True)
+def test_wrong_kernels_are_not_used(engine, unchecked, tmp_path, monkeypatch):
+    """The film uses the next working kernels, and the note says which part of the network was wrong."""
     if GPU and (BACKEND != 'vulkan' or not engine.describe_gpu(engine.gpu(GPU)).contents.kernels.startswith(b'matrix')):
         pytest.skip('has no such kernels')
     path, _ = unchecked
@@ -478,15 +478,19 @@ def test_wrong_kernels_for_matrices_are_not_used(engine, unchecked, tmp_path, mo
     gpu, cache = faulty.gpu(GPU) if GPU else 0, tmp_path / 'cache'
     video = Video(256, 128, 8, 0, 0, 1)
     a, b = pictures(2, 128, 256)
-    monkeypatch.setenv('RIFE_FAULT', 'block.1')
+    registers = not GPU and os.environ['RIFE_STEP'] == 'plain registers'
+    replacement = 'plain fp32' if registers else 'plain'
+    first = 'features' if registers else 'block.1'
+    monkeypatch.setenv('RIFE_FAULT', 'encoder.1' if registers else 'block.1')
     with faulty.open(path, video, gpu=gpu, cache=cache) as network:
-        assert network.kernels() == 'plain'
+        assert network.kernels() == replacement
         made = network.interpolate(rgb(a, 1), rgb(b, 2), 0.5)
     expected = Reference(path).planes(*(torch.from_numpy(x) / 255 for x in (a, b)), 0.5, rgb=True)
     assert psnr(made, expected, 255) > 55
     wrong, right = faulty.checks(gpu, cache)
-    assert wrong[1].startswith('matrix') and wrong[2] == 'wrong' and wrong[4].startswith('wrong from block.1 on: ')
-    assert right[1:3] == ('plain', 'right') and right[3] > 55
+    assert wrong[1].startswith('plain' if registers else 'matrix')
+    assert wrong[2] == 'wrong' and wrong[4].startswith(f'wrong from {first} on: ')
+    assert right[1:3] == (replacement, 'right') and right[3] > 55
 
 
 @pytest.mark.skipif(not LAVAPIPE, reason="needs Mesa's Vulkan for the CPU")

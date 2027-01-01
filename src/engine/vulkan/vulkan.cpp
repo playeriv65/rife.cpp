@@ -455,7 +455,7 @@ Device describe(VkInstance instance_, VkPhysicalDevice p, const std::string& ker
   if (d.matrix) d.group_lanes = static_cast<int>(std::min<uint64_t>(d.group_lanes, static_cast<uint64_t>(d.lanes) * waves.maxComputeWorkgroupSubgroups));
   d.image_size = static_cast<int>(prop.properties.limits.maxImageDimension2D);
 #ifdef RIFE_EMULATED
-  d.image_size = 500;  // the pictures of the tests then have maps of both kinds
+  d.image_size = 644;  // fits the test picture with both pairs of border columns
 #endif
   d.cubic = d.matrix && has("VK_EXT_filter_cubic");
   INSTANCE(GetPhysicalDeviceMemoryProperties);
