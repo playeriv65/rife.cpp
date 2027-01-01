@@ -107,8 +107,9 @@ The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of vi
 - **Order** (`src/engine/vulkan/compiler.h`). A launch gets its layouts at once and waits for its pipeline only when it is recorded. The kernels of the level that is asked for are compiled side by side, those of the faster
   ones, to which a preset may fall back, behind them on one thread of low priority. Levels that nobody asks for are not compiled; whatever a frame waits for moves to the front. Playback goes on with its own frames until its level is ready (`rife_pick_level` says -1).
 - **Threads**: half of the processors, at most 4. On a Quadro RTX 6000 the 41 kernels of two levels take 3.8, 2.5, 1.7 and 1.7 s with 1, 2, 4 and 8 threads, without matrix steps 4.9, 2.3, 1.4 and 1.3 s.
-- **One cache for all threads.** `vkCreateComputePipelines` synchronises the use of a cache by itself unless it was made with `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`; a lock of our own would only undo the threads.
-  It is saved when a part is done and every 5 s, and takes over what another program has saved meanwhile.
+- **One cache for all threads.** Threads create pipelines in parallel. Reading or merging the same cache waits for exclusive access.
+  [Intel's Windows driver can crash](https://www.intel.com/content/www/us/en/support/articles/000103625/graphics.html) if `vkGetPipelineCacheData` overlaps `vkCreateComputePipelines`.
+  The compiler saves the cache between batches and every 5 s, including what another program has saved meanwhile. File I/O leaves other threads free to compile.
 - **How far it is.** `rife_level_kernels` counts the kernels of a level that are done, `rife_level_kernels(NULL, ...)` those of the test picture. RIFE Kit shows them on its page "This device".
 - **Closing.** Nothing stops a driver that compiles. `rife_close` returns at once, and the exit of the process waits for the kernels in work: a driver whose libraries are unloaded under its threads crashes.
 

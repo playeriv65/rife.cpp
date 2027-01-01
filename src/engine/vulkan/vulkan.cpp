@@ -797,24 +797,29 @@ void Vulkan::open_cache(const std::string& folder, const uint8_t* device) {
   GetPipelineCacheData(dev, cache_, &cached_, nullptr);  // what the driver took of it
 }
 
-// By a thread of the compiler, while the others may go on. Only a cache: what cannot be written costs the time to compile at the next start
+// Intel's Windows driver can crash if a pipeline is created while its cache is read. Keep the file operations outside the pipeline lock.
 void Vulkan::save_cache() {
   const std::lock_guard<std::mutex> lock(cache_mutex_);
-  size_t n = 0;
-  if (cache_file_.empty() || GetPipelineCacheData(dev, cache_, &n, nullptr) != VK_SUCCESS || n <= cached_) return;
+  if (cache_file_.empty()) return;
   const fs::path file = fs::u8path(cache_file_);
+  const auto now = written(file);
+  size_t n = 0;
+  std::unique_lock<std::shared_mutex> snapshot(pipelines_);
+  if (GetPipelineCacheData(dev, cache_, &n, nullptr) != VK_SUCCESS || n <= cached_) return;
   VkPipelineCache all = cache_;
-  if (const auto now = written(file); now != cache_seen_ && now != fs::file_time_type()) {  // another program has saved its kernels since: keep them
+  if (now != cache_seen_ && now != fs::file_time_type()) {  // another program has saved its kernels since: keep them
+    snapshot.unlock();
     all = read_cache(file);
+    snapshot.lock();
     MergePipelineCaches(dev, all, 1, &cache_);
     GetPipelineCacheData(dev, all, &n, nullptr);
   }
-  n += n / 4 + (size_t{1} << 20);  // for kernels that are compiled meanwhile
   std::vector<char> data(n);
   const VkResult read = GetPipelineCacheData(dev, all, &n, data.data());
-  data.resize(n);
+  snapshot.unlock();
   if (all != cache_) DestroyPipelineCache(dev, all, nullptr);
-  if (read < 0) return;
+  if (read != VK_SUCCESS) return;
+  data.resize(n);
   // Renamed when complete, as another program may read it; under a name of its own, as another one may write too
   std::error_code ignored;
   const fs::path part = fs::u8path(cache_file_ + '.' + std::to_string(std::random_device()()) + ".part");
@@ -1515,7 +1520,9 @@ void Vulkan::compile(Pipe& p, const Kernel& kernel, VkPipelineCreateFlags watche
   const VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, nullptr, watched, stage, p.layout, VK_NULL_HANDLE, 0};
   if (instruments.watch) instruments.watch(kernel.key(), -1);
   const auto start = std::chrono::steady_clock::now();
+  std::shared_lock<std::shared_mutex> creating(pipelines_);
   const VkResult done = CreateComputePipelines(dev, cache_, 1, &ci, nullptr, &p.p);
+  creating.unlock();
   if (instruments.watch) instruments.watch(kernel.key(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
   DestroyShaderModule(dev, m, nullptr);
   check(done, what);

@@ -115,7 +115,7 @@ void Compiler::run(bool behind) {
       finish(*job, failed);
       change_.notify_all();
       const auto now = std::chrono::steady_clock::now();
-      const bool part_done = soon ? soon_.empty() && !running_soon_ : later_.empty() && !running_;
+      const bool part_done = !running_ && jobs.empty();
       if (!part_done && now - saved_ < std::chrono::seconds(5)) continue;
       saved_ = now;
       lock.unlock();

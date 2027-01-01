@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <shared_mutex>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -384,6 +385,7 @@ class Vulkan {
 
   std::map<std::string, Pipe> pipes_;
   VkPipelineCache cache_ = VK_NULL_HANDLE;
+  mutable std::shared_mutex pipelines_;  // concurrent creation, exclusive snapshot
   std::string cache_file_;
   std::mutex cache_mutex_;  // of the following, for save_cache
   size_t cached_ = 0;       // bytes

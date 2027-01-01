@@ -121,6 +121,17 @@ def test_saved_after_each_part(compiler):
         assert compiler.change.wait_for(lambda: compiler.saved[-1] == 4, 20)
 
 
+def test_save_waits_for_a_background_kernel_already_in_the_driver(compiler):
+    compiler.add(False, 1)
+    with compiler.change:
+        assert compiler.change.wait_for(lambda: compiler.log == [1], 20)
+    compiler.add(True, 2)
+    compiler.let(2)
+    assert compiler.wait(2)
+    compiler.close()  # lets 1 finish and joins both threads
+    assert compiler.saved == [2]  # one cache snapshot, once both kernels are done
+
+
 def test_nothing_new_begins_after_the_end(compiler):
     """What the driver works on cannot be stopped; everything else is forgotten, and what is done is saved"""
     compiler.add(True, 1, 2, 3, 4)
