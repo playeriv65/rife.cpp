@@ -15,6 +15,7 @@
 "test_processor.py::test_one_core_is_left_to_others" = "needs five cores, a computer of GitHub has four"
 
 [windows]
+"test_cuda.py::test_cuda_opens_when_the_main_library_is_global" = "tests ELF symbol binding"
 "test_dsp_memory.py::test_shared_memory" = "other_device is built on Linux"
 "test_bench.py::test_one_bad_picture_in_a_thousand" = "as on Linux"
 "test_bench.py::test_wrong_reference_keeps_playback_time" = "as on Linux"

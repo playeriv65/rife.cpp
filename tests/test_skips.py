@@ -18,7 +18,7 @@ def test_every_skip_is_listed(request):
         whole = re.search(r'^pytestmark = .*?(?=^\S)', inspect.getsource(item.module), re.M | re.S)  # of the file
         conditions = ' '.join(re.findall(r'skipif\((.*?)reason=', own + (whole[0] if whole else ''), re.S))
         name = f'{item.path.name}::{item.originalname}'
-        skipped = [('windows', r"== '(win32|nt)'|\bWINDOWS\b"), ('linux', r"!= '(win32|nt)'")]
+        skipped = [('windows', r"== '(win32|nt)'|!= 'linux'|\bWINDOWS\b"), ('linux', r"!= '(win32|nt)'")]
         skipped = {part for part, condition in skipped if re.search(condition, conditions)}
         missing |= {f'[{part}] {name}' for part in skipped if name not in listed[part]}
         others = {'linux', 'windows'} - skipped
