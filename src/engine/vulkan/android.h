@@ -7,6 +7,8 @@
 
 #include "network.h"
 
+struct VkAndroidHardwareBufferFormatPropertiesANDROID;
+
 // All of this process, for whatever it uses the GPU
 std::set<DriverContext> driver_contexts();
 
@@ -36,7 +38,7 @@ class SystemBuffers {
     VkSamplerYcbcrConversion conversion;
     VkSampler sampler;
   };
-  const Layout& layout(uint64_t external_format);
+  const Layout& layout(const VkAndroidHardwareBufferFormatPropertiesANDROID& format);
   const Imported& import(AHardwareBuffer* buffer, int job, int which);
   VkBufferImageCopy samples(Size n, int pitch) const;  // pitch: words per row
   void own(VkCommandBuffer c, const Imported& b, bool acquire, bool output) const;

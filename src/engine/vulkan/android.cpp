@@ -171,10 +171,16 @@ SystemBuffers::~SystemBuffers() {
   }
 }
 
-const SystemBuffers::Layout& SystemBuffers::layout(uint64_t external_format) {
-  Layout& l = layouts_.try_emplace(external_format, Layout{static_cast<int>(layouts_.size()), VK_NULL_HANDLE, VK_NULL_HANDLE}).first->second;
+const SystemBuffers::Layout& SystemBuffers::layout(const VkAndroidHardwareBufferFormatPropertiesANDROID& format) {
+  Layout& l = layouts_.try_emplace(format.externalFormat, Layout{static_cast<int>(layouts_.size()), VK_NULL_HANDLE, VK_NULL_HANDLE}).first->second;
   if (l.sampler) return l;
-  const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, external_format};
+  const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, format.externalFormat};
+  constexpr VkFormatFeatureFlags kLinear =
+      VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT;
+  const bool midpoint = format.formatFeatures & VK_FORMAT_FEATURE_MIDPOINT_CHROMA_SAMPLES_BIT;
+  // The kernel reads at the centres of stored samples. Without one of these the nearest sample is the same one, wherever the driver puts colour
+  const VkFilter filter = midpoint && (format.formatFeatures & kLinear) == kLinear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+  const VkChromaLocation place = midpoint ? VK_CHROMA_LOCATION_MIDPOINT : VK_CHROMA_LOCATION_COSITED_EVEN;
   if (!l.conversion) {
     // Colour where it is stored, between the pixels of the luma: the engine knows itself where it belongs (Network::output)
     const VkSamplerYcbcrConversionCreateInfo ci = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_CREATE_INFO,
@@ -183,14 +189,14 @@ const SystemBuffers::Layout& SystemBuffers::layout(uint64_t external_format) {
                                                    VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY,
                                                    VK_SAMPLER_YCBCR_RANGE_ITU_FULL,
                                                    {},
-                                                   VK_CHROMA_LOCATION_MIDPOINT,
-                                                   VK_CHROMA_LOCATION_MIDPOINT,
-                                                   VK_FILTER_LINEAR,
+                                                   place,
+                                                   place,
+                                                   filter,
                                                    VK_FALSE};
     Vulkan::check(function<PFN_vkCreateSamplerYcbcrConversion>(vk_, "vkCreateSamplerYcbcrConversion")(vk_.dev, &ci, nullptr, &l.conversion), "sampler");
   }
   const VkSamplerYcbcrConversionInfo use = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO, nullptr, l.conversion};
-  VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, &use, 0, VK_FILTER_LINEAR, VK_FILTER_LINEAR};
+  VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, &use, 0, filter, filter};
   si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
   Vulkan::check(vk_.CreateSampler(vk_.dev, &si, nullptr, &l.sampler), "sampler");
   return l;
@@ -239,9 +245,8 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, in
   }
   VkAndroidHardwareBufferFormatPropertiesANDROID format;
   const VkAndroidHardwareBufferPropertiesANDROID properties = properties_of(vk_, buffer, format);
-  constexpr VkFormatFeatureFlags kFilter = VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_MIDPOINT_CHROMA_SAMPLES_BIT |
-                                           VK_FORMAT_FEATURE_SAMPLED_IMAGE_YCBCR_CONVERSION_LINEAR_FILTER_BIT;
-  if (!known_format && (format.formatFeatures & kFilter) != kFilter) throw Failure(RIFE_BAD_ARGUMENT, "the buffer lacks linear filtering with midpoint chroma");
+  constexpr VkFormatFeatureFlags kPlaces = VK_FORMAT_FEATURE_MIDPOINT_CHROMA_SAMPLES_BIT | VK_FORMAT_FEATURE_COSITED_CHROMA_SAMPLES_BIT;
+  if (!known_format && !(format.formatFeatures & kPlaces)) throw Failure(RIFE_BAD_ARGUMENT, "the driver cannot sample this kind of buffer");
   auto b = std::make_shared<Imported>(vk_, buffer);
   b->size = actual;
   const VkExternalFormatANDROID external = {VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID, nullptr, known_format ? 0 : format.externalFormat};
@@ -267,7 +272,7 @@ const SystemBuffers::Imported& SystemBuffers::import(AHardwareBuffer* buffer, in
   Vulkan::check(vk_.AllocateMemory(vk_.dev, &allocation, nullptr, &b->memory), "memory of a buffer of the system");
   Vulkan::check(vk_.BindImageMemory(vk_.dev, b->image, b->memory, 0), "memory of a buffer of the system");
 
-  if (!known_format) b->layout = &layout(format.externalFormat);
+  if (!known_format) b->layout = &layout(format);
   const VkSamplerYcbcrConversionInfo use = {VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_INFO, nullptr, b->layout ? b->layout->conversion : VK_NULL_HANDLE};
   const VkImageViewCreateInfo view = {
       VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, known_format ? nullptr : &use, 0, b->image, VK_IMAGE_VIEW_TYPE_2D, image.format, {},
