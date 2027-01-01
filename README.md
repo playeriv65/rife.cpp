@@ -57,14 +57,14 @@ There is a long form with more:
 
 **FPS** counts new frames completed per second at full load, here at 1080p. The default level is `720-5`.
 
-| `level` | Arc 140V | Quadro RTX 6000 | Quadro RTX 6000 CUDA | Snapdragon 8 Elite Gen 5 |
-|---|---:|---:|---:|---:|
-| `1080-5` | 121 | 498 | 524 | 125 |
-| `1080-4` | 183 | 682 | 808 | 174 |
-| `720-5` | 221 | 735 | 879 | 194 |
-| `720-4` | 288 | 995 | 1159 | 246 |
-| `480-4` | 393 | 1140 | 1364 | 309 |
-| `360-4` | 452 | 1250 | 1553 | 349 |
+| `level` | Arc 140V | Quadro RTX 6000 | Quadro RTX 6000 CUDA | Snapdragon 8 Elite Gen 5 | Radeon 780M |
+|---|---:|---:|---:|---:|---:|
+| `1080-5` | 121 | 498 | 524 | 125 | 86 |
+| `1080-4` | 183 | 682 | 808 | 174 | 146 |
+| `720-5` | 221 | 735 | 879 | 194 | 152 |
+| `720-4` | 288 | 995 | 1159 | 246 | 233 |
+| `480-4` | 393 | 1140 | 1364 | 309 | 303 |
+| `360-4` | 452 | 1250 | 1553 | 349 | 346 |
 
 **New frames needed per second** equal the output rate minus the originals shown each second. 30→60 needs 30, 24→60 needs 48, 25→50 needs 25 and 60→120 needs 60.
 

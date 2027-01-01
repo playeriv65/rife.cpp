@@ -40,7 +40,7 @@ Local 0.2.4 packages, 2027-01-01, built with Zig 0.17.1 and stripped. Windows he
 
 One new frame at a time, halfway between two pictures already on the GPU. The older picture’s features are reused. The timed interval excludes transfers, video decoding, video encoding and display. After five seconds of warm-up we time at least five seconds and at least 240 frames. We check the pictures outside the timed interval. In rife.cpp we record the commands once before warm-up. Each timed call submits the work and waits for completion, including synchronization between GPU and NPU where both run. FPS is rounded to the nearest whole frame per second.
 
-2027-01-01, rife.cpp at b243cce with the updated `bench --end-to-end 100000 --at-most 5` timer. The enhanced model uses 8-bit 4:4:4. rife.cpp uses Vulkan unless marked CUDA. Arc 140V on Windows 11, driver 32.0.101.9033, uses 8×16×16 matrix steps unless marked plain. Quadro RTX 6000 on Linux, driver 550.120. OnePlus 15 uses Adreno 840 and Hexagon v81 with direct shared memory and the default event wait. The test selects levels directly, including levels outside the playback presets.
+2027-01-01, rife.cpp at b243cce with the updated `bench --end-to-end 100000 --at-most 5` timer. The enhanced model uses 8-bit 4:4:4. rife.cpp uses Vulkan unless marked CUDA. Arc 140V on Windows 11, driver 32.0.101.9033, uses 8×16×16 matrix steps unless marked plain. Radeon 780M on Windows, driver 26.12.1, uses 16×16×16 matrix steps unless marked plain. Quadro RTX 6000 on Linux, driver 550.120. OnePlus 15 uses Adreno 840 and Hexagon v81 with direct shared memory and the default event wait. The test selects levels directly, including levels outside the playback presets.
 
 The rows marked `original` use the same 1080p RGB pair and original RIFE 4.25 lite weights on the Quadro. rife.cpp uses `1080-5` with `--off all`. All engines use fp16. We tested ncnn 20261020 on Vulkan with and without Winograd, PyTorch 2.13 with `--fp16`, ONNX Runtime 1.29 with CUDA and TensorRT 10.13. We time one network call and its wait. ncnn records single-use Vulkan commands inside that call.
 
@@ -102,6 +102,22 @@ The rows marked `original` use the same 1080p RGB pair and original RIFE 4.25 li
 | ncnn | 1080p | original | 51 | 258 | 5.01 | 19.43 | 20.49 |
 | ncnn, no Winograd | 1080p | original | 60 | 299 | 5.01 | 16.76 | 18.23 |
 | TensorRT | 1080p | original | 150 | 752 | 5.00 | 6.65 | 6.69 |
+| Radeon 780M | 1080p | 360-4 | 346 | 1729 | 5.00 | 2.89 | 4.34 |
+| Radeon 780M | 1080p | 480-4 | 303 | 1514 | 5.00 | 3.30 | 4.82 |
+| Radeon 780M | 1080p | 720-4 | 233 | 1165 | 5.00 | 4.29 | 5.66 |
+| Radeon 780M | 1080p | 720-5 | 152 | 761 | 5.00 | 6.57 | 10.31 |
+| Radeon 780M | 1080p | 1080-4 | 146 | 733 | 5.00 | 6.83 | 8.27 |
+| Radeon 780M | 1080p | 1080-5 | 86 | 428 | 5.00 | 11.69 | 20.96 |
+| Radeon 780M | 4K | 480-4 | 113 | 566 | 5.00 | 8.84 | 19.85 |
+| Radeon 780M | 4K | 720-5 | 86 | 429 | 5.00 | 11.66 | 13.88 |
+| Radeon 780M plain | 1080p | 360-4 | 307 | 1535 | 5.00 | 3.26 | 4.54 |
+| Radeon 780M plain | 1080p | 480-4 | 258 | 1291 | 5.00 | 3.87 | 5.28 |
+| Radeon 780M plain | 1080p | 720-4 | 174 | 872 | 5.00 | 5.74 | 9.62 |
+| Radeon 780M plain | 1080p | 720-5 | 121 | 606 | 5.01 | 8.26 | 13.50 |
+| Radeon 780M plain | 1080p | 1080-4 | 101 | 505 | 5.01 | 9.91 | 17.19 |
+| Radeon 780M plain | 1080p | 1080-5 | 63 | 316 | 5.01 | 15.85 | 20.05 |
+| Radeon 780M plain | 4K | 480-4 | 104 | 522 | 5.00 | 9.59 | 11.17 |
+| Radeon 780M plain | 4K | 720-5 | 72 | 360 | 5.00 | 13.90 | 26.07 |
 
 ## Earlier measurements (ms)
 
@@ -114,7 +130,7 @@ Reading and writing the video and copies between main memory and the GPU are not
 
 | device | original weights | `1080-5` | `720-5` | `720-4` | `480-4` | `360-4` | commit | date |
 |---|---:|---:|---:|---:|---:|---:|---|---|
-| Radeon 780M | 15.50 / 17.40 | 11.10 / 12.70 | 6.20 / 8.00 | 3.90 / 5.20 | 2.90 / 3.20 | 2.60 / 5.00 | c7db151, original weights 0236357 | 2026-12-28, 2026-12-30 |
+| Radeon 780M | 15.50 / 17.40 | - | - | - | - | - | 0236357 | 2026-12-30 |
 | Tesla V100 | - | 3.01 / 3.03 | 1.92 / 1.94 | 1.46 / 1.48 | 1.28 / 1.30 | 1.08 / 1.09 | c7db151 | 2026-12-28 |
 | L40S | - | 0.98 / 0.99 | 0.65 / 0.65 | 0.49 / 0.49 | 0.43 / 0.43 | 0.39 / 0.40 | c7db151 | 2026-12-28 |
 | Snapdragon 8 Elite Gen 5 | - | 14.60 / 17.60 | 8.30 / 11.50 | 6.00 / 9.10 | 4.60 / 8.00 | 3.80 / 7.10 | c7db151 | 2026-12-28 |
