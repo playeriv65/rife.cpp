@@ -55,7 +55,7 @@ jobs:
           sdk: 3.13.5
       - run: tools/ci.sh build ${{ matrix.name == 'playback' && 'rifecpp_stub' || matrix.name != 'arm' && env.WITHOUT_ENGINE || '' }}
         env: # what is shipped and what the tests need that do not compute the network
-          WITHOUT_ENGINE: rife rife_program rifecpp rife_core rife_stub_shared rife_stub_cuda rife_program_stub rifecpp_stub hexagon_filters
+          WITHOUT_ENGINE: rife rife_program rifecpp rife_core rife_stub_shared rife_stub_cuda rife_program_stub rifecpp_stub hexagon_filters ${{ matrix.name == 'linux' && 'other_device' || '' }}
       - if: matrix.name != 'playback'
         run: uv run python tools/package.py model models # test_models.py wants the real one
       - if: matrix.name != 'playback'
