@@ -14,12 +14,8 @@
   With 4K 480-4 (8-bit 4:4:4, 5 s warm-up and 5 s measured in turns), tiling at 16 lanes reduced frame time on the Arc 140V with plain convolutions from 12.26 to 6.24 ms.
   On tiled images there, requesting 16 lanes reduced output from 2.24 to 1.74 ms. On the Quadro RTX 6000 with matrix steps, tiling took frame time from 1.81 to 1.85 ms
   and allocated 1.4 MiB more. On the OnePlus 15 with GPU and DSP it took frame time from 8.85 to 8.39 ms and allocated 0.8 MiB more.
-  Under sustained load on the GPU alone the same phone took 13.76 ms with rows and 14.94 ms with tiles. Output took 5.04 and 5.01 ms.
-  In a separate run the pyramid and coefficients took 2.51 and 3.08 ms. With three planes together, rows let each thread store four pixels as two 128-bit words.
-  Holding the layout linear and switching just the writes to image stores raised preparation from 2.51 to 3.49 ms in a further test.
-  The fp16 probe after each turn gave 7.15 TFLOPS cold and 4.92 TFLOPS hot with all three paths.
-  For these planes we keep rows when [Android reports moderate throttling or worse](https://developer.android.com/ndk/reference/group/thermal)
-  at frame allocation. The layout stays fixed until the frames are freed. A cold start can therefore run into this slowdown later.
+  Only the GPU of that phone alone, hot, is slower with tiles at 4K, 14.94 instead of 13.76 ms, as each thread could store four pixels at once into rows; cold it is 2.5% faster.
+  That is no way anybody plays 4K, so there is one rule for all GPUs.
 - Before that `correct.slang` makes the flow fit the two frames better, on their full-size luma: steps of least squares at 1/2 and 1/1 resolution, from 1/4 on if the frame has 1.8 times the
   lines of the network's picture. At times other than 0.5 only for such frames. The step at 1/2 also says how much difference it leaves; the step at 1/1 looks only at places of 60 x 28 pixels where
   that is more than 2 of 255. That is 35% of the picture (115 pairs; P95 75%), and costs 0.5% LPIPS.

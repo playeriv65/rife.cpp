@@ -1,9 +1,5 @@
 #include "network.h"
 
-#ifdef __ANDROID__
-#include <android/thermal.h>
-#endif
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -18,19 +14,6 @@
 using namespace kernel_arguments;
 
 namespace {
-
-#ifdef __ANDROID__
-bool throttled() {
-  if (__builtin_available(android 30, *)) {
-    if (auto* manager = AThermal_acquireManager()) {
-      const auto status = AThermal_getCurrentThermalStatus(manager);
-      AThermal_releaseManager(manager);
-      return status >= ATHERMAL_STATUS_MODERATE;
-    }
-  }
-  return false;
-}
-#endif
 
 // Tiling, timed on the phone. Rows per strip of layers whose launches read the same map (strips): Encoder, entry.1 and ResConvs of the full-resolution
 // block. WAVES: a matrix layer with fewer waves is split (conv.slang); that GPU has 12 compute units.
@@ -124,11 +107,9 @@ Frames::Frames(Vulkan& vk, const rife_video& given, Model::Filter f) : video(com
     const VkFormat formats[] = {half, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
     const VkFormat coefficients = formats[together(i) - 1];
     const int texel = 1 << together(i), h = plane[i].size.h, w = plane[i].size.w;
-    // Output samples a neighbourhood in both frames. With all three planes together, packed stores save work under thermal throttling.
+    // The output samples the neighbourhood of every pixel in both frames, so it uses the whole blocks of the driver's tiling.
 #if defined(__EMSCRIPTEN__) || defined(RIFE_CUDA) || defined(RIFE_METAL)
     constexpr bool tiled = false;
-#elif defined(__ANDROID__)
-    const bool tiled = vk.filters(coefficients, Vulkan::LINEAR) && !(together(i) == 3 && throttled());
 #else
     const bool tiled = vk.filters(coefficients, Vulkan::LINEAR);
 #endif

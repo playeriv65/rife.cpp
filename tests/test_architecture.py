@@ -23,7 +23,6 @@ RULES = [  # folder, what its files may include beside the standard library and 
                 'vulkan/vulkan_android.h',
                 'vulkan/vulkan_win32.h',
                 'android/hardware_buffer.h',
-                'android/thermal.h',
                 'd3d11_4.h',
                 'd3d12.h',
                 'wrl/client.h',
