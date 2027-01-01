@@ -365,8 +365,8 @@ Cuts::Cut Network::cut(const std::string& layer, int places, bool layouts) const
   const Cuts::Cut c = vk.d.cuts.of(layer, places);
   if (c == Cuts::Cut{}) return c;
   const auto all = ways(vk.d, rgb(), layer, layouts);
-  if (std::find(all.begin(), all.end(), c) == all.end()) throw Failure(RIFE_FAILED, "invalid cached cut for " + layer);
-  return c;
+  // A tuning file can outlive a choice of the kernels. Keep the usual cut for that layer.
+  return std::find(all.begin(), all.end(), c) == all.end() ? Cuts::Cut{} : c;
 }
 
 // Changing the layout changes both ends of a map. Time all its producers and readers together, then cut individual convolutions.

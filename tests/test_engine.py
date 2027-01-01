@@ -185,10 +185,10 @@ def test_motion_between_every_second_pixel(engine, tmp_path):
     assert psnr(made[False][1], expected, 255) > 50
 
 
-def cut_everywhere(cache, library, kernels, cut):
+def cut_everywhere(cache, library, kernels, cut, version):
     """The file of `rife_tune` as if this cut were the fastest for every layer"""
     gpu = library.describe_gpu(library.gpu(GPU) if GPU else 0).contents
-    lines = ['\t'.join(('blocks', gpu.driver.decode(), library.version(), kernels))]
+    lines = ['\t'.join(('blocks', gpu.driver.decode(), version, kernels))]
     layers = itertools.product(
         ('lrelu', 'res', 'last', 'flow'),
         (16, 24, 48, 64, 96, 128, 192),
@@ -230,13 +230,14 @@ def test_maps_of_encoder_and_last_block_are_chosen_separately(engine, opened, tm
 def test_invalid_output_cut(engine, opened, tmp_path):
     """A row step of ten makes adjacent eight-row workgroups write the same pixels."""
     video = Video(256, 128, 8, 0, 0, 1)
+    a, b = pictures(2, 128, 256)
     gpu = engine.describe_gpu(engine.gpu(GPU) if GPU else 0).contents
     with opened(video) as network:
+        usual = network.interpolate(rgb(a, 1), rgb(b, 2))
         header = '\t'.join(('blocks', gpu.driver.decode(), engine.version(), network.kernels()))
     (tmp_path / f'tuned-{gpu.id.decode()}.txt').write_text(header + '\ncut\toutput rows\t32768\t10\t0\t0\n')
-    a, b = pictures(2, 128, 256)
-    with pytest.raises(Error, match='cut'), opened(video) as network:
-        network.interpolate(rgb(a, 1), rgb(b, 2))
+    with opened(video) as network:
+        assert np.array_equal(network.interpolate(rgb(a, 1), rgb(b, 2)), usual)
 
 
 def test_every_cut_computes_the_same(engine, opened, tmp_path):
@@ -249,20 +250,25 @@ def test_every_cut_computes_the_same(engine, opened, tmp_path):
             return network.kernels(), network.interpolate(rgb(a, 1), rgb(b, 2))
 
     kernels, usual = made()
-    if kernels.startswith('plain'):
+    if BACKEND == 'metal':
+        cuts = [(4, 1, 4), (2, 8, 2)]
+    elif kernels.startswith('plain'):
         cuts = [(8, 32, 0), (32, 1, 0)]
         if os.environ.get('RIFE_STEP') in ('plain', 'plain fp32'):
             cuts.append((0, 0, 1))
     else:
         cuts = [(1, 0, 0)] if '64x64' in kernels else [(1, 8, 1), (2, 3, 2)]
         cuts = cuts[:1] if BACKEND == 'cuda' else cuts  # nobody has compiled the other one for it
-    used = False
+    used = None
     for cut in cuts:
-        cut_everywhere(tmp_path, engine, kernels, cut)
+        cut_everywhere(tmp_path, engine, kernels, cut, engine.version())
         _, planes = made()
-        used |= any((p != u).any() for p, u in zip(planes, usual, strict=True))
+        if not np.array_equal(planes, usual):
+            used = cut
         assert psnr(planes, [torch.from_numpy(u) / 255 for u in usual], 255) > 58, cut
     assert used  # sums in another order round differently
+    cut_everywhere(tmp_path, engine, kernels, used, '0.2.3')
+    assert np.array_equal(made()[1], usual)
 
 
 @pytest.fixture(scope='module', params=[LUMA_ONLY, AVERAGED], ids=['points', 'averages'])
