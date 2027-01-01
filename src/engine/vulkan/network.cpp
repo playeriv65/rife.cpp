@@ -572,19 +572,10 @@ static std::vector<T> damaged(const std::string& name, std::vector<T> filter) {
 #define damaged(name, filter) filter
 #endif
 Bind PackedWeights::constants(const std::string& name, const std::string& part, const std::function<std::vector<float>(const Layer&)>& make, bool pairs) {
-  // A final float4 gives the unrolled plane filters a runtime LeakyReLU slope.
-  if (!pairs)
-    return Bind::uniform(get<float>(name + part, [&] {
-      auto v = damaged(name, make(layer(name)));
-      v.resize(v.size() + 4, 0.2f);
-      return v;
-    }));
+  if (!pairs) return Bind::uniform(get<float>(name + part, [&] { return damaged(name, make(layer(name))); }));
   return Bind::uniform(get<uint16_t>(name + part + ".pairs", [&] {
     std::vector<uint16_t> v = halves(make(layer(name)));
     v.resize(static_cast<size_t>(tiles(static_cast<int>(v.size()), 8)) * 8);
-    const float slope = 0.2f;
-    v.resize(v.size() + 8);
-    std::memcpy(&v[v.size() - 8], &slope, sizeof(slope));
     return v;
   }));
 }

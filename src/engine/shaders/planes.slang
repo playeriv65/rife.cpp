@@ -13,10 +13,10 @@ ARGS(PlaneArgs, 3);
 #define CONV 2
 #define FEATURES 3
 #if KIND == ENC0 && defined(INPUT_RGB)
-struct Filter { Quad f[9][4]; BIAS(4); float4 activation; };  // [tap][output group], the fourth colour is zero
+struct Filter { Quad f[9][4]; BIAS(4); };  // [tap][output group], the fourth colour is zero
 BIND(0) Map x;  // the picture, zero outside
 #elif KIND == ENC0
-struct Filter { Quad f[9]; BIAS(4); float4 activation; };  // the one input channel, output channels in place of the four input channels
+struct Filter { Quad f[9]; BIAS(4); };  // the one input channel, output channels in place of the four input channels
 BIND(0) Map x;  // the picture, zero outside
 #else
 #if KIND == ENC3
@@ -24,7 +24,7 @@ struct Filter { Quad f[4][4][4]; BIAS(1); };  // [parity][tap][input group]
 #elif KIND == FEATURES
 struct Filter { Quad f[9][4]; BIAS(1); };  // [tap][input group]
 #else
-struct Filter { Quad f[9][CI][CO]; BIAS(CO); float4 activation; };  // [tap][input group][output group]
+struct Filter { Quad f[9][CI][CO]; BIAS(CO); };  // [tap][input group][output group]
 #endif
 BIND(0) Packed x;
 #endif
@@ -36,11 +36,6 @@ BIND(1) [format("rgba16f")] WTexture2D<float4> o;
 BIND(1) [format("rgba32ui")] WTexture2D<uint4> o;
 #endif
 BIND(2) UNIFORM(Filter) k;
-
-#if KIND == ENC0 || KIND == CONV
-// Some drivers fold a literal slope to zero in large unrolled filters.
-Sum4 activate(Sum4 v) { return max(v, v * Sum4(k.activation.x)); }
-#endif
 
 [shader("compute")]
 [numthreads(16, 8, 1)]
@@ -59,9 +54,9 @@ void main(uint3 id : SV_DispatchThreadID) {
 #endif
   }
 #ifdef CONV_MAP  // of plain.slang: the pixels of 8 channels, then those of the others
-  UNROLL for (int j = 0; j < 2; ++j) o[a.obase + c.y * a.opitch + c.x + j * a.next] = pack8(half4(activate(s[2 * j])), half4(activate(s[2 * j + 1])));
+  UNROLL for (int j = 0; j < 2; ++j) o[a.obase + c.y * a.opitch + c.x + j * a.next] = pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1])));
 #else
-  UNROLL for (int j = 0; j < 2; ++j) o.Store(uint2(j * a.opitch + c.x + 1, c.y + 1), pack8(half4(activate(s[2 * j])), half4(activate(s[2 * j + 1]))));
+  UNROLL for (int j = 0; j < 2; ++j) o.Store(uint2(j * a.opitch + c.x + 1, c.y + 1), pack8(half4(lrelu(s[2 * j])), half4(lrelu(s[2 * j + 1]))));
 #endif
 #elif KIND == ENC3
   Sum4 s[4] = {BIAS_AT(0), BIAS_AT(0), BIAS_AT(0), BIAS_AT(0)};
@@ -104,6 +99,6 @@ void main(uint3 id : SV_DispatchThreadID) {
       UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.xy), k.f[t][i][j]);
       if (i + 1 < CI) UNROLL for (int j = 0; j < CO; ++j) mad4(s[j], unpack4(r.zw), k.f[t][min(i + 1, CI - 1)][j]);
     }
-  UNROLL for (int j = 0; j < CO; j += 2) o.Store(uint2((a.ogroup + j / 2) * a.opitch + c.x + 1, c.y + 1), pack8(half4(activate(s[j])), half4(activate(s[j + 1]))));
+  UNROLL for (int j = 0; j < CO; j += 2) o.Store(uint2((a.ogroup + j / 2) * a.opitch + c.x + 1, c.y + 1), pack8(half4(lrelu(s[j])), half4(lrelu(s[j + 1]))));
 #endif
 }

@@ -90,7 +90,7 @@ async function layers(device: GPUDevice, kept: { destroy(): void }[]): Promise<R
     bound(planes, {
       0: read,
       1: written,
-      2: { buffer: buffer(9 * 4 * 2 * 64 + 32 + 16, UNIFORM) }, // weights, bias and activation
+      2: { buffer: buffer(9 * 4 * 2 * 64 + 32, UNIFORM) },
       3: { buffer: buffer(32, UNIFORM, new Int32Array([LINES, COLUMNS, 0, COLUMNS + 2, COLUMNS + 2, part, 0, 0])) }, // PlaneArgs
     }),
   );

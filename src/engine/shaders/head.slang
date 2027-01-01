@@ -37,9 +37,9 @@ typealias Pair = uint4;  // 2 x 4 channels, [input channel][output channel]
 typealias Pair = float4[2];
 [ForceInline] Sum4 column(Pair m, int i) { return Sum4(m[i]); }
 #endif
-struct Filter { Pair images[9][3]; Quad maps[6][3]; BIAS(3); float4 activation; };  // [tap][output group], [input group][output group]
+struct Filter { Pair images[9][3]; Quad maps[6][3]; BIAS(3); };  // [tap][output group], [input group][output group]
 #else
-struct Filter { Quad f[9][INPUTS][3]; BIAS(3); float4 activation; };  // [tap][input group][output group]
+struct Filter { Quad f[9][INPUTS][3]; BIAS(3); };  // [tap][input group][output group]
 #endif
 #if defined(CONV_MAP) || defined(ROWS)
 BIND(4) RWStructuredBuffer<uint4> o;
@@ -47,7 +47,6 @@ BIND(4) RWStructuredBuffer<uint4> o;
 BIND(4) [format("rgba32ui")] WTexture2D<uint4> o;
 #endif
 BIND(5) UNIFORM(Filter) k;
-Sum4 activate(Sum4 v) { return max(v, v * Sum4(k.activation.x)); }
 
 #ifdef EIGHT
 uint codes(half4 v) {
@@ -56,7 +55,7 @@ uint codes(half4 v) {
 }
 #endif
 #ifdef IMAGE_STEM
-groupshared uint4 seen[THREADS];  // rows of two pixels: luma of both frames for the left one, for the right one
+groupshared half4 seen[THREADS][2];  // rows of two pixels: luma of both frames for the left one, for the right one
 #else
 #ifdef NO_FP16  // group memory has no room for fp32
 groupshared uint2 part[THREADS][9];
@@ -96,7 +95,8 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
     rows[0] = half4(float4(v[0], v[1])), rows[1] = half4(float4(v[2], v[3]));
     d = f[0];
   }
-  seen[at] = pack8(rows[0], rows[1]);
+  seen[at][0] = rows[0];
+  seen[at][1] = rows[1];
   GroupMemoryBarrierWithGroupSync();
   if (l.x == 0 || l.y == 0 || !own) return;
   const float2 u = float2(2 * c) + 0.5, w = u / a.sj[3];
@@ -105,8 +105,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
   Sum4 s[3] = {BIAS_AT(0), BIAS_AT(1), BIAS_AT(2)};
   UNROLL for (int t = 0; t < 9; ++t) {
     const int2 e = int2(t % 3, t / 3) - 1;  // from the pixel 2 c: those at -1 belong to the cell to the left or above
-    const uint4 cell = seen[int(at) - (e.x < 0 ? 1 : 0) - (e.y < 0 ? SIDE : 0)];
-    const half4 row = unpack4(e.y == 0 ? cell.xy : cell.zw);
+    const half4 row = seen[int(at) - (e.x < 0 ? 1 : 0) - (e.y < 0 ? SIDE : 0)][e.y & 1];
     UNROLL for (int j = 0; j < 3; ++j) {
       s[j] = fma(Sum4((e.x & 1) == 0 ? row.x : row.z), column(k.images[t][j], 0), s[j]);
       s[j] = fma(Sum4((e.x & 1) == 0 ? row.y : row.w), column(k.images[t][j], 1), s[j]);
@@ -114,7 +113,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
   }
   UNROLL for (int i = 0; i < 6; ++i)
     UNROLL for (int j = 0; j < 3; ++j) mad4(s[j], x[i], k.maps[i][j]);
-  const half4 v[3] = {half4(activate(s[0])), half4(activate(s[1])), half4(activate(s[2]))};
+  const half4 v[3] = {half4(lrelu(s[0])), half4(lrelu(s[1])), half4(lrelu(s[2]))};
 #else
   Sum4 s[4][3];
   UNROLL for (int q = 0; q < 4; ++q)
@@ -160,7 +159,7 @@ void main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID, uint at : SV
   GroupMemoryBarrierWithGroupSync();
   if (l.x == 0 || l.y == 0 || !own) return;
   half4 v[3];
-  UNROLL for (int j = 0; j < 3; ++j) v[j] = half4(activate(s[0][j] + Sum4(PART(at - 1, j)) + Sum4(PART(at - SIDE, 3 + j)) + Sum4(PART(at - SIDE - 1, 6 + j)) + BIAS_AT(j)));
+  UNROLL for (int j = 0; j < 3; ++j) v[j] = half4(lrelu(s[0][j] + Sum4(PART(at - 1, j)) + Sum4(PART(at - SIDE, 3 + j)) + Sum4(PART(at - SIDE - 1, 6 + j)) + BIAS_AT(j)));
 #endif
 #ifdef CONV_MAP
   const int out = ((c.y & 1) * 2 + (c.x & 1)) * a.plane + a.base + (c.y >> 1) * a.opitch + (c.x >> 1);
