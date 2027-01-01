@@ -46,9 +46,11 @@ class StubEngine : public Engine {
   bool stop() override;
   void set_gap(float gap) override;
   bool with_dsp() const override;
+  void before_gpu_alone(std::function<void()>&& check) override { check_gpu_ = std::move(check); }
   std::vector<float> stages(int, uint64_t) override { return {}; }
 
  private:
+  std::function<void()> check_gpu_;
   struct State;
   std::unique_ptr<State> state_;
 };
@@ -189,6 +191,10 @@ double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& give
   }
   {
     const std::lock_guard<std::mutex> lock(state_->gpu);
+    if (check_gpu_ && (state_->fault == "staged" || (state_->fault == "mixed" && level))) {
+      check_gpu_();
+      check_gpu_ = {};
+    }
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
   }
   if (state_->fault == "crash") std::_Exit(3);

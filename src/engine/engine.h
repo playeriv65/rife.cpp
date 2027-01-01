@@ -34,6 +34,7 @@ class Engine {
   static std::unique_ptr<Engine> open(const Model& model, const rife_options& options, const rife_video& video, const std::string& kernels, bool dsp,
                                       const Cuts& cuts = {});
   virtual ~Engine() = default;
+  virtual void before_gpu_alone(std::function<void()>&&) {}  // for a DSP engine, before it times or uses the GPU on its own
   virtual bool used_dsp() const { return with_dsp(); }
   virtual void prepare_check(int, float) {}  // this engine will only compute the model's test picture
   struct Beside;                             // rife_interpolate_beside: method and area

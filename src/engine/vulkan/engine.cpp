@@ -102,6 +102,7 @@ class VulkanEngine : public Engine {
   int pick(double most, int best) override;
   bool with_dsp() const override;
 #ifdef RIFE_HEXAGON
+  void before_gpu_alone(std::function<void()>&& check) override;
   bool used_dsp() const override;
   void prepare_check(int level, float time) override;
 #endif
@@ -222,6 +223,7 @@ struct VulkanEngine::State {
 #endif
 #ifdef RIFE_HEXAGON
   std::unique_ptr<Hexagon> dsp;
+  std::function<void()> check_gpu;
   std::atomic<bool> last_dsp{true};
   std::vector<Size> on_dsp;  // the pictures that it has room for; the GPU does the others alone
 #elif defined(RIFE_EMULATED)
@@ -390,6 +392,13 @@ void VulkanEngine::State::make(Speed& speed, bool behind, [[maybe_unused]] float
     return;
   }
   if (!speed.sized->network) speed.sized->network = make_network(speed.sized->size);
+#ifdef RIFE_HEXAGON
+  // A staged level times both networks. With shared buffers only sizes outside the DSP need the GPU alone.
+  if (check_gpu && (vk.staged() || speed.sized->network->only_gpu())) {
+    check_gpu();
+    check_gpu = {};
+  }
+#endif
   Program all = frames.prepare(0);
   const auto add = [&](const Program& p) { all.insert(all.end(), p.begin(), p.end()); };
   if (frames.samples) add(frames.unpack(0, frames.host_bytes, frames.packed)), add(frames.pack(frames.host_bytes, frames.packed_output));
@@ -500,6 +509,11 @@ std::unique_ptr<Engine> Engine::open(const Model& model, const rife_options& opt
 }
 
 #ifdef RIFE_HEXAGON
+void VulkanEngine::before_gpu_alone(std::function<void()>&& check) {
+  const std::lock_guard<std::mutex> lock(state_->order);
+  state_->check_gpu = std::move(check);
+}
+
 bool VulkanEngine::used_dsp() const { return with_dsp() && state_->last_dsp; }
 void VulkanEngine::prepare_check(int level, float time) { state_->make(state_->speeds[level], false, time); }
 #endif

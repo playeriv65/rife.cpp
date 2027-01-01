@@ -517,6 +517,14 @@ def test_no_room_for_the_dsp_requires_a_checked_gpu(start, npu_wait):
     assert start('dsp=small matrix=wrong', npu_wait=npu_wait, **HEXAGON) == (PLAIN, 3)
 
 
+@pytest.mark.parametrize('route', ['mixed', 'staged'])
+def test_a_level_that_needs_the_gpu_alone(film, checks, route):
+    """The DSP can start before the GPU-only check. A larger level or a speed comparison needs a checked GPU."""
+    before, after, _, _ = film(False, f'dsp={route} matrix=first')
+    assert (before, after) == (BOTH, PLAIN)
+    assert results(checks) == [(BOTH, 'right'), (MATRIX, 'wrong'), (PLAIN, 'right')]
+
+
 def test_another_exit_is_checked_even_after_takeover(start, film, checks):
     assert start('matrix=first') == (PLAIN, 2)
     assert film(False, 'dsp=lost matrix=first')[1] == PLAIN

@@ -303,7 +303,7 @@ std::vector<Level> Model::levels_for(int width, int height) const {
 
 // Include exits that a film of 360 lines would not offer. At this size several levels give exactly the same picture.
 Model Model::for_check() const {
-  Model test(file_, name);
+  Model test = original();
   test.levels.clear();
   const auto at = [](Level l) { return Level{0, std::min(l.lines ? l.lines : Check::kHeight, Check::kHeight), l.block}; };
   const Level best = at(levels_for(Check::kWidth, Check::kHeight).back());

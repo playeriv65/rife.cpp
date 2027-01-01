@@ -12,5 +12,6 @@ struct Failure : std::runtime_error {
 
 // The signal processor beside the GPU does not start, or has stopped: the same can be computed without it
 struct DspFailure : Failure {
-  explicit DspFailure(const std::string& message) : Failure(RIFE_FAILED, message) {}
+  explicit DspFailure(const std::string& message, const std::string& gpu = {}) : Failure(RIFE_FAILED, message), gpu(gpu) {}
+  std::string gpu;  // checked replacement when the GPU alone needs different kernels and the DSP itself is fine
 };

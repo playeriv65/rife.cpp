@@ -209,8 +209,8 @@ struct rife {
     for (const Level& l : levels.all) names.push_back(name_of(l));
   }
   std::shared_ptr<Engine> opened(const std::string& with);
-  void lose_dsp(const std::shared_ptr<Engine>& old, const std::string& why);
-  void replace(const std::string& why);
+  void lose_dsp(const std::shared_ptr<Engine>& old, const DspFailure& why);
+  void replace(const DspFailure& why);
   std::shared_ptr<Engine> after_loss(bool wait);
 
   // One replacement per film. Playback can ask for readiness while an interpolation waits to retry on the GPU.
@@ -262,32 +262,30 @@ rife::rife(const rife_options& o, const rife_video& v)
   options_.output_filter = o.output_filter ? filter_.c_str() : nullptr, options_.arithmetic = o.arithmetic ? arithmetic_.c_str() : nullptr;
   auto m = std::make_shared<Model>(o.model);
   kernels = checked_kernels(*m, o, *device_);
-#ifdef RIFE_HEXAGON
-  if (with_dsp(kernels)) {
-    // Both networks share one device and its kernel set. Never time an unchecked GPU variant.
-    const std::string gpu = checked_kernels(*m, o, *device_, false);
-    if (gpu != without_dsp(kernels)) kernels = gpu;
-  }
-#endif
   change(*m, o), model = std::move(m);
   try {
     engine_ = opened(kernels);
   } catch (const DspFailure& e) {
     warn(std::string(e.what()) + "; the GPU computes alone");
-    const Model whole(file_);  // as it is checked, without the options
+    const Model whole = model->original();  // as it is checked, without the options
     note_dsp_failure(whole, o, *device_, kernels, false, e.what());
     kernels = checked_kernels(whole, o, *device_, false), engine_ = opened(kernels);
   }
-#ifdef RIFE_HEXAGON
-  if (!engine_->with_dsp()) kernels = without_dsp(kernels);  // already checked before the speed comparison
-#else
   if (with_dsp(kernels) && !engine_->with_dsp()) {  // no room for this size of video
-    const std::string gpu = checked_kernels(Model(file_), o, *device_, false);
+    const std::string gpu = checked_kernels(model->original(), o, *device_, false);
     if (gpu != without_dsp(kernels)) engine_ = opened(gpu);
     kernels = gpu;
   }
-#endif
   gpu_kernels = without_dsp(kernels);
+  if (engine_->with_dsp()) {
+    // Preparation can outlive the handle. Check the weights held by this engine, before any overrides.
+    engine_->before_gpu_alone([m = model, cache = cache_, device = device_, expected = gpu_kernels, index = o.gpu, mhz = o.gpu_megahertz] {
+      rife_options options = {};
+      options.gpu = index, options.gpu_megahertz = mhz, options.cache = cache.c_str();
+      const std::string gpu = checked_kernels(m->original(), options, *device, false);
+      if (gpu != expected) throw DspFailure("the GPU alone needs " + gpu, gpu);
+    });
+  }
   if (const std::string why = why_slower(*device_, gpu_kernels, options_.cache); !why.empty())
     warn(device_->name + " computes with the kernels \"" + gpu_kernels + "\", which are slower than \"" + device_->kernels.front() + "\": " + why);
   name_levels(*model, v);
@@ -304,21 +302,24 @@ std::shared_ptr<Engine> rife::opened(const std::string& with) {
   return {open_engine(*model, options_, video, with, tuned(*device_, options_.cache, without_dsp(with)).cuts).release(), close};
 }
 
-void rife::lose_dsp(const std::shared_ptr<Engine>& old, const std::string& why) {
+void rife::lose_dsp(const std::shared_ptr<Engine>& old, const DspFailure& why) {
   const std::lock_guard<std::mutex> lock(mutex_);
   if (state_ != kWhole || engine_ != old) return;
   state_ = kReplacing, in_use = -1;
   replacing_ = std::thread([this, why] { replace(why); });
 }
 
-void rife::replace(const std::string& why) {
+void rife::replace(const DspFailure& why) {
   std::shared_ptr<Engine> next;
   std::exception_ptr failure;
   try {
-    warn(why + "; the GPU goes on alone");
-    const Model whole(file_);
-    note_dsp_failure(whole, options_, *device_, kernels, true, why);
-    alone = checked_kernels(whole, options_, *device_, false);
+    warn(std::string(why.what()) + "; the GPU goes on alone");
+    alone = why.gpu;
+    if (alone.empty()) {
+      const Model whole = model->original();
+      note_dsp_failure(whole, options_, *device_, kernels, true, why.what());
+      alone = checked_kernels(whole, options_, *device_, false);
+    }
     next = opened(alone);
     next->set_gap(gap_);
   } catch (...) {
@@ -346,7 +347,7 @@ double rife::interpolate(const rife_frame& a, const rife_frame& b, float t, int 
     try {
       return e->interpolate(a, b, t, level, outputs, out, beside);
     } catch (const DspFailure& why) {
-      lose_dsp(e, why.what());
+      lose_dsp(e, why);
     }
   }
   return after_loss(true)->interpolate(a, b, t, level, outputs, out, beside);
@@ -358,7 +359,7 @@ bool rife::ready(int level) {
     try {
       return e->ready(level);
     } catch (const DspFailure& why) {
-      lose_dsp(e, why.what());
+      lose_dsp(e, why);
     }
   }
   const std::shared_ptr<Engine> next = after_loss(!options_.realtime);
@@ -371,7 +372,7 @@ int rife::pick(double milliseconds, int level) {
     try {
       return e->pick(milliseconds, level);
     } catch (const DspFailure& why) {
-      lose_dsp(e, why.what());
+      lose_dsp(e, why);
     }
   }
   std::shared_ptr<Engine> next;

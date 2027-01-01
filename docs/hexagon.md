@@ -10,8 +10,9 @@ docs/hexagon.md.
 
 ## Choosing the faster network
 
-At open the library checks the model picture on the GPU alone as well as with Hexagon. They can share the device when both pass with
-the same GPU kernels. If the GPU needs different kernels, it runs alone with the ones that passed. For each eligible level that needs CPU copies the engine
+A level with shared buffers that fits on Hexagon starts with just the combined picture check. The first level that needs the GPU alone
+or times both paths checks the GPU alone before use. The two paths can share a device when both pass with the same GPU kernels.
+If the GPU needs different kernels, it finishes the film alone with the ones that passed. For each eligible level that needs CPU copies the engine
 uploads one pair, primes both encoders and measures the wall time of encoding one new frame, estimating flow and making the middle
 picture. The time includes CPU copies, FastRPC and fences. After one warm-up per path it alternates the starting order for three pairs,
 and uses Hexagon for this level only if its median is lower. Each size has separate network maps for the two paths.
@@ -92,15 +93,15 @@ At 1080p, 720-5, two 15 s runs per method on Snapdragon 8 Gen 2 gave means of 11
 ## When it fails
 
 The GPU works alone if FastRPC is unavailable or the matching program is missing. See the DSP feature in `device.describe`.
-For a candidate device the engine checks the following before it processes a film.
+The engine checks the device before using each path.
 
 - Open an unsigned DSP session and check a known fp16 matrix product with `rt_matrix_works`. Some devices silently return zeros.
   If a second network cannot acquire the DSP, the first keeps it.
-- Check on-chip memory for each size. Sizes that do not fit run on the GPU. Check the GPU alone before opening such a film and again on takeover unless its result is cached.
-  If it needs different kernels, the whole film uses those kernels on the GPU.
+- Check on-chip memory for each size. Sizes that do not fit run on the GPU. Check the GPU alone before using such a size or taking over a film, unless its result is cached.
+  If it needs different kernels, the rest of the film uses those kernels on the GPU.
 - Use the model’s stored test pictures and the same 50 dB threshold as for the GPU ([vulkan.md](vulkan.md)).
   The cache key includes the DSP generation and program hash. A wrong picture rules out that combination.
-  The self-check tests correctness. Each eligible level compares speeds when it first runs.
+  The self-check tests correctness. Each eligible level with CPU copies compares speeds when it first runs.
 
 The DSP runs in a separate process. Its death reaches the host as a FastRPC failure. A stalled setup job or stage call has a one-second timeout. Recovery asks FastRPC to terminate the remote process and relies on the driver to release the call.
 If a call fails during playback, the engine logs the reason once (Android tag `rife`). The same detail appears in `rife_checks`
