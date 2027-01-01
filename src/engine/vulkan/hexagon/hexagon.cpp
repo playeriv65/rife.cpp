@@ -53,6 +53,12 @@ void check(int error, const char* what) {
   throw Failure(RIFE_NO_DEVICE, "the DSP does not work: " + std::string(what) + code);
 }
 
+int latency(uint64_t session, remote_rpc_control_latency request) {
+  return needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session, DSPRPC_CONTROL_LATENCY, &request, sizeof(request));
+}
+
+constexpr remote_rpc_control_latency kAdaptive = {RPC_ADAPTIVE_QOS, 100};
+
 // The driver looks for that program in this variable's folders, with ; between them: that of this library, unless the caller has set it
 std::string folders() {
   if (const char* const given = std::getenv("ADSP_LIBRARY_PATH")) return given;
@@ -138,8 +144,7 @@ Hexagon::Hexagon(int corner, uint32_t on_chip) {
                                                                         &session_),
         (file + " does not start; it belongs into the folder of this library, or into one that ADSP_LIBRARY_PATH names").c_str());
   try {
-    remote_rpc_control_latency latency = {RPC_ADAPTIVE_QOS, 100};
-    check(needed<decltype(&remote_handle64_control)>("remote_handle64_control")(session_, DSPRPC_CONTROL_LATENCY, &latency, sizeof(latency)), "latency");
+    check(latency(session_, kAdaptive), "latency");
     const StartCall start = {static_cast<uint32_t>(corner), on_chip};
     const int error = call(session_, CALL_START, &start, sizeof(start));
     const unsigned code = static_cast<unsigned>(error) - DSP_AEE_EOFFSET;
@@ -155,6 +160,14 @@ Hexagon::Hexagon(int corner, uint32_t on_chip) {
     end_session(session_);
     throw;
   }
+}
+
+// Most staged calls finish within two milliseconds. After that the CPU sleeps until the driver wakes it.
+std::string Hexagon::stage_latency() {
+  const int error = latency(session_, {RPC_POLL_QOS, 2000});
+  if (!error) return ", RPC_POLL_QOS requested for 2000 us";
+  check(latency(session_, kAdaptive), "restoring adaptive latency");
+  return ", RPC_POLL_QOS refused (" + std::to_string(error) + "), RPC_ADAPTIVE_QOS 100 us";
 }
 
 bool Hexagon::fits(const NetDesc& network) const {

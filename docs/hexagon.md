@@ -39,7 +39,10 @@ Without a usable import, the CPU copies between uncached rpcmem and host-visible
 [waits for its fence](https://docs.vulkan.org/refpages/latest/refpages/source/vkWaitForFences.html) before the copy. Each DSP call covers one
 encoder or one block and returns after the DMA workers finish. The submitter copies the result before submitting the next GPU commands.
 For copies of at least 256 KiB the submitting thread and the idle FastRPC worker each copy half the bytes inside one CPU access interval.
-Both finish before the next device starts.
+Both finish before the next device starts. To reduce wake-up time on these short calls, the staged path requests
+[RPC_POLL_QOS](https://github.com/qualcomm/fastrpc/blob/cee3789f0dad7238908acf3c6fded7d17a71ba6a/inc/remote.h#L250-L279)
+with a 2000 µs polling interval. If the driver refuses, the bench reports the error and the session returns to
+the shared path's adaptive latency request of 100 µs.
 
 On a shared allocation the encoder and all blocks of one new frame run in one FastRPC call alongside one GPU submission.
 The GPU writes progress words. The submitting thread reads the DSP output words and signals events for the GPU.

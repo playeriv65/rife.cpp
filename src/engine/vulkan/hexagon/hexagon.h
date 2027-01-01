@@ -52,6 +52,7 @@ class Hexagon {
 
  private:
   friend class HexagonNetwork;  // control words in the imported buffer
+  std::string stage_latency();
   char* memory = nullptr;
   void sync(uint64_t flags);
   bool mapped_ = false;

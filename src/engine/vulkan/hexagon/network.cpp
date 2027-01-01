@@ -139,6 +139,7 @@ void HexagonNetwork::share(Vulkan& vk, Hexagon& dsp, size_t bytes, const std::ve
     dsp.map();
     vk.stage(dsp.size);
     why += ", CPU copies via coherent Vulkan buffers and uncached rpcmem";
+    why += dsp.stage_latency();
   }
   dsp.shared_diagnostic = why;
   const Buf to = vk.shared_buffer(length);
