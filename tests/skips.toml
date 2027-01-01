@@ -23,6 +23,7 @@
 "test_model.py::test_reference_equals_the_release" = "as on Linux"
 "test_letters.py::test_against_the_released_program" = "as on Linux"
 "test_engines.py::test_the_newest_of_every_interface_is_in_the_list" = "the workflow signs the list on Linux"
+"test_engines.py::test_old_kits_refuse_the_new_level_names" = "the same"
 "test_engines.py::test_an_engine_can_be_withdrawn" = "the same"
 "test_engines.py::test_the_signature_is_of_the_list" = "the same"
 "test_engines.py::test_what_somebody_else_wrote_into_the_list_is_never_signed" = "the same"
