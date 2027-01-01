@@ -1331,7 +1331,9 @@ void Network::output(Program& p, int last, int slot0, int slot1, Shown shown, in
     constants.insert(constants.end(), {filter, 4 / plane.bytes, count, shown.moved});
     a.h = plane.size.h, a.w = plane.size.w;
     const int words = columns ? std::min(plane.row_words, ::tiles(::tiles(columns, 1 << plane.sub_x), 4 / plane.bytes)) : plane.row_words;
-    whole.emplace_back(vk.launch(Kernel("output", constants), "output frame", binds, a, ::tiles(words, 16)), &plane);
+    // One row per wave for the two sets of B-spline samples. The 16 x 8 group needs eight such waves.
+    const int lanes = filter == kernel_arguments::BSPLINE && vk.d.matrix && vk.d.lanes == 16 && vk.d.sets_lanes && vk.d.most_waves >= 8 ? 16 : 0;
+    whole.emplace_back(vk.launch(Kernel("output", constants, lanes), "output frame", binds, a, ::tiles(words, 16)), &plane);
     whole.back().first.time_at = offsetof(OutputArgs, flow) + offsetof(FlowArgs, t);
   }
   constexpr int kRows = 64;
