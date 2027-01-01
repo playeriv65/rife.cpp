@@ -43,6 +43,10 @@ def listed():
     return json.loads(json.loads(engines.LIST.read_text())['list'])
 
 
+def test_old_kits_refuse_the_new_level_names(release):
+    assert release('0.2.4')['schema'] == 2
+
+
 def test_the_newest_of_every_interface_is_in_the_list(release):
     times = [release(version)['signed'] for version in ('0.2.3', '0.3.0', '0.2.4')]
     assert times == sorted(set(times)), 'RIFE Kit tells by it which one is later'

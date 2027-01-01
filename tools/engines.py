@@ -74,7 +74,7 @@ def present():
 
 def write(old, engines):
     signed = max(int(time.time()), old['signed'] + 1)
-    text = json.dumps({'schema': 1, 'signed': signed, 'engines': sorted(engines, key=interface)}, indent=1)
+    text = json.dumps({'schema': 2, 'signed': signed, 'engines': sorted(engines, key=interface)}, indent=1)
     signature = base64.b64encode(sign(text.encode())).decode()
     LIST.parent.mkdir(exist_ok=True)
     LIST.write_text(json.dumps({'list': text, 'signature': signature}, indent=2) + '\n', encoding='utf-8')
