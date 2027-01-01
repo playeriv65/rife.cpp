@@ -39,7 +39,8 @@ def tiles(n, size):
 class Frame:
     """The launches of one new frame and one output frame, in order"""
 
-    def __init__(self, h, w, lines, last, time, step, narrow, structure):
+    def __init__(self, h, w, lines, last, time, step, narrow, structure, plain=False, split_encoder=False):
+        self.plain, self.split_encoder = plain, split_encoder
         self.launches, self.structure, self.narrow = [], structure, narrow
         self.H, self.W = (tiles(round(n * lines / min(h, w)), 128) * 128 for n in (h, w))
         px, net, M = h * w, self.H * self.W, step
@@ -80,15 +81,26 @@ class Frame:
         self.add('coefficients', {'y 1': px}, {'coefficients 1': 2 * px}, samples=px * 640 / 1792)
         self.add('coefficients', {'uv 1': px / 2}, {'coefficients uv 1': px}, samples=px / 2 * 640 / 1792)
         self.add('luma picture', {'y 1': px}, {'picture 1': 2 * net}, samples=net * math.ceil(reach) ** 2)
-        groups = net / 4 / (12 * 22)  # of encoder.slang
-        self.add(
-            'encoder',
-            {'picture 1': 2 * net},
-            {'features 1': self.features},
-            groups * 9 * (28 + 23 + 18),
-            groups * 18 * 28 * 9,
-            mads=groups * 18 * 28 * 144,
-        )
+        if self.split_encoder:
+            n = net / 4
+            for i, (cin, cout) in enumerate(((1, 16), (16, 16), (16, 16), (16, 4))):
+                src, dst = ('picture 1', 'encA', 'encB', 'encA', 'features 1')[i : i + 2]
+                self.add(
+                    ('encoder.0', 'encoder.1+2', 'encoder.1+2', 'encoder.3')[i],
+                    {src: 2 * n * cin * (1 if i else 4), f'e{i}': 18 * cin * cout},
+                    {dst: 2 * n * cout},
+                    mads=n * cin * cout * 9,
+                )
+        else:
+            groups = net / 4 / (12 * 22)  # of encoder.slang
+            self.add(
+                'encoder',
+                {'picture 1': 2 * net},
+                {'features 1': self.features},
+                groups * 9 * (28 + 23 + 18),
+                groups * 18 * 28 * 9,
+                mads=groups * 18 * 28 * 144,
+            )
         if self.structure.area_inputs:  # for both kinds of maps, and for the older frame, which was new before
             for name, size, channels, places in (
                 ('picture', 2 * net, 1, net / 4),
@@ -98,10 +110,17 @@ class Frame:
                 self.add('averages', {f'{name} 1': size}, means, **{'wide' if channels == 4 else 'samples': places})
 
     def layer(self, role, name, reads, writes, pixels, cin, cout, taps=9):
+        if self.plain or (self.M == 64 and role.startswith('block 4 ')):
+            # Logical operations without matrix tile padding.
+            if role == 'block 4 last' and self.structure.output_stride == 4:
+                cout = 8
+            self.add(role, {**reads, name: 2 * taps * cout * cin}, writes, mads=pixels * cin * cout * taps)
+            return
         if self.narrow:  # 16 x 8 x 16, and 16 x 8 x 8 for the last 8 input channels
             steps = tiles(pixels, 16) * tiles(cout, 8) * taps * tiles(cin, 8) / 4
         else:
             steps = tiles(pixels, self.M) * tiles(cout, self.M) * taps * tiles(cin, 16)
+            steps *= (self.M / 16) ** 2  # equivalent 16 x 16 x 16 steps
         self.add(role, {**reads, name: 2 * taps * cout * cin}, writes, steps)
 
     def coarse(self, k, last):
@@ -249,6 +268,7 @@ def rates(path, mhz):
             elif d.get('probe') == 'buffer' and d['kb'] == 1024:
                 r['cache'] = d['read_gb_s'] * 1e9 * clock
             elif d.get('probe') == 'multiply-add':
+                r['fp16'] = d['fp16_tflops'] * 1e12 / 2 * clock
                 r['mads'] = d['fp32_tflops'] * 1e12 / 2 * clock
                 r['steps'] = (
                     (d['fp16_tflops'] or d['fp32_tflops']) * 1e12 / 2 / 4096 * clock
@@ -288,6 +308,40 @@ def layer_cut(role):
 SHARES = ('memory', 'cache', 'sums', 'sampler')
 
 
+def costs(frame, roles, rate, cache):
+    """Per launch: role, read/write bytes, cache loads, MACs, samples and seconds by resource."""
+
+    def seconds(amount, unit):
+        if not amount:
+            return 0
+        return amount / rate[unit] if rate.get(unit) else math.nan
+
+    narrow = frame.narrow
+    for (role, _, _, steps, samples, wide, mads), (read, write) in zip(
+        frame.launches, traffic(frame.launches, cache), strict=True
+    ):
+        cut = layer_cut(roles[role]) if role in roles else None
+        if cut and len(cut) < 2:
+            cut = None
+        if (
+            cut and 'conv_shared' in roles[role]['role']
+        ):  # [lanes, tiles of outputs per wave, rows per wave, rows per group, 8 input channels]
+            _, _, rows_of_wave, high, eights = cut[:5]
+            if 'shared_flow' in roles[role]['role']:
+                steps *= 96 / 128  # without unused outputs
+            loads = 512 * steps / rows_of_wave + roles[role]['groups'] * (high + 2) * 18 * eights * 16
+        else:  # a wave reads its pixels once for its tiles of output channels
+            # A 64 x 64 step has four times the input bytes for sixteen times the MACs.
+            loads = 512 * steps * 16 / frame.M * (1 + (2 if narrow else 1) / cut[1]) if cut else 0
+        busy = (
+            seconds(read, 'read') + seconds(write, 'write'),
+            seconds(loads, 'cache'),
+            seconds(steps, 'steps') + seconds(mads, 'mads'),
+            seconds(samples, 'samples') + seconds(wide, 'wide'),
+        )
+        yield role, read, write, loads, steps * 4096 + mads, samples + wide, busy
+
+
 def report(head, block, roles, ms, rate, cache, time):
     w, h = map(int, head['frame'].split('x'))
     lines = next(n for n in (360, 480, 540, 720, 864, 1080, min(h, w)) if tiles(n, 128) * 128 >= head['network_lines'])
@@ -311,27 +365,9 @@ def report(head, block, roles, ms, rate, cache, time):
         + '  limit us'
     )
     rows = OrderedDict()
-    for (role, _, _, steps, samples, wide, mads), (read, write) in zip(
-        frame.launches, traffic(frame.launches, cache), strict=True
-    ):
-        cut = layer_cut(roles[role]) if role in roles else None
-        if (
-            cut and 'conv_shared' in roles[role]['role']
-        ):  # [lanes, tiles of outputs per wave, rows per wave, rows per group, 8 input channels]
-            _, _, rows_of_wave, high, eights = cut[:5]
-            if 'shared_flow' in roles[role]['role']:
-                steps *= 96 / 128  # without unused outputs
-            loads = 512 * steps / rows_of_wave + roles[role]['groups'] * (high + 2) * 18 * eights * 16
-        else:  # a wave reads its pixels once for its tiles of output channels
-            loads = 512 * steps * (1 + (2 if narrow else 1) / cut[1]) if cut else 0
-        busy = (
-            read / rate['read'] + write / rate['write'],
-            loads / rate['cache'],
-            steps / rate['steps'] + mads / rate['mads'],
-            samples / rate['samples'] + wide / rate['wide'],
-        )
+    for role, read, write, _, macs, count, busy in costs(frame, roles, rate, cache):
         r = rows.setdefault(role, [0] * 8)
-        for i, v in enumerate((1, read + write, steps * 4096 + mads, samples + wide, *busy)):
+        for i, v in enumerate((1, read + write, macs, count, *busy)):
             r[i] += v
     total, limit = [0] * 8, 0
     before = [0] * 8
