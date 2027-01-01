@@ -158,9 +158,10 @@ From opening the library to the first new 1080p frame. The driver compiles the k
 
 Interpolation alone at the pace of a player: 1080p, 24 to 60 frames per second, 48 new frames a second, conversion of colours and transfers included, nothing late. Board power of a Quadro RTX 6000 under Linux from its own energy counter, 30 s after 15 s, mean of two rounds that differ by 2 W at most. Without decoding and drawing, which a player adds to both.
 
-| VapourSynth, 24 to 60 frames per second, 1080p | whole card | version | date |
-|---|---:|---|---|
-| the film alone, no new frames | 30 | | 2027-01-01 |
-| rife.cpp, `realtime=0.7` | 39 | 0.2.3 | 2027-01-01 |
-| rife.cpp, original weights, `all/4` | 44 | 0.2.3 | 2027-01-01 |
-| TensorRT (vs-mlrt 15.16, two streams), original weights | 211 | 10.13 | 2027-01-01 |
+"Extra" is what interpolation adds to the card that only holds the film (30 W).
+
+| VapourSynth, 24 to 60 frames per second, 1080p | extra | whole card | version | date |
+|---|---:|---:|---|---|
+| rife.cpp, `realtime=0.7` | 8.5 | 39 | 0.2.3 | 2027-01-01 |
+| rife.cpp, original weights, `all/4` | 14 | 44 | 0.2.3 | 2027-01-01 |
+| TensorRT (vs-mlrt 15.16, two streams), original weights | 181 | 211 | 10.13 | 2027-01-01 |
