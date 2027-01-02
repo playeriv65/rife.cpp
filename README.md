@@ -166,8 +166,12 @@ With `realtime` a preset takes a faster level while the film plays when the GPU 
 
 Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/hooke007/mpv_PlayKit) (mpv-lazy, MPV lazy 懒人包) 20260510:
 
-- [RIFE Kit](https://github.com/playeriv65/rife-kit) (no download yet): one button, 工具 > 接入播放器 (Tools > Set up a player), which can also undo it.
+- [RIFE Kit](https://github.com/playeriv65/rife-kit) ([test version](https://github.com/playeriv65/rife-kit/releases)): one button, 工具 > 接入播放器 (Tools > Set up players), which can also undo it.
 - By hand: take `rife.cpp-<version>-mpv-windows-x64.zip` from the [latest release](https://github.com/playeriv65/rife.cpp/releases/latest), copy files into two folders and add one line. Steps (in Chinese): [players/mpv-lazy](players/mpv-lazy/README.md).
+
+## PotPlayer
+
+[RIFE Kit](https://github.com/playeriv65/rife-kit) ([test version](https://github.com/playeriv65/rife-kit/releases)) sets it up with the same button. It brings the VapourSynth and Python that PotPlayer does not have. What is changed, and how to do it from a script: [docs/players.md](docs/players.md).
 
 ## macOS
 

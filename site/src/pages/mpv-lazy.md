@@ -23,7 +23,7 @@ description: MPV lazy 懒人包 20260510 安装 RIFE 实时补帧的步骤：下
 *  vf set vapoursynth="~~/vs/MEMC_RIFE_VK.vpy"  #! VF 滤镜 > 预设 补帧 RIFE_Vulkan
 ```
 
-[RIFE Kit](https://github.com/playeriv65/rife-kit)（还没有发布下载）的“工具 > 接入播放器”会自动装好，也能还原。
+[RIFE Kit](https://github.com/playeriv65/rife-kit)（[测试版可下载](https://github.com/playeriv65/rife-kit/releases)）的“工具 > 接入播放器”会自动装好，也能还原。
 
 ## 使用
 

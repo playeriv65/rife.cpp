@@ -164,8 +164,12 @@ mpv --vf=vapoursynth=script.vpy video.mkv
 
 给 mpv 懒人包（mpv-lazy）20260510 装上 RIFE 实时补帧，两种办法：
 
-- [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)（还没有发布下载）：“工具 > 接入播放器”一个按钮完成，也能还原。
+- [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)（[测试版可下载](https://github.com/playeriv65/rife-kit/releases)）：“工具 > 接入播放器”一个按钮完成，也能还原。
 - 手动：下载[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)里的 `rife.cpp-<版本>-mpv-windows-x64.zip`，复制到两个文件夹，加一行快捷键。步骤见 [players/mpv-lazy](players/mpv-lazy/README.md)。
+
+## PotPlayer
+
+[RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)（[测试版可下载](https://github.com/playeriv65/rife-kit/releases)）用同一个按钮装好，并自带 PotPlayer 缺少的 VapourSynth 和 Python。具体改动和脚本用法见 [docs/players.md](docs/players.md)。
 
 ## macOS
 
