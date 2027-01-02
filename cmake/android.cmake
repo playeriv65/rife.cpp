@@ -8,7 +8,7 @@ if(NOT ANDROID)
   set(emulate EMULATE=1)
 endif()
 rife_kernels(rife_phone_kernels ${PROJECT_SOURCE_DIR}/src/engine/shaders embedded_kernels ${emulate}
-             WITHOUT "^places_|^conv_shared_|^(conv|encoder|input|reduce)8_|^encoder_|head8_|_conv_fp32$|_(16x16|16x8|8x8|8x16|pointers|rows)$")
+             WITHOUT "^places_int8$|^conv_shared_|^(conv|encoder|input|reduce)8_|^encoder_|head8_|_conv_fp32$|_(16x16|16x8|8x8|8x16|pointers|rows)$")
 add_library(rife_jni SHARED android/src/main/cpp/rife_jni.c src/rife.cpp src/checked.cpp src/core/model.cpp src/core/check.cpp src/core/compare.cpp
             src/gpu_alone.cpp src/engine/vulkan/compiler.cpp src/engine/vulkan/engine.cpp src/engine/vulkan/network.cpp src/engine/vulkan/rates.cpp
             src/engine/vulkan/unpack.cpp src/engine/vulkan/vulkan.cpp src/engine/vulkan/weights.cpp $<TARGET_OBJECTS:rife_phone_kernels> $<TARGET_OBJECTS:rife_cpu>)

@@ -1,6 +1,7 @@
 """The library as another program gets it: installed into a folder that then moves, found by CMake and by pkg-config, used by the example in C."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -111,3 +112,16 @@ def test_nothing_is_downloaded_when_every_tool_is_given(tmp_path):
     }
     run('cmake', '-S', ROOT, '-B', tmp_path / 'build', '-DRIFE_CLI=ON', '-DRIFE_HEXAGON=ON', env=os.environ | given)
     assert not (tmp_path / 'build/_downloads').exists()
+
+
+def test_the_library_for_phones_can_ask_how_adreno_lays_out_a_matrix_step():
+    """Without the kernel that asks, the GPU of every Snapdragon got the plain kernels. The tests emulate the step and never ask."""
+    left_out = re.search(r'WITHOUT "(.*)"\)', (ROOT / 'cmake/android.cmake').read_text())[1]
+    lines = (ROOT / 'src/engine/shaders/kernels.txt').read_text().splitlines()
+    kept = [
+        line.split()[0]
+        for line in lines
+        if line.strip() and not line.startswith('#') and not re.search(left_out, line.split()[0])
+    ]
+    assert {'conv_lrelu_64x64', 'places_64x64'} <= set(kept)
+    assert [name for name in kept if name.startswith('places_')] == ['places_64x64']

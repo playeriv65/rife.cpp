@@ -19,6 +19,7 @@ import java.util.zip.CRC32
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,6 +87,7 @@ class DeviceTest {
         }
         val checks = folder.listFiles()!!.filter { it.name.startsWith("checks-") }.joinToString { it.readText() } // what the check of each engine has found
         Log.i("rife", checks + File("/proc/self/status").readLines().filter { it.startsWith("VmPeak") || it.startsWith("VmHWM") }) // 32 bits: 2 to 4 GB at most
+        assertFalse("a kernel was left out of the library: $checks", "there is no kernel" in checks) // cmake/android.cmake
         assertTrue(wrong.joinToString(), wrong.isEmpty())
     }
 
