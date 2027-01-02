@@ -1,3 +1,7 @@
+## 0.2.4
+
+- The libraries of rife.cpp 0.2.4.
+
 ## 0.2.3
 
 - The libraries of rife.cpp 0.2.3.
