@@ -73,7 +73,8 @@ jobs:
             env -u VK_ICD_FILENAMES "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu lavapipe -qemu -cpu android64,+xsave,+avx,+avx2,+fma,+f16c > emulator.log 2>&1 & # the processor of its own has no AVX2; with `host` Android 7 does not boot
             timeout 600 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done; getprop ro.build.version.sdk; getconf PAGE_SIZE || true' || { tail -50 emulator.log; exit 1; }
             gradle connectedDebugAndroidTest -Pmodel="$(ls "$PWD"/../models/*.gguf)" || status=1
-            "$adb" install -r consumer/build/outputs/apk/release/consumer-x86_64-release.apk
+            apk=consumer/build/outputs/apk/release/consumer-x86_64-release.apk
+            timeout 120 "$adb" install -r $apk || { "$adb" kill-server; timeout 120 "$adb" install -r $apk || status=1; } # adb hung here for half an hour once
             said=$(timeout 600 "$adb" shell am instrument -w com.playeriv65.rife.consumer/.Check) || status=1
             echo "$said"
             grep -q "rife: right pictures" <<< "$said" || status=1 # am itself says nothing by its status
