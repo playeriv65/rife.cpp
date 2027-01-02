@@ -11,7 +11,7 @@
   python tools/package.py protected <library or program>... whether those for Android on ARM64 check returns and jumps (PAC, BTI)
   python tools/package.py check                            whether the files of the Dart package name one version, and none that is still to come
 
-<parts> has what the jobs of .github/workflows/native.yml made: native-<system>/native.tar with `program`, `plugin` and `library`, and the Python packages (*.whl). Prints a table of the packages with their
+<parts> has what the jobs of .github/workflows/native.yml made: native-<system>/native.tar with `program` and `library`, and the Python packages (*.whl). Prints a table of the packages with their
 sizes."""
 
 import hashlib
@@ -30,7 +30,7 @@ SYSTEMS = 'windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-arm
 UPDATED = 'windows-x64', 'linux-x64'  # where RIFE Kit replaces its engine by itself (docs/release.md)
 REPOSITORY = 'https://github.com/playeriv65/rife.cpp'
 OURS = {
-    'windows-x64': ('rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll'),
+    'windows-x64': ('rife.exe', 'rife.dll', 'rife-cuda.dll'),
     'windows-arm64': ('rife.exe', 'rife.dll'),
 }
 DEFAULT_MODEL = 'rife-4.25-lite-enhanced-20261223.gguf'
@@ -138,7 +138,7 @@ def finish(folder, assets=None):
 
 
 def packages(native, system, assets, work):
-    program, plugin, library = (work / f'rife.cpp-{kind}-{system}' for kind in ('program', 'mpv', 'library'))
+    program, library = (work / f'rife.cpp-{kind}-{system}' for kind in ('program', 'library'))
     shutil.copytree(native / 'library', library, symlinks=True)
     if system == 'ios':  # for the build of an app, which brings the model itself
         for paper in ('LICENSE', 'NOTICE'):
@@ -159,32 +159,17 @@ def packages(native, system, assets, work):
             shutil.copy(ROOT / paper, cuda)
     add_paper(ROOT / 'docs/cli.md', program / 'cli.md')
     finish(program, assets)
-    if system in ('macos-arm64', 'windows-arm64'):  # VapourSynth does not exist for Windows on ARM
-        return
-    shutil.copytree(native / 'plugin', plugin)
-    add_paper(ROOT / 'vapoursynth/README.md', plugin / 'vapoursynth.md')
-    if system == 'windows-x64':  # mpv-lazy is an mpv for Windows
-        shutil.copytree(ROOT / 'players/mpv-lazy', plugin / 'mpv-lazy')
-    finish(plugin, assets)
-    shutil.copy(ROOT / 'LICENSE-GPL', plugin)
 
 
 def update(native, system, work):
     """Keep CUDA with its matching engine in the signed update, even when the previous installation had a different one.
 
-    What changes of RIFE Kit with a newer engine, and no more: `rife`, the library that our mpv opens, and what goes into the players of others
+    What changes of RIFE Kit with a newer engine, and no more: `rife` and the library that our mpv opens
     """
     folder = work / f'rife.cpp-update-{system}'
     shutil.copytree(native / 'program', folder)
     if system == 'windows-x64':
-        shutil.copy(ROOT / 'LICENSE-GPL', folder)
         shutil.copy(native / 'library/bin/rife.dll', folder)
-        (folder / 'players').mkdir()
-        for file in (
-            native / 'plugin/rifecpp.dll',
-            *(ROOT / 'players/mpv-lazy' / n for n in ('MEMC_RIFE_VK.vpy', 'rife.lua')),
-        ):
-            shutil.copy(file, folder / 'players')
     for paper in ('LICENSE', 'NOTICE'):
         shutil.copy(ROOT / paper, folder)
 
@@ -200,11 +185,6 @@ def build(parts, assets, work):
             update(work / 'native', system, work)
         shutil.rmtree(work / 'native')
     shutil.copy(assets / DEFAULT_MODEL, work)
-    node = work / 'rife.cpp-comfyui'
-    shutil.copytree(ROOT / 'comfyui', node / 'rife-cpp', ignore=shutil.ignore_patterns('__pycache__'))
-    add_paper(ROOT / 'comfyui/README.md', node / 'rife-cpp/README.md')
-    for paper in ('LICENSE', 'NOTICE'):
-        shutil.copy(ROOT / paper, node / 'rife-cpp')
 
 
 def ours(work):

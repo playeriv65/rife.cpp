@@ -41,36 +41,16 @@ static LevelChoice::Time at(double seconds) {
   return LevelChoice::Time(std::chrono::duration_cast<LevelChoice::Time::duration>(std::chrono::duration<double>(seconds)));
 }
 
-// Positions of the output frames 0, 1, ... that the durations of the source frames reach; returns how many
-EXPORT int64_t by_time(const int64_t* num, const int64_t* den, int64_t frames, int64_t step_num, int64_t step_den, int keep, int64_t* frame, double* t) {
-  Starts starts;
-  for (int64_t k = 0; k < frames; ++k) starts.add(k, unrounded({num[k], den[k]}));
-  int64_t n = 0;
-  for (;; ++n) {
-    const std::optional<Position> p = keep ? starts.at_keeping(n, {step_num, step_den}) : starts.at(n, {step_num, step_den});
-    if (!p) return n;
-    frame[n] = p->frame, t[n] = p->t;
-  }
-}
-
-// The same for a clip of constant rate; `count` output frames
-EXPORT void by_step(int64_t num, int64_t den, int keep, int64_t count, int64_t* frame, double* t, int* beside) {
+EXPORT void by_step(int64_t num, int64_t den, int64_t count, int64_t* frame, double* t, int* beside) {
   const Step step(num, den);
-  const auto at = [&](int64_t n) { return keep ? step.at_keeping(n) : step.at(n); };
+  const auto at = [&](int64_t n) { return step.at(n); };
   for (int64_t n = 0; n < count; ++n) {
     const Position p = at(n);
     frame[n] = p.frame, t[n] = p.t, beside[n] = new_frames_beside(n, at);
   }
 }
 
-EXPORT void unround(int64_t* num, int64_t* den, int64_t frames) {
-  for (int64_t k = 0; k < frames; ++k) {
-    const Duration d = unrounded({num[k], den[k]});
-    num[k] = d.num, den[k] = d.den;
-  }
-}
-
-// The same for a file that is written with another rate: numbers of the output frames' source frames and how far each is on the way to the next one; returns
+// A file that is written with another rate: numbers of the output frames' source frames and how far each is on the way to the next one; returns
 // how many
 EXPORT int64_t by_file(const double* times, int64_t frames, const int64_t* fps, const int64_t* grid, double tick, const int64_t* rate, const char* curve,
                        double from, double to, int64_t* frame, double* t, int* shown) {

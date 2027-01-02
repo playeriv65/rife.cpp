@@ -7,7 +7,6 @@
   <zip-file>
     <pe-file-set product-name="rife.cpp" product-version="${engine}">
       <include path="windows-x64/rife.exe" />
-      <include path="windows-x64/rifecpp.dll" />
       <include path="windows-x64/rife.dll" />
       <include path="windows-x64/rife-cuda.dll" />
       <include path="windows-arm64/rife.exe" />

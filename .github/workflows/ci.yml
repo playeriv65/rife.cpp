@@ -17,7 +17,6 @@ jobs:
           - {name: linux, os: ubuntu-24.04}
           - {name: arm, os: ubuntu-24.04-arm}
           - {name: windows, os: windows-2025}
-          - {name: playback, os: ubuntu-24.04}  # on a machine of its own: it takes place in real time
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     defaults:
@@ -36,10 +35,6 @@ jobs:
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
         timeout-minutes: 3 # it takes half a minute, or hangs
-      - if: matrix.name == 'playback' # mpv and VapourSynth of this version
-        run: |
-          curl -sSfL https://micro.mamba.pm/api/micromamba/linux-64/2.3.3 | tar -xj -C "$RUNNER_TEMP" bin/micromamba
-          "$RUNNER_TEMP/bin/micromamba" create -yq -p "$RUNNER_TEMP/conda" -c conda-forge mpv=0.42.0 vapoursynth=73
       - if: runner.os == 'Windows' # Ninja with MSVC: every file and kernel at the same time, which the projects of Visual Studio do not
         shell: cmd
         run: |
@@ -53,22 +48,15 @@ jobs:
         uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: 3.13.5
-      - run: tools/ci.sh build ${{ matrix.name == 'playback' && 'rifecpp_stub' || matrix.name != 'arm' && env.WITHOUT_ENGINE || '' }}
+      - run: tools/ci.sh build ${{ matrix.name != 'arm' && env.WITHOUT_ENGINE || '' }}
         env: # what is shipped and what the tests need that do not compute the network
-          WITHOUT_ENGINE: rife rife_program rifecpp rife_core rife_stub_shared rife_stub_cuda rife_program_stub rifecpp_stub hexagon_filters ${{ matrix.name == 'linux' && 'other_device' || '' }}
-      - if: matrix.name != 'playback'
-        run: uv run python tools/package.py model models # test_models.py wants the real one
-      - if: matrix.name != 'playback'
-        run: tools/ci.sh test
+          WITHOUT_ENGINE: rife rife_program rife_core rife_stub_shared rife_stub_cuda rife_program_stub hexagon_filters ${{ matrix.name == 'linux' && 'other_device' || '' }}
+      - run: uv run python tools/package.py model models # test_models.py wants the real one
+      - run: tools/ci.sh test
         timeout-minutes: 15
       - if: matrix.name == 'arm'
         run: VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json tools/ci.sh arm
         timeout-minutes: 10
-      - if: matrix.name == 'playback'
-        run: |
-          export RIFE_MPV=$RUNNER_TEMP/conda/bin/mpv RIFE_FFMPEG=$RUNNER_TEMP/conda/bin/ffmpeg
-          tools/ci.sh playback
-        timeout-minutes: 15
 
   sanitize: # the tests without a GPU and the engine on the processor, with AddressSanitizer and UndefinedBehaviorSanitizer
     runs-on: ubuntu-24.04

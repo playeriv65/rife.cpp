@@ -1,14 +1,10 @@
 """The Python package around a stand-in for the network, which shows the nearer of the two pictures; test_library.py has the real one."""
 
 import ctypes
-import importlib.util
 import re
 import shutil
 import subprocess
-import sys
-import types
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 
 import check
 import numpy as np
@@ -108,7 +104,7 @@ def test_the_result_may_replace_a_picture(between, dtype):
 def test_level(library, small_model, monkeypatch, tmp_path):
     monkeypatch.setattr(rife, 'loaded', lambda backend: library)
     monkeypatch.setenv('RIFE_STUB_LOG', str(tmp_path / 'log'))
-    for level in ('smooth', 'balanced', 'quality', 'full-1', 'full-5'):
+    for level in ('smooth', 'balanced', 'quality', 'full-1', 'full-2'):
         rife.Interpolator(small_model, level)(picture(0), picture(1))
     levels = [line.split()[6] for line in (tmp_path / 'log').read_text().splitlines() if line.startswith('frame')]
     assert levels == ['0', '0', '1', '0', '1']
@@ -140,45 +136,6 @@ def test_refused(between, small_model):
         list(between.frames([a], 0.5))
     with pytest.raises(rife.Error, match='cannot open it'):
         rife.Interpolator('none.gguf')(a, a)
-
-
-def test_the_node_for_comfyui(library, small_model, monkeypatch):
-    """With as much of ComfyUI as it uses"""
-    monkeypatch.setattr(rife, 'loaded', lambda backend: library)
-    monkeypatch.setattr(rife, 'Interpolator', partial(rife.Interpolator, small_model))
-    seen = []
-    management = types.ModuleType('comfy.model_management')
-    management.get_torch_device = lambda: torch.device('cpu')
-    management.free_memory = lambda bytes, device: seen.append(device)
-    management.soft_empty_cache = management.throw_exception_if_processing_interrupted = lambda: None
-    utils = types.ModuleType('comfy.utils')
-    utils.ProgressBar = lambda total: types.SimpleNamespace(update=seen.append)
-    comfy = types.ModuleType('comfy')
-    comfy.model_management, comfy.utils = management, utils
-    for module in (comfy, management, utils):
-        monkeypatch.setitem(sys.modules, module.__name__, module)
-    spec = importlib.util.spec_from_file_location('rife_node', ROOT / 'comfyui/__init__.py')
-    node = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(node)
-    cls = node.NODE_CLASS_MAPPINGS['RifeCpp']
-    images = torch.stack([torch.from_numpy(picture(i, np.float32)) for i in range(4)])
-    values = {k: v[1]['default'] for k, v in cls.INPUT_TYPES()['required'].items() if k != 'images'}
-    (out,) = cls().run(images, **{**values, 'factor': 2.5})
-    assert out.shape == (8, H, W, 3) and out.dtype == torch.float32
-    assert abs(out[4] - images[2]).max() < 1e-4  # at 1.6
-    assert len(seen) == 1 + 8
-
-    # The GPU that ComfyUI uses, or no other one
-    gpu = types.SimpleNamespace(uuid='1234', name='RTX')
-    monkeypatch.setattr(torch.version, 'cuda', '13.0')
-    monkeypatch.setattr(torch.cuda, 'get_device_properties', lambda device: gpu)
-    management.get_torch_device = lambda: torch.device('cuda:1')
-    with pytest.raises(
-        RuntimeError, match=r'does not find the GPU of ComfyUI, RTX \(cuda:1\), with the backend vulkan. It finds: stub'
-    ):
-        node.device('vulkan')
-    gpu.uuid = rife.devices()[0].uuid
-    assert node.device('vulkan') == 0
 
 
 def test_the_processor_replaces_a_gpu_with_wrong_pictures(library, tmp_path, monkeypatch, caplog):

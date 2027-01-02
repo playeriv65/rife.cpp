@@ -26,10 +26,10 @@ LIBRARIES = SYSTEMS | {'ios': 'tar.gz'}
 WHEELS = {s: f'manylinux_2_28_{m}' for s, m in (('linux-x64', 'x86_64'), ('linux-arm64', 'aarch64'))}
 WHEELS |= {'windows-x64': 'win_amd64', 'windows-arm64': 'win_arm64', 'macos-arm64': 'macosx_13_0_arm64'}
 PLACES = {
-    'windows-x64': 'program/rife.exe program/rife-cuda.dll plugin/rifecpp.dll library/bin/rife.dll library/bin/rife-cuda.dll',
+    'windows-x64': 'program/rife.exe program/rife-cuda.dll library/bin/rife.dll library/bin/rife-cuda.dll',
     'windows-arm64': 'program/rife.exe library/bin/rife.dll',
-    'linux-x64': 'program/rife program/librife-cuda.so plugin/rifecpp.so library/lib/librife.so library/lib/librife-cuda.so',
-    'linux-arm64': 'program/rife plugin/rifecpp.so library/lib/librife.so',
+    'linux-x64': 'program/rife program/librife-cuda.so library/lib/librife.so library/lib/librife-cuda.so',
+    'linux-arm64': 'program/rife library/lib/librife.so',
     'macos-arm64': 'program/rife program/librife-vulkan.dylib library/lib/librife.dylib library/lib/librife-vulkan.dylib',
     'ios': 'library/iphoneos/librife.dylib',
 }
@@ -78,23 +78,21 @@ def inside(archive):
 
 def test_what_the_packages_hold(made):
     files, signed = made
-    kinds = ('program', 'library', 'mpv', 'update')
+    kinds = ('program', 'library', 'update')
     assert set(files) == {
         *(
             f'rife.cpp-{ENGINE}-{kind}-{system}.{end}'
             for kind in kinds
             for system, end in (LIBRARIES if kind == 'library' else SYSTEMS).items()
             if (kind != 'update' or system in package.UPDATED)
-            and (kind, system) not in (('mpv', 'windows-arm64'), ('mpv', 'macos-arm64'))
         ),
         package.DEFAULT_MODEL,
         f'rife.cpp-{ENGINE}-cuda-windows-x64.zip',
         f'rife.cpp-{ENGINE}-cuda-linux-x64.tar.gz',
-        f'rife.cpp-{ENGINE}-comfyui.zip',
         *(f'rife_cpp-{ENGINE}-py3-none-{tag}.whl' for tag in WHEELS.values()),
     }
     assert signed == {
-        *(f'windows-x64/{name}' for name in ('rife.exe', 'rifecpp.dll', 'rife.dll', 'rife-cuda.dll')),
+        *(f'windows-x64/{name}' for name in ('rife.exe', 'rife.dll', 'rife-cuda.dll')),
         *(f'windows-arm64/{name}' for name in ('rife.exe', 'rife.dll')),
     }
     papers = {'README.md', 'README.zh.md', 'LICENSE', 'NOTICE', 'files.json', 'models/rife-4.25-lite-enhanced.gguf'}
@@ -115,22 +113,14 @@ def test_what_the_packages_hold(made):
         assert inside(files[f'rife.cpp-{ENGINE}-cuda-{system}.{SYSTEMS[system]}']) == parts | {binary}
     assert inside(files[f'rife.cpp-{ENGINE}-update-linux-x64.tar.gz']) == parts | {'rife', 'librife-cuda.so'}
     assert inside(files[f'rife.cpp-{ENGINE}-library-ios.tar.gz']) == parts | {'iphoneos/librife.dylib'}
-    players = {'players/rifecpp.dll', 'players/MEMC_RIFE_VK.vpy', 'players/rife.lua'}
     windows = {'rife.exe', 'rife-cuda.dll', 'rife.dll'}
-    assert inside(files[f'rife.cpp-{ENGINE}-update-windows-x64.zip']) == parts | windows | players | {'LICENSE-GPL'}
-    for system in ('linux-x64', 'linux-arm64'):
-        assert inside(files[f'rife.cpp-{ENGINE}-mpv-{system}.tar.gz']) == papers | {
-            'LICENSE-GPL',
-            'rifecpp.so',
-            'vapoursynth.md',
-        }
-    windows = files[f'rife.cpp-{ENGINE}-mpv-windows-x64.zip']
-    assert papers | {'LICENSE-GPL', 'rifecpp.dll', 'mpv-lazy/rife.lua'} <= inside(windows)
+    assert inside(files[f'rife.cpp-{ENGINE}-update-windows-x64.zip']) == parts | windows
+    windows = files[f'rife.cpp-{ENGINE}-program-windows-x64.zip']
     with zipfile.ZipFile(windows) as z:
-        listed = json.loads(z.read('rife.cpp-mpv-windows-x64/files.json'))
+        listed = json.loads(z.read('rife.cpp-program-windows-x64/files.json'))
         assert listed['version'] == ENGINE and set(listed['files']) == inside(windows) - {'files.json'}
         for name, of in listed['files'].items():
-            data = z.read(f'rife.cpp-mpv-windows-x64/{name}')
+            data = z.read(f'rife.cpp-program-windows-x64/{name}')
             assert of == {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
@@ -143,9 +133,6 @@ def test_links_of_a_packed_text_lead_to_its_version(made):
             links = re.findall(r'\]\(([^)]+)\)|(?:src|srcset|href)="([^"]+)"', text)
             assert links and all(re.match('https://|#', a or b) for a, b in links), paper
     assert f'https://github.com/playeriv65/rife.cpp/blob/v{ENGINE}/include/rife.h' in text or paper == 'cli.md'
-    with zipfile.ZipFile(files[f'rife.cpp-{ENGINE}-comfyui.zip']) as z:
-        text = z.read('rife.cpp-comfyui/rife-cpp/README.md').decode()
-    assert f'https://github.com/playeriv65/rife.cpp/blob/v{ENGINE}/docs/cuda.md' in text and '](../' not in text
 
 
 def test_the_notes_name_every_file(made):

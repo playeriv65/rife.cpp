@@ -1,6 +1,6 @@
 # rife.cpp
 
-RIFE frame interpolation on Vulkan: a C library (`include/rife.h`), a VapourSynth plugin for players (first use: mpv and mpv-lazy), the program `rife`, packages for other languages. The application is a repository of its own, [RIFE Kit](https://github.com/playeriv65/rife-kit). Contract of the program: `docs/cli.md`. Model file: `docs/model_file.md`.
+RIFE frame interpolation on Vulkan: a C library (`include/rife.h`), the program `rife`, packages for other languages. What goes into programs of others, such as the VapourSynth plugin, the setup of players and the ComfyUI node, is a repository of its own, [rife-plugins](https://github.com/playeriv65/rife-plugins), and so is the application with its own mpv, [RIFE Kit](https://github.com/playeriv65/rife-kit). Both use released packages and `include/rife.h`, never a file of `src`. Nothing that knows a certain player or program comes in here. Contract of the program: `docs/cli.md`. Model file: `docs/model_file.md`.
 
 ## Structure
 
@@ -18,13 +18,10 @@ The core is in the middle and knows nothing of the outside; everything else is a
 | `src/rife.cpp` | the C interface: checks, exceptions to return values | core, `engine.h`, `checked.h`, `tuned.h` |
 | `src/checked.cpp` | whether a GPU computes the test picture of a model right, and with which kernels; remembers it (docs/vulkan.md) | core, `engine.h`, files of the system |
 | `src/tuned.cpp` | what `rife_tune` has found on a GPU, a file beside the checks (docs/vulkan.md, "Tuning") | core, `engine.h` |
-| `vapoursynth` | plugin | C interface, core |
 | `cli` | the program: one table of actions, one dispatcher; ffmpeg as source and sink of frames; `letters.cpp` is the short form in the letters of rife-ncnn-vulkan | C interface, core |
-| `cli/player_setup.cpp` | sets a player of the user up and takes it back: files in one folder, nothing of the system, which is in `players.cpp` | standard library, core |
 | `android` | the library for apps, Kotlin and Java: one small file with the engines for Vulkan and the processor and their functions for both (`cmake/android.cmake`) | C interface |
 | `python` | Python package: `rife/library.py` is the C interface through ctypes, also for the tests; `rife/__init__.py` takes pictures | the shared library |
 | `dart` | Dart package: `lib/src/rife.g.dart` is made from the C interface, `interpolator.dart` takes pictures, `hook/build.dart` fetches the library of the release | the shared library |
-| `comfyui` | node for ComfyUI | the Python package |
 | `swift`, `Package.swift` | Swift package for apps on macOS and iOS; `swift/build.sh` makes its engine, an XCFramework, and `.github/workflows/swift.yml` tests it on a Mac of GitHub | C interface |
 | `example` | a program of somebody else, built outside of this repository | installed library |
 | `web` | WebGPU: TypeScript library and the package for npm, a page to try it (`web/README.md`) | `src/engine/webgpu` and the kernels, at build time |
@@ -50,7 +47,7 @@ The core is in the middle and knows nothing of the outside; everything else is a
 
 ```
 uv sync                                   # Python 3.12, for converter and tests
-cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=$(uv run vapoursynth get-include)
+cmake -S . -B build -G Ninja -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON
 cmake --build build && uv run pytest -q   # the kernels run on Mesa's Vulkan for the CPU; no test opens a graphics card unless RIFE_GPU=<UUID> names one
 uv run ruff format . && uv run ruff check . && clang-format -i <files>   # clang-format 20
 uv build --wheel python                   # the Python package; takes the default model from models/
@@ -61,7 +58,7 @@ uv build --wheel python                   # the Python package; takes the defaul
 
 - `tools/ci.sh sanitize` runs the tests without a GPU and the engine on the processor with ASan and UBSan; run it after a change of the C++ (GitHub does too).
 - What is linked into a released file has its line in `NOTICE` and in `tools/sbom.py`, which finds it in the file.
-- What deserves a test: right pictures against the reference; what a user of C, Python, the command line or a player relies on; what lost data, crashed or stopped playback;
+- What deserves a test: right pictures against the reference; what a user of C, Python or the command line relies on; what lost data, crashed or stopped playback;
   downloads and signatures. Before writing one, name the fault that no other test finds. Not: texts, colours, sizes, positions, the order of calls, the stand-ins themselves.
 - What the network computes is tested by one list for all engines, `CASES` in `tests/cases.py`, against `tests/reference.py`: a new kind of network, size or part of the engine becomes a case there and never a test of one engine.
   An engine that cannot do a case yet gets a line in `EXCEPTIONS`; it fails once the case works. CUDA is only run on a computer with an NVIDIA card (`docs/release.md`).
@@ -69,9 +66,8 @@ uv build --wheel python                   # the Python package; takes the defaul
 - Where: one test per behaviour, on the lowest level that shows it (`tests/core.cpp` before the program, the program before the app), and not again above it. A new case is a line
   in a table that exists, and only for a new path in the code; a bug gets a test if no general one can hold it. No test waits: the clock is passed in. Logic begins with the
   test that fails; shaders, looks and speed are tried first. What takes over 5 s or compiles something says why.
-- Paths of this machine (released weights, mpv, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
+- Paths of this machine (released weights, ffmpeg) come from `.env`, see `.env.example`; tests without them are skipped.
 - `tools/ci.sh lint` runs clang-tidy 23 once per file. By hand it may need `--extra-arg=-resource-dir=$(clang++ -print-resource-dir)`. With a CUDA build of torch: `uv sync --no-group cpu --group cu130`.
-- Tests that play in real time are skipped when other programs kept the processors busy meanwhile; `pytest -rs` says so. Run them on a quiet machine after changes of the plugin.
 - The picture of the network is checked against `tests/reference.py`, which is checked against the released PyTorch code.
 
 ## Numbers
@@ -81,20 +77,13 @@ uv build --wheel python                   # the Python package; takes the defaul
 
 ## Traps
 
-- mpv destroys the script, the VapourSynth core and the plugin library at every seek. The plugin stays in memory (`nodelete`, `GET_MODULE_HANDLE_EX_FLAG_PIN`) and keeps the network for 10 s.
-- mpv's clip has a length of INT_MAX / 16, no frame rate, and a duration per frame. At the end of a file, asking for a frame that does not exist also loses the frame that asked: request the next frame
-  only when it is used.
-- mpv asks a VapourSynth filter for as many frames ahead as the processor has threads. When the filter changes they are lost, and on a computer with 128 threads the rest of a short clip with them: set
-  `concurrent-frames`.
-- `rifecpp` is the plugin's namespace; `rife` belongs to the ncnn plugin.
 - A GPU with little to do lowers its clock until every frame seems slow (Radeon 780M). Times from playback do not say how much more it could do: `src/core/choice.h`, `gpu_p95_ms` of `device.benchmark`.
-- mpv over ssh on Windows has no visible desktop: with real drawing it stops at the first frame and still reports no dropped frames. Look at `time-pos`.
 - Our networks see luma, and nothing may make them slower. A model file with `rife.input` "rgb" keeps the weights of an original network and gives its pictures (2026-12-29): only the kernels that read the pictures into
   the network have a second form (`INPUT_RGB`, names with `rgb_`), on every engine; browsers load them as a file of their own. A new way to read them needs both forms; the convolutions behind know nothing of it.
 - Samples of the output filter are clipped to 0 to 1 before the blend, as in training.
 
 - NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or
-  OpenGL (tests, mpv, ffmpeg, `rife`) on lavapipe (`VK_ICD_FILENAMES`), or in a sandbox that shows only the device file of the card in use.
+  OpenGL (tests, ffmpeg, `rife`) on lavapipe (`VK_ICD_FILENAMES`), or in a sandbox that shows only the device file of the card in use.
 - A Vulkan device that is still open when a process ends crashes it on NVIDIA under Linux: the driver unloads its libraries while its threads work. Who keeps a network closes it in an exit handler.
 - Limits and faults of drivers go into `docs/drivers.md`, in two lists that are never mixed: what a specification or the maker documents, and what nobody announced, with device, driver version and our way around it. Look the documentation up before
   choosing the list.
@@ -108,9 +97,9 @@ uv build --wheel python                   # the Python package; takes the defaul
 ## Release
 
 `release.yml` makes tag `v<version>` (`include/rife.h`), by hand and with `draft` also a draft; what it packs: `tools/package.py`, `tests/test_package.py`. Linux files are built with zig against glibc 2.28,
-Windows files with MSVC and its runtime linked in; `tests/test_release.py` checks both. Those for macOS and iOS are made by `tools/apple.sh` on a Mac of GitHub, and the clean test for macOS is `tools/try_mac.sh`; `.github/workflows/dart.yml` builds the Flutter apps. Our mpv: `players/mpv`, under the LGPL and not the license of the rest; nothing else may include its code.
+Windows files with MSVC and its runtime linked in; `tests/test_release.py` checks both. Those for macOS and iOS are made by `tools/apple.sh` on a Mac of GitHub, and the clean test for macOS is `tools/try_mac.sh`; `.github/workflows/dart.yml` builds the Flutter apps.
 
-RIFE Kit is built from the released packages, the source of the release (`players/`, `models/`, `docs/cli.md`) and the package for npm, and from nothing else. So a change of the actions of `rife`, of the entries of `web/npm` or of the folders in an archive is one of an interface: say it in the notes. To try
+RIFE Kit is built from the released packages, the source of the release (`models/`, `docs/cli.md`) and the package for npm, and from nothing else. So a change of the actions of `rife`, of the entries of `web/npm` or of the folders in an archive is one of an interface: say it in the notes. To try
 one before a release, in RIFE Kit: `python tools/engine.py use <this checkout>`. A filter or encoder of ffmpeg that the program starts to use also has to go into `app/tool/build_ffmpeg.sh` there.
 
 ## Models

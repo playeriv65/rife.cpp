@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["gguf>=0.17", "numpy>=2.3"]
 
 [dependency-groups]
-dev = ["lupa>=2.4", "pytest>=9", "pytest-xdist>=3.9.0", "ruff>=0.14", "vapoursynth>=79; platform_machine != 'ARM64'"]
+dev = ["pytest>=9", "pytest-xdist>=3.9.0", "ruff>=0.14"]
 cpu = ["torch==2.13.0"]
 cu130 = ["torch==2.13.0; platform_machine != 'ARM64'"]
 
@@ -31,7 +31,7 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["engine: computes the network, on a GPU or on Mesa's Vulkan for the CPU; GitHub leaves these out", "playback: a real mpv plays, in real time", "screen: a real GPU draws on a screen with a beat"]
+markers = ["engine: computes the network, on a GPU or on Mesa's Vulkan for the CPU; GitHub leaves these out"]
 
 [tool.ruff]
 line-length = 120
@@ -44,7 +44,6 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501", "E731"] # the formatter breaks code; long sentences may stay
 
 [tool.ruff.lint.isort]
-known-third-party = ["vapoursynth"] # not our folder of that name
 
 [tool.ruff.format]
 quote-style = "single"

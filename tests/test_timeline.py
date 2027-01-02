@@ -30,65 +30,13 @@ def constant(length):
     return [length] * int(HOURS * 3600 / length)
 
 
-def mixed():
-    """Film and television in turn, a still picture of 5 seconds now and then"""
-    lengths = []
-    while sum(map(len, lengths)) < HOURS * 3600 * 27:
-        lengths += [[FILM] * 4000, [Fraction(5)], [TV] * 3000, [Fraction(1, 7)]]
-    return sum(lengths, [])
-
-
-SOURCES = {'film': constant(FILM), '24': constant(Fraction(1, 24)), 'television': constant(TV), 'mixed': mixed()}
-
-
 def stamps(lengths, clock):
     """Time stamps [s] as the file has them, whole ticks of its clock; the sound follows these"""
     exact = np.cumsum([0.0, *map(float, lengths)])
     return np.round(exact * clock) / clock
 
 
-@pytest.mark.parametrize('clock', [1000, 90000, 24000 * 5], ids=['milliseconds', 'MPEG', 'exact'])
-@pytest.mark.parametrize('source', SOURCES)
-@pytest.mark.parametrize(
-    'step',
-    [Fraction(1, 60), Fraction(50, 2997), Fraction(417083 * 199, 10**7 * 997)],
-    ids=['60', '59.94 as a number', '997/199 of film in units of 100 ns'],
-)
-@pytest.mark.parametrize('keep', [0, 1], ids=['', 'keep'])
-def test_two_hours_without_drift(timeline, source, clock, step, keep):
-    pts = stamps(SOURCES[source], clock)
-    num = array(np.round(np.diff(pts) * 1e6))  # as mpv hands them over
-    den = np.full_like(num, 10**6)
-    count = int(pts[-1] / step) + 100
-    frame, t = np.zeros(count, np.int64), np.zeros(count)
-    ratio = c.c_int64(step.numerator), c.c_int64(step.denominator)
-    n = timeline.by_time(pointer(num), pointer(den), c.c_int64(len(num)), *ratio, keep, pointer(frame), pointer(t))
-    assert n * step > HOURS * 3600 - 1
-    k, t = frame[:n], t[:n]
-    shown = pts[k] + t * (pts[np.minimum(k + 1, len(pts) - 1)] - pts[k])
-    late = (np.arange(n) * float(step) - shown) * 1e3  # ms
-
-    if keep:  # whole output frames per source frame: up to half of one early or late, never more
-        assert abs(late).max() < float(step) / 2 * 1e3 + 1.2
-        assert set(k[t == 0]) >= set(range(len(pts) - 100))  # every source frame is shown
-    else:
-        assert abs(late).max() < 1.6
-        assert abs(np.mean(late[-36000:]) - np.mean(late[:36000])) < 0.5
-
-
-@pytest.mark.parametrize('source', SOURCES)
-@pytest.mark.parametrize('clock', [90000, 24000 * 5], ids=['MPEG', 'exact'])
-def test_a_factor_keeps_the_length_of_the_film(timeline, source, clock):
-    """Twice the source divides every frame by itself: the player adds up the lengths it gets back."""
-    pts = stamps(SOURCES[source], clock)
-    num = array(np.round(np.diff(pts) * 1e6))
-    den = np.full_like(num, 10**6)
-    timeline.unround(pointer(num), pointer(den), c.c_int64(len(num)))
-    assert abs(np.cumsum(num / den) - pts[1:]).max() < 4e-3
-
-
-def test_a_clip_with_a_rate(timeline):
-    """VapourSynth clips that know their rate, as whole files have it: exact to the end"""
+def test_two_hours_without_drift(timeline):
     for source, step in (
         (FILM, Fraction(1, 60)),
         (FILM, FILM / 2),
@@ -97,13 +45,12 @@ def test_a_clip_with_a_rate(timeline):
     ):
         ratio, count = step / source, int(HOURS * 3600 / step)
         ratio = c.c_int64(ratio.numerator), c.c_int64(ratio.denominator)
-        for keep in (0, 1):
-            frame, t, beside = np.zeros(count, np.int64), np.zeros(count), np.zeros(count, np.int32)
-            timeline.by_step(*ratio, keep, c.c_int64(count), pointer(frame), pointer(t), pointer(beside))
-            new = np.bincount(frame[t > 0])  # of every source frame, whose last one the end may cut off
-            assert (beside == np.where(t > 0, np.minimum(new[np.minimum(frame, len(new) - 1)], 2), 0))[:-9].all()
-            late = np.arange(count) * float(step) - (frame + t) * float(source)
-            assert abs(late).max() < (float(step) / 2 + 1e-9 if keep else 1e-6)
+        frame, t, beside = np.zeros(count, np.int64), np.zeros(count), np.zeros(count, np.int32)
+        timeline.by_step(*ratio, c.c_int64(count), pointer(frame), pointer(t), pointer(beside))
+        new = np.bincount(frame[t > 0])  # of every source frame, whose last one the end may cut off
+        assert (beside == np.where(t > 0, np.minimum(new[np.minimum(frame, len(new) - 1)], 2), 0))[:-9].all()
+        late = np.arange(count) * float(step) - (frame + t) * float(source)
+        assert abs(late).max() < 1e-6
 
 
 def by_file(timeline, times, fps, rate, grid=None, tick=1e-3, curve='0:1', between=(0, np.inf), slowest=1):

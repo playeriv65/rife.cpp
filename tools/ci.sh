@@ -1,13 +1,12 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | sanitize | engine | arm | windows | playback | lint | web | browser | site
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | sanitize | engine | arm | windows | lint | web | browser | site
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 jobs=${RIFE_JOBS:-4} build=${RIFE_BUILD:-build}
 
 configure() {
-  cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON \
-    -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')" "$@"
+  cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DRIFE_TESTS=ON -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON "$@"
 }
 
 case ${1:?part} in
@@ -16,7 +15,7 @@ case ${1:?part} in
     cmake --build "$build" --config Release --parallel "$jobs" ${2:+--target "${@:2}"}
     ;;
   test)
-    uv run pytest -q -ra -n "$jobs" -m "not engine and not playback and not screen" --durations=12
+    uv run pytest -q -ra -n "$jobs" -m "not engine" --durations=12
     ;;
   sanitize) # the tests without a GPU, and the engine on the processor, with AddressSanitizer and UndefinedBehaviorSanitizer; Linux with clang
     dir=$build-sanitize
@@ -38,7 +37,7 @@ case ${1:?part} in
       grep -m1 "${wrong#*:}" "$dir/wrong.log"
     done
     # Not the two files about what is released, which such a build is not, nor the test that reads the names in an object file, among which are the sanitizers'
-    "${sanitized[@]}" -m pytest -q -ra -n "$jobs" -m "not engine and not playback and not screen" --durations=12 \
+    "${sanitized[@]}" -m pytest -q -ra -n "$jobs" -m "not engine" --durations=12 \
       --ignore=tests/test_release.py --ignore=tests/test_library.py \
       --deselect=tests/test_processor.py::test_nothing_of_the_file_for_one_kind_of_processor_can_be_taken_by_others
     OMP_NUM_THREADS=1 "${sanitized[@]}" -m pytest -q -ra -n "$jobs" -m engine --durations=6 tests/test_engine.py -k cpu
@@ -50,17 +49,13 @@ case ${1:?part} in
     LP_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run pytest -q -ra -n "$jobs" -m engine --durations=6 tests/test_engine.py \
       -k "cpu or (16 and (every_case or planes_of_a_video) and not fp32 and not rows and not columns)"
     ;;
-  windows) # the engine, the program and the plugin for Windows, compiled with zig on Linux: what MSVC would refuse shows here mostly
+  windows) # the engine and the program for Windows, compiled with zig on Linux: what MSVC would refuse shows here mostly
     cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-windows-gnu -DRIFE_TESTS=ON \
-      -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)" -DRIFE_CUDA=ON
+      -DRIFE_BENCH=ON -DRIFE_OPPONENTS=ON -DRIFE_CUDA=ON
     cmake --build "$build" --parallel "$jobs"
     # and the library for Linux, as the release has it: zig's linker knows fewer options
     cmake -S . -B "$build-linux" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/zig.cmake" -DRIFE_TARGET=x86_64-linux-gnu.2.28
     cmake --build "$build-linux" --parallel "$jobs" --target librife.so
-    ;;
-  playback) # real time: nothing else should keep the processors busy
-    uv run pytest -q -ra -n "$jobs" --durations=6 tests/test_films.py
-    uv run pytest -q -ra --durations=6 tests/test_mpv.py tests/test_sync.py # need the time to themselves
     ;;
   lint)
     uv run ruff check .
@@ -80,7 +75,7 @@ for command in sorted(json.load(open(sys.argv[1])), key=lambda c: c['command'].c
 json.dump(list(once.values()), open(sys.argv[1], 'w'))
 END
     # these need the SDKs of Android and of Windows, FastRPC, Emscripten, and a processor of ARM
-    git ls-files 'src/*.cpp' 'cli/*.cpp' 'vapoursynth/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
+    git ls-files 'src/*.cpp' 'cli/*.cpp' 'tests/*.cpp' 'bench/*.cpp' |
       grep -vE 'bench/app/|bench/lab/|hexagon/(hexagon|network).cpp|vulkan/(android|direct3d).cpp|bench/screen/|bench/(buffers|direct3d).cpp|engine/webgpu/|cpu/neon.cpp' |
       xargs -P "$jobs" -n 1 uvx clang-tidy==23.1.8 -p "$build" --quiet
     ;;

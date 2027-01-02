@@ -119,7 +119,7 @@ A driver that computes wrongly reports nothing. So `rife_open` computes the test
    At least 50 dB at every tested exit: right, used and remembered. A wrong picture, an error of the driver (also a GPU that it has reset), or two programs that ended meanwhile: the next ones, until driver or library change, and every `rife_open` says why on the standard error.
 2. Before each check a line says that it has begun. Where the next start finds it without an end, and no program that still computes, the driver or the program has crashed, or a person has ended it: hence the second try. Such ends count for
    every model. A program that exits in the ordinary way takes its line back.
-3. None right: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. If nobody has named this GPU, the program, the plugin for VapourSynth and the Python package take the processor instead and say so ([cpu.md](cpu.md)). Else the program says `wrong_picture`; in playback the plugin returns the film as it is, and so does our mpv.
+3. None right: `RIFE_WRONG_PICTURE`, now and at every later start, until driver, library or model change. If nobody has named this GPU, the program and the Python package take the processor instead and say so ([cpu.md](cpu.md)). Else the program says `wrong_picture`.
 4. Errors with every kind of kernels, such as no memory left, are reported and not remembered.
 5. While another process computes a picture on this GPU the next one waits for it. After 20 s it takes what is left without the kernels that seem to hang there; the last ones it tries all the same.
 

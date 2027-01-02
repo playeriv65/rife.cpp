@@ -1,8 +1,8 @@
 rife.cpp
 Copyright 2026 playeriv65
 
-You may use the VapourSynth plugin, its built-in engine, the mpv-lazy scripts and their source code under either Apache-2.0 or GPL-2.0-or-later.
-As a special exception to the GPL, playeriv65 permits you to link the plugin with the Microsoft Visual C++ runtime and distribute them together
+In a plugin for players you may use the engine and its source code under either Apache-2.0 or GPL-2.0-or-later.
+As a special exception to the GPL, playeriv65 permits you to link that plugin with the Microsoft Visual C++ runtime and distribute them together
 without providing the runtime's source code. Follow the GPL for the plugin and Microsoft's terms for the runtime. All other licenses stay unchanged.
 
 The network RIFE, its description in tests/reference.py, and the weights that RIFE 4.25 lite enhanced was fine-tuned from:
@@ -20,9 +20,6 @@ Practical-RIFE, https://github.com/hzwer/Practical-RIFE, MIT License
   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
   THE SOFTWARE.
-
-The folder players/mpv, a filter for mpv and changes to mpv, is under the LGPL-2.1 or later (players/mpv/LICENSE) and not under the license of rife.cpp.
-Contains code of mpv, https://github.com/mpv-player/mpv, Copyright (c) the mpv developers; video/out/hwdec/hwdec_aimagereader.c: Copyright (c) 2021 sfan5
 
 The program `rife` contains libwebp, https://github.com/webmproject/libwebp, BSD License
 
@@ -67,7 +64,7 @@ The files for Windows contain the runtime of C and C++ of Microsoft Visual C++, 
 
 The planner for browsers (web/npm, plan.wasm) is compiled with Emscripten, https://github.com/emscripten-core/emscripten, MIT License, and contains its builds of musl (MIT License), of libc++ and of compiler-rt (LLVM, as above)
 
-The VapourSynth plugin is compiled with VapourSynth4.h, https://github.com/vapoursynth/vapoursynth, LGPL-2.1 or later, Copyright (c) Fredrik Mellbin, of which it uses declarations and short inline functions; all files with the headers of Vulkan,
+All files are compiled with the headers of Vulkan,
 https://github.com/KhronosGroup/Vulkan-Headers, Apache License 2.0, Copyright (c) The Khronos Group Inc.
 
 The optical flow DIS, which RIFE Kit shows beside the network (src/engine/shaders/opponents/dis_*.slang), follows Kroeger et al. 2016 and in its steps and constants

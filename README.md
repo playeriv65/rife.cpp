@@ -7,7 +7,7 @@ A fast RIFE implementation in C++. Open source, no dependencies. Real-time 4K fr
 Puts new frames between the frames of a video, computed on your GPU: 24 frames per second become 60, or a clip turns into slow motion.
 
 rife.cpp runs the neural network [RIFE](https://github.com/hzwer/Practical-RIFE) with its own Vulkan kernels, on NVIDIA and AMD, integrated GPUs included. No Python, nothing to build for each video size, and CUDA only [if you like](docs/cuda.md).
-It comes as a command line program, a C library, a Python package, a filter for mpv and a node for ComfyUI. With a window, a player and tools for videos: [RIFE Kit](https://github.com/playeriv65/rife-kit).
+It comes as a command line program, a C library and packages for other languages. With a window, a player and tools for videos: [RIFE Kit](https://github.com/playeriv65/rife-kit).
 
 ## Download
 
@@ -20,8 +20,6 @@ It comes as a command line program, a C library, a Python package, a filter for 
 | `rife-4.25-lite-enhanced-20261223.gguf` | default model for the library. Check its SHA-256 in `sha256sum.txt` and pass the file path in `rife_options.model` |
 | `rife.cpp-<version>-cuda-...` | optional [CUDA engine](docs/cuda.md) for Windows and Linux x64. Copy the DLL or .so of the same version beside the program, shared library or filter |
 | `rife_cpp-<version>-....whl` | Python package with the model and, on Windows and Linux x64, CUDA |
-| `rife.cpp-<version>-mpv-...` | filter with the model for mpv with VapourSynth |
-| `rife.cpp-<version>-comfyui.zip` | node for ComfyUI, needs the Python package |
 | `rife.cpp-<version>-program-android-arm64.tar.gz` | program and C library for Android 12 and later, without the model |
 | `rife.cpp-<version>-npm.tgz` | package for browsers, without the model |
 
@@ -123,7 +121,7 @@ The original **RIFE 4.25 lite** by [hzwer](https://github.com/hzwer/Practical-RI
 
 `tools/convert.py` in the source code makes a model file from the `flownet.pkl` of RIFE 4.25 lite. It gives the pictures of the original; with `--luma` the network sees only the brightness, which is faster.
 
-## In programs and players
+## In programs
 
 **C and C++**: [include/rife.h](include/rife.h) is the whole interface; CMake finds the library with `find_package(rifecpp)` as `rifecpp::rifecpp`, pkg-config as `rifecpp`. [An example](example). Or CMake fetches the source and builds it with your program:
 
@@ -146,32 +144,9 @@ target_link_libraries(app PRIVATE rifecpp::rifecpp)
 
 **Dart and Flutter**: `Interpolator(model).frames(film, fps: 60)` is a stream of pictures, off the isolate of the window; the build fetches the library. [dart](dart/README.md)
 
-**ComfyUI**: a node that gives a video more frames. [comfyui](comfyui/README.md)
+## In players
 
-**mpv** with [VapourSynth](https://www.vapoursynth.com): put `rifecpp.dll` or `rifecpp.so` and the folder `models` into VapourSynth's plugin folder ([where that is](vapoursynth/README.md)) and write a script `script.vpy`:
-
-```python
-from vapoursynth import core
-
-core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
-```
-
-```
-mpv --vf=vapoursynth=script.vpy video.mkv
-```
-
-With `realtime` a preset takes a faster level while the film plays when the GPU is too slow; if even the fastest one takes too long, some new frames are left out. A level that is named, `level="full-5"`, stays. Any factor and any target rate, YUV or RGB with 8 to 16 bit, variable frame rates; cuts are not interpolated. All arguments: [vapoursynth/README.md](vapoursynth/README.md).
-
-## MPV lazy
-
-Two ways to add real-time RIFE interpolation to [MPV lazy](https://github.com/hooke007/mpv_PlayKit) (mpv-lazy, MPV lazy 懒人包) 20260510:
-
-- [RIFE Kit](https://github.com/playeriv65/rife-kit) ([test version](https://github.com/playeriv65/rife-kit/releases)): one button, 工具 > 接入播放器 (Tools > Set up players), which can also undo it.
-- By hand: take `rife.cpp-<version>-mpv-windows-x64.zip` from the [latest release](https://github.com/playeriv65/rife.cpp/releases/latest), copy files into two folders and add one line. Steps (in Chinese): [players/mpv-lazy](players/mpv-lazy/README.md).
-
-## PotPlayer
-
-[RIFE Kit](https://github.com/playeriv65/rife-kit) ([test version](https://github.com/playeriv65/rife-kit/releases)) sets it up with the same button. It brings the VapourSynth and Python that PotPlayer does not have. What is changed, and how to do it from a script: [docs/players.md](docs/players.md).
+mpv, MPV lazy, PotPlayer and ComfyUI: [rife-plugins](https://github.com/playeriv65/rife-plugins). With one button: [RIFE Kit](https://github.com/playeriv65/rife-kit).
 
 ## macOS
 
@@ -184,7 +159,7 @@ The downloads are not notarised by Apple. What `pip`, or `curl` and `tar` in a t
 CMake 3.21 and a C++17 compiler. The compiler for the kernels and the Vulkan headers are downloaded and checked by their hashes; to build without network, as F-Droid and Linux distributions do, and for the Android library from source: [docs/building.md](docs/building.md). On Windows on ARM add `-T ClangCL`.
 
 ```
-cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<folder of VapourSynth4.h>
+cmake -S . -B build
 cmake --build build --config Release --parallel 8
 ```
 
@@ -194,7 +169,7 @@ cmake --build build --config Release --parallel 8
 
 ## License
 
-Apache-2.0. You may also use the VapourSynth plugin, its built-in engine, the mpv-lazy scripts and their source code under GPL-2.0-or-later. See [NOTICE](NOTICE) for the Windows runtime exception. The weights of both models are MIT, copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).
+Apache-2.0. In a plugin for players you may also use the engine under GPL-2.0-or-later. See [NOTICE](NOTICE) for the Windows runtime exception. The weights of both models are MIT, copyright by hzwer. Parts and ideas of others: [NOTICE](NOTICE). The programs for Windows are not signed yet: [code signing policy](docs/code_signing.md).
 
 ## Thanks
 

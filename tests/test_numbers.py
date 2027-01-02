@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import speed_pictures
 
 FOR_OTHERS = (
-    'README*.md', 'players/*/README.md', 'vapoursynth/README.md', 'python/README.md', 'dart/README.md', 'comfyui/README.md',
+    'README*.md', 'python/README.md', 'dart/README.md',
     'swift/README.md', 'android/README.md', 'android/media3/README.md', 'web/npm/README.md', 'docs/release_notes.md',
     'site/src/pages/**/mpv-lazy.md', 'site/src/texts.ts',
 )  # fmt: skip

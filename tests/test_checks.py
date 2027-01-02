@@ -19,7 +19,7 @@ FAULTS = 'matrix', 'plain', 'fp32'  # their names in RIFE_STUB_FAULTS
 
 
 def write_model(path):
-    """The stand-in returns the nearer frame, so the first one is right for it. For players/mpv/test_filter.py this file is a program that writes one"""
+    """The stand-in returns the nearer frame, so the first one is right for it."""
     right = check.packed(check.frame(0))
     write(
         path,
@@ -235,53 +235,6 @@ def test_the_processor_replaces_a_gpu_with_wrong_pictures(model, tmp_path):
 def test_a_processor_with_wrong_pictures_is_an_error(model, tmp_path):
     said, _ = computed(model, tmp_path, faults='plain=wrong cpu=wrong')
     assert said['error']['code'] == 'wrong_picture' and 'stub processor' in said['error']['message']
-
-
-def in_vapoursynth(model, folder, code, **environment):
-    pytest.importorskip('vapoursynth')
-    env = {**os.environ, 'XDG_CACHE_HOME': str(folder), 'LOCALAPPDATA': str(folder), **environment}
-    code = (
-        f"""
-import vapoursynth as vs
-vs.core.add_log_handler(lambda kind, text: 'RIFE' in text and print(text))
-vs.core.std.LoadPlugin({str(built('rifecpp_stub'))!r})
-clip = vs.core.std.BlankClip(width=64, height=64, format=vs.YUV420P8, length=5, fpsnum=24, fpsden=1)
-options = dict(model={str(model)!r}, fps_num=60, fps_den=1)
-"""
-        + code
-    )
-    return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, env=env, check=True).stdout
-
-
-def test_a_film_goes_on_with_the_processor(model, tmp_path):
-    """Also behind a seek, when the script runs again; that is said once"""
-    log = tmp_path / 'log'
-    code = """
-for _ in range(3):
-    made = clip.rifecpp.RIFE(**options)
-    assert made.fps == 60 and made.get_frame(1)
-    del made
-"""
-    said = in_vapoursynth(model, tmp_path, code, RIFE_STUB_FAULTS='plain=wrong', RIFE_STUB_LOG=str(log))
-    assert said.count('the processor computes: stub processor') == 1 and 'wrong pictures' in said
-    assert len([line for line in log.read_text().splitlines() if line.startswith('open 64x64')]) == 1
-
-
-def test_a_player_shows_the_film_as_it_is(model, tmp_path):
-    """Where the processor cannot replace the GPU. The plugin gives the clip back, and the reason to its status file; who converts a film gets the error"""
-    status = tmp_path / 'status'
-    code = f"""
-made = clip.rifecpp.RIFE(**options, realtime=1, status={str(status)!r})
-assert made.fps == 24 and made.num_frames == 5 and made.get_frame(1)
-try:
-    clip.rifecpp.RIFE(**options)
-except vs.Error as e:
-    print(e)
-"""
-    said = in_vapoursynth(model, tmp_path, code, RIFE_STUB_FAULTS='plain=wrong', RIFE_STUB_CPU='lacks AVX2')
-    assert 'wrong pictures' in said
-    told = json.loads(status.read_text())
-    assert told['new_frames'] is False and 'wrong pictures' in told['error']
 
 
 @pytest.mark.parametrize('failing', [0, 1, 2])

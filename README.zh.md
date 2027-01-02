@@ -7,7 +7,7 @@ RIFE 的高性能 C++ 实现。开源，无依赖。核显即可实时补帧 4K 
 在你的 GPU 上，给视频的两帧之间补出新画面：把 24 帧变成 60 帧，或者做慢动作。
 
 rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://github.com/hzwer/Practical-RIFE)，支持 NVIDIA 和 AMD GPU，核显也可以。不需要 Python，也不用为每种分辨率单独编译；[CUDA](docs/cuda.md) 可选。
-有命令行程序、C 语言库、Python 包、mpv 滤镜和 ComfyUI 节点。带窗口、播放器和视频工具的应用是 [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)。
+有命令行程序、C 语言库和多种语言的包。带窗口、播放器和视频工具的应用是 [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)。
 
 ## 下载
 
@@ -20,8 +20,6 @@ rife.cpp 用自己编写的 Vulkan 内核运行神经网络 [RIFE](https://githu
 | `rife-4.25-lite-enhanced-20261223.gguf` | 库的默认模型。按 `sha256sum.txt` 核对 SHA-256，把文件路径传给 `rife_options.model` |
 | `rife.cpp-<版本>-cuda-...` | Windows 和 Linux x64 可选的 [CUDA 引擎](docs/cuda.md)。把同版本的 DLL 或 .so 放到程序、动态库或滤镜旁边 |
 | `rife_cpp-<版本>-....whl` | Python 包，带模型，Windows 和 Linux x64 还带 CUDA |
-| `rife.cpp-<版本>-mpv-...` | 带模型的滤镜，用于带 VapourSynth 的 mpv |
-| `rife.cpp-<版本>-comfyui.zip` | ComfyUI 节点，还需要 Python 包 |
 | `rife.cpp-<版本>-program-android-arm64.tar.gz` | 命令行程序和 C 库，用于 Android 12 及以上，不带模型 |
 | `rife.cpp-<版本>-npm.tgz` | 用于浏览器的包，不带模型 |
 
@@ -121,7 +119,7 @@ GPU 驱动更新到较新的版本即可。没有可用的 GPU 时由处理器�
 
 源代码里的 `tools/convert.py` 可以把 RIFE 4.25 lite 的 `flownet.pkl` 转成模型文件，画面与原版一致；加上 `--luma` 后网络只看亮度，更快。
 
-## 在程序和播放器里使用
+## 在程序里使用
 
 **C 和 C++**：接口都在 [include/rife.h](include/rife.h)；CMake 用 `find_package(rifecpp)` 和 `rifecpp::rifecpp`，pkg-config 用 `rifecpp`。[例子](example)。也可以让 CMake 拉取源码，和你的程序一起编译：
 
@@ -144,32 +142,9 @@ target_link_libraries(app PRIVATE rifecpp::rifecpp)
 
 **Dart 和 Flutter**：`Interpolator(model).frames(film, fps: 60)` 返回图片流，计算不占用界面所在的 isolate，构建时自动下载动态库。[dart](dart/README.md)
 
-**ComfyUI**：给视频补帧的节点。[comfyui](comfyui/README.md)
+## 在播放器里使用
 
-**mpv**，需要带 [VapourSynth](https://www.vapoursynth.com)：把 `rifecpp.dll` 或 `rifecpp.so` 和 `models` 文件夹放进 VapourSynth 的插件文件夹（[位置](vapoursynth/README.md)），再写一个脚本 `script.vpy`：
-
-```python
-from vapoursynth import core
-
-core.rifecpp.RIFE(video_in, factor_num=2, realtime=0.7).set_output()
-```
-
-```
-mpv --vf=vapoursynth=script.vpy video.mkv
-```
-
-有了 `realtime`，GPU 来不及时预设会自动换快一级；最快的一级也来不及，就少补几帧。写明的级别（`level="full-5"`）不会变。支持任意倍数和目标帧率、8 到 16 位的 YUV 和 RGB、可变帧率；切镜头处不补帧。全部参数见 [vapoursynth/README.md](vapoursynth/README.md)。
-
-## MPV lazy 懒人包
-
-给 mpv 懒人包（mpv-lazy）20260510 装上 RIFE 实时补帧，两种办法：
-
-- [RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)（[测试版可下载](https://github.com/playeriv65/rife-kit/releases)）：“工具 > 接入播放器”一个按钮完成，也能还原。
-- 手动：下载[最新版本](https://github.com/playeriv65/rife.cpp/releases/latest)里的 `rife.cpp-<版本>-mpv-windows-x64.zip`，复制到两个文件夹，加一行快捷键。步骤见 [players/mpv-lazy](players/mpv-lazy/README.md)。
-
-## PotPlayer
-
-[RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)（[测试版可下载](https://github.com/playeriv65/rife-kit/releases)）用同一个按钮装好，并自带 PotPlayer 缺少的 VapourSynth 和 Python。具体改动和脚本用法见 [docs/players.md](docs/players.md)。
+mpv、mpv 懒人包（mpv-lazy）、PotPlayer 和 ComfyUI：见 [rife-plugins](https://github.com/playeriv65/rife-plugins)。一个按钮装好：[RIFE Kit](https://github.com/playeriv65/rife-kit/blob/main/README.zh.md)。
 
 ## macOS
 
@@ -182,7 +157,7 @@ Apple 芯片 Mac 上的命令行程序 `rife`、C 库和 Python 包都用 Metal 
 需要 CMake 3.21 和支持 C++17 的编译器。内核的编译器和 Vulkan 头文件会自动下载，并核对哈希值；不联网编译（F-Droid、Linux 发行版的做法）和从源码编译 Android 库见 [docs/building.md](docs/building.md)。ARM 版 Windows 上要加 `-T ClangCL`。
 
 ```
-cmake -S . -B build -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE=<VapourSynth4.h 所在的文件夹>
+cmake -S . -B build
 cmake --build build --config Release --parallel 8
 ```
 
@@ -192,7 +167,7 @@ cmake --build build --config Release --parallel 8
 
 ## 许可证
 
-Apache-2.0。VapourSynth 插件、内置引擎、mpv-lazy 脚本及其源码也可选 GPL-2.0-or-later。Windows 运行库例外见 [NOTICE](NOTICE)。两个模型的权重是 MIT，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。
+Apache-2.0。用在播放器插件里时，引擎也可选 GPL-2.0-or-later。Windows 运行库例外见 [NOTICE](NOTICE)。两个模型的权重是 MIT，版权归 hzwer 所有。使用和参考的其他项目见 [NOTICE](NOTICE)。Windows 的程序还没有签名：[代码签名政策](docs/code_signing.md)。
 
 ## 致谢
 

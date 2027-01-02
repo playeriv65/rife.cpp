@@ -49,7 +49,6 @@ COMPONENTS = (
     Component('LLVM', 'Apache-2.0 WITH LLVM-exception', 'https://github.com/llvm/llvm-project', r'.*librife_dsp_\w+\.so', (ELF,)),
     Component('Vulkan-Headers', 'Apache-2.0', 'https://github.com/KhronosGroup/Vulkan-Headers', '.*', NATIVE, (b'vkGetInstanceProcAddr',),
               pinned('cmake/shaders.cmake', r'rife_download\(vulkan-headers-([0-9.]+)')),
-    Component('VapourSynth', 'LGPL-2.1-or-later', 'https://github.com/vapoursynth/vapoursynth', '.*', NATIVE, (b'VapourSynthPluginInit2',)),
     Component('FastRPC', 'BSD-3-Clause', 'https://github.com/qualcomm/fastrpc', '.*', (ELF,), (b'libcdsprpc',)),
     Component('Mediabunny', 'MPL-2.0', 'https://github.com/Vanilagy/mediabunny', r'(.*/)?mediabunny\.js',
               version=pinned('NOTICE', r'Mediabunny (\d+\.\d+\.\d+)')),
@@ -111,13 +110,6 @@ def document(file, created):
     ]  # fmt: skip
     ours = part('SPDXRef-file', 'rife.cpp', 'Apache-2.0', package.REPOSITORY, versionInfo=package.version(), packageFileName=file.name,
                 checksums=[{'algorithm': 'SHA256', 'checksumValue': sha}])  # fmt: skip
-    if 'VapourSynth' in found:
-        # The plugin, its built-in engine and the mpv-lazy scripts travel together, also in the Windows update.
-        choice = 'Apache-2.0 OR GPL-2.0-or-later'
-        if '-mpv-' in file.name:
-            ours['licenseDeclared'] = choice
-        elif '-update-' in file.name:
-            parts.append(part('SPDXRef-plugin', 'VapourSynth plugin', choice, package.REPOSITORY))
     if model:
         ours.update(
             name=file.name,

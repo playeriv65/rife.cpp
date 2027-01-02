@@ -44,11 +44,11 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg ninja-build
       - run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/zig.cmake -DRIFE_TARGET=${{ matrix.processor }}-linux-gnu.$RIFE_GLIBC
-          -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON -DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include)"
+          -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON
           -DRIFE_CUDA=${{ matrix.cuda }} -DRIFE_CUDA_KERNELS="$PWD/cuda_kernels"
       - run: cmake --build build
       - run: tools/ci.sh test
-      - run: for c in program plugin library; do cmake --install build --component $c --strip --prefix native/$c; done; tar -cf native.tar native
+      - run: for c in program library; do cmake --install build --component $c --strip --prefix native/$c; done; tar -cf native.tar native
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.system }}
@@ -101,8 +101,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {system: windows-x64, os: windows-2025, cuda: 'ON', vapoursynth: 'ON', toolset: ''}
-          - {system: windows-arm64, os: windows-11-arm, cuda: 'OFF', vapoursynth: 'OFF', toolset: ClangCL} # no CUDA, no VapourSynth; MSVC does not compile the NEON loops
+          - {system: windows-x64, os: windows-2025, cuda: 'ON', toolset: ''}
+          - {system: windows-arm64, os: windows-11-arm, cuda: 'OFF', toolset: ClangCL} # no CUDA; MSVC does not compile the NEON loops
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -123,15 +123,13 @@ jobs:
       - run: uv sync --locked
       - run: choco install ffmpeg -y --no-progress
       - run: |
-          vapoursynth=()
-          [ ${{ matrix.vapoursynth }} = OFF ] || vapoursynth=(-DRIFE_VAPOURSYNTH=ON -DRIFE_VAPOURSYNTH_INCLUDE="$(uv run vapoursynth get-include | tr '\\' '/')")
-          cmake -S . -B build ${{ matrix.toolset && format('-T {0}', matrix.toolset) }} -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON "${vapoursynth[@]}" -DRIFE_CUDA=${{ matrix.cuda }} -DRIFE_CUDA_KERNELS="$(cygpath -m "$PWD")/cuda_kernels"
+          cmake -S . -B build ${{ matrix.toolset && format('-T {0}', matrix.toolset) }} -DRIFE_TESTS=ON -DRIFE_OPPONENTS=ON -DRIFE_CUDA=${{ matrix.cuda }} -DRIFE_CUDA_KERNELS="$(cygpath -m "$PWD")/cuda_kernels"
       - run: cmake --build build --config Release --parallel 4
       - run: tools/ci.sh test
       - if: matrix.system == 'windows-arm64' # the network on the processor, its NEON loops, against the reference
         run: uv run pytest -q -ra -m engine --durations=6 tests/test_engine.py -k cpu
         timeout-minutes: 15
-      - run: for c in program plugin library; do cmake --install build --config Release --component $c --prefix native/$c; done; tar -cf native.tar native
+      - run: for c in program library; do cmake --install build --config Release --component $c --prefix native/$c; done; tar -cf native.tar native
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.system }}

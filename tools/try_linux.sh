@@ -16,9 +16,6 @@ library=rife.cpp-library-$system
 cc "$library/example/between.c" -o between $(PKG_CONFIG_PATH=$library/lib/pkgconfig pkg-config --cflags --libs rifecpp) -Wl,-rpath,"$PWD/$library/lib"
 rife=./rife.cpp-program-$system/rife
 cmp "$packages"/*.gguf "rife.cpp-program-$system/models/rife-4.25-lite-enhanced.gguf"
-plugin=$(find . -name rifecpp.so)
-if ldd "$plugin" | grep "not found"; then exit 1; fi
-echo "plugin: nothing missing"
 
 if [ -z "$icd" ]; then
   venv/bin/python -c 'import rife; print("Python", rife.loaded().version())'

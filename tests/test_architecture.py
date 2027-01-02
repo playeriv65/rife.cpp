@@ -6,7 +6,7 @@ from conftest import ROOT
 
 CODE = [
     p
-    for d in ('include', 'src', 'cli', 'vapoursynth', 'tests')
+    for d in ('include', 'src', 'cli', 'tests')
     for p in (ROOT / d).rglob('*')
     if p.suffix in ('.h', '.cpp', '.mm') and p.parent.name != 'dsp'  # that is a program for another processor
 ]
@@ -81,18 +81,13 @@ RULES = [  # folder, what its files may include beside the standard library and 
     ),
     ('src/tuned', ['include/rife.h', 'src/core/', 'src/engine/engine.h'], 'it knows an engine and a file'),
     (
-        'vapoursynth',
-        ['include/rife.h', 'src/core/', 'VapourSynth4.h', 'VSHelper4.h', 'windows.h'],
-        'a player gets frames through the C interface',
-    ),
-    (
         'cli',
         ['include/rife.h', 'src/core/', 'windows.h', 'stb_image', 'webp/'],
         'the program computes through the C interface',
     ),
 ]
 SYSTEM = {
-    *('windows.h', 'shellapi.h', 'shlobj.h', 'tlhelp32.h', 'winhttp.h', 'io.h', 'fcntl.h', 'mach-o/dyld.h'),
+    *('windows.h', 'shellapi.h', 'winhttp.h', 'io.h', 'fcntl.h', 'mach-o/dyld.h'),
     *('signal.h', 'spawn.h', 'poll.h', 'unistd.h', 'sys/wait.h', 'sys/types.h'),
 }
 STANDARD = re.compile(r'^[a-z_0-9]+$|^std(def|int)\.h$')

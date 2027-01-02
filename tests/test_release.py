@@ -7,7 +7,7 @@ import sys
 import pytest
 from conftest import BUILD, built
 
-files = [('rife', True), ('rife', False), ('rifecpp', False)]
+files = [('rife', True), ('rife', False)]
 cache = BUILD / 'CMakeCache.txt'
 if cache.exists() and 'RIFE_CUDA:BOOL=ON' in cache.read_text(encoding='utf-8').splitlines():
     files.append(('rife-cuda', False))
@@ -17,8 +17,6 @@ FILES = pytest.mark.parametrize('name, program', files)
 @pytest.mark.skipif(sys.platform != 'win32', reason='for Windows')
 @FILES
 def test_no_runtime_of_visual_c(name, program):
-    if name == 'rifecpp':
-        pytest.importorskip('vapoursynth')  # it does not exist for Windows on ARM, and no plugin is built there
     libraries = {m.lower() for m in re.findall(rb'[\w-]+\.dll', built(name, program).read_bytes(), re.I)}
     assert not [m for m in libraries if re.match(rb'(vcruntime|msvcp|concrt|libstdc|libc\+\+|libgcc|libwinpthread)', m)]
 

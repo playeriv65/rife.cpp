@@ -18,12 +18,10 @@ Local 0.2.4 packages from `c7a2f28`, 2027-01-01, built with Zig 0.17.1 and strip
 | engine: `rife.dll`, `librife.so` | 2.6 | 2.4 | 2.2 | 2.1 |
 | engine for CUDA | 3.3 | - | 2.8 | - |
 | program `rife` with the engine in it | 4.3 | 3.7 | 3.7 | 3.3 |
-| plugin for VapourSynth with the engine in it | 2.7 | - | 2.3 | 2.2 |
 | download: program, with model | 12.8 | 12.6 | 12.5 | 12.4 |
 | download: library, without model | 1.6 | 1.5 | 1.4 | 1.3 |
 | download: CUDA engine | 2.0 | - | 1.8 | - |
 | download: Python package, with model | 13.9 | 11.9 | 13.6 | 11.8 |
-| download: plugin, with model | 12.0 | - | 11.8 | 11.8 |
 
 | other files | size | commit | date |
 |---|---:|---|---|

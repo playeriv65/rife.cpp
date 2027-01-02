@@ -7,7 +7,7 @@ The same network with the same model files, levels and options as [the one for V
 | ask for it | nothing to do: on Apple's systems it is the default. By name: `rife_options.backend = "metal"`, `backend=metal`, `rife.Interpolator(backend='metal')` |
 | needed | a GPU from Apple7 on (M1, A14), macOS 13 |
 | size | `librife.dylib` 1.4 MB, 0.48 MB of it kernels (0.13 MB of them for networks that see RGB); the program `rife` 2.9 MB. They need nothing but the system |
-| not there | models with the arithmetic `int8`, `rife_measure_gpu`, `rife_interpolate_beside`, the plugin for VapourSynth and players |
+| not there | models with the arithmetic `int8`, `rife_measure_gpu`, `rife_interpolate_beside` |
 
 The right pictures were tried on the virtual Macs of GitHub (an M1, macOS 26), 2026-12-27: all of `tests/test_engine.py`, and the default model at 1080p and 480 lines, 67.5 dB from PyTorch in fp32, no value more than one step of 255 away.
 The program turns a folder of pictures into twice as many there, and Metal's own validation finds no access outside of a buffer or of the memory of a group.

@@ -15,7 +15,7 @@ Changes by others come as pull requests and are reviewed by a committer. An appr
 
 ## What is signed
 
-`rife.exe`, `rifecpp.dll`, `rife.dll` and `rife-cuda.dll`: files built from the source of this repository, by the [workflow](../.github/workflows/release.yml) on GitHub's own machines. They carry the product name rife.cpp and its version.
+`rife.exe`, `rife.dll` and `rife-cuda.dll`: files built from the source of this repository, by the [workflow](../.github/workflows/release.yml) on GitHub's own machines. They carry the product name rife.cpp and its version.
 [RIFE Kit](https://github.com/playeriv65/rife-kit) has a [policy](https://github.com/playeriv65/rife-kit/blob/main/docs/code_signing.md) of its own.
 
 ## Privacy
@@ -27,6 +27,6 @@ This program will not transfer any information to other networked systems unless
 
 ## System changes
 
-The packages are folders without an installer. `rife player.setup` changes files in the folder of the player that you name, and for PotPlayer three values of its settings; `rife player.restore` takes them back ([cli.md](cli.md#players)).
+The packages are folders without an installer.
 
 Something signed that should not be: support@signpath.io, or an [issue](https://github.com/playeriv65/rife.cpp/issues).

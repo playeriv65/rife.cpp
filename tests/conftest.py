@@ -19,7 +19,7 @@ sys.path += [str(ROOT / 'tools'), str(ROOT / 'tests'), str(ROOT / 'python')]
 from rife.library import BACKEND as OWN  # noqa: E402
 from rife.library import Library  # noqa: E402
 
-# Without RIFE_GPU no test opens a graphics card, and neither does an mpv or ffmpeg that a test starts: NVIDIA's Vulkan driver opens every card of the computer,
+# Without RIFE_GPU no test opens a graphics card, and neither does an ffmpeg that a test starts: NVIDIA's Vulkan driver opens every card of the computer,
 # also those that somebody else works on, whatever CUDA_VISIBLE_DEVICES says
 GPU = os.environ.get('RIFE_GPU')
 # With RIFE_GPU: what test_engine.py computes with, vulkan or cuda, on a Mac metal or vulkan
@@ -53,10 +53,6 @@ if (ROOT / '.env').exists():
     for name, value in re.findall(r'^(\w+)=(.+)$', (ROOT / '.env').read_text(), re.M):
         if not (GPU and name.startswith('VK_')):  # that is for the tests without a GPU
             os.environ.setdefault(name, value)
-if mpv := os.environ.get(
-    'RIFE_MPV'
-):  # VapourSynth in it takes the first Python on the PATH for its own, not that of the tests
-    os.environ['PATH'] = os.pathsep.join((str(Path(mpv).parent), os.environ['PATH']))
 
 
 BUILD = Path(os.environ.get('RIFE_BUILD', ROOT / 'build')).resolve()

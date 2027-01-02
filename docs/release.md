@@ -11,7 +11,7 @@
 4. Commit and push to main. GitHub serves the new list within minutes. Try it: `rife model.list which=all`, `rife model.download model=rife-<name>`.
 5. Start the workflow `site`, which copies file and list to the site.
 
-The engine release includes `DEFAULT_MODEL` of `tools/package.py` under its catalog filename, with a line in `sha256sum.txt`. The desktop program, mpv plugin and Python wheels also carry the weights. The C library takes the path of a separate file. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy
+The engine release includes `DEFAULT_MODEL` of `tools/package.py` under its catalog filename, with a line in `sha256sum.txt`. The desktop program and Python wheels also carry the weights. The C library takes the path of a separate file. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy
 that they brought along.
 
 # A release
@@ -72,7 +72,6 @@ Most CI tests use a stand-in for the network. The ARM, browser and Apple jobs al
 
 What no test shows:
 
-- Films on screens of 60, 100, 120 and 144 Hz, with an idle GPU of one's own: `RIFE_GPU=<UUID> python tests/screen.py 2560 1440 <Hz> pytest -m screen`.
 - The speed of every level, for every device that the README has numbers of: `rife device.benchmark` (includes warm-up) and `tools/compare_runs.py`, which puts the numbers beside the best ones
   so far and fails if one got more than 3% worse.
 - Somebody who has read none of this gets the packages and the README, and tries what it promises.
