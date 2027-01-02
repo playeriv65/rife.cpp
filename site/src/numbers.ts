@@ -19,7 +19,13 @@ const figure = (heading: string, name: string, column = 1) => {
 };
 
 export const method = 'full-speed-fps';
-const measured = (device: string, level: string, video = '1080p') => Number(figure('Full speed', `${device} | ${video} | ${level}`, 3));
+// A device has its rows in one format, which stands between video and level
+const measured = (device: string, level: string, video = '1080p') => {
+  const begin = `| ${device} | ${video} | `;
+  const formats = ['4:2:0', '4:4:4', 'RGB'].filter((format) => numbers.includes(`\n${begin}${format} | ${level} |`));
+  if (formats.length !== 1) throw new Error(`docs/numbers.md has ${formats.length} rows that begin with "${begin}" for ${level}`);
+  return Number(figure('Full speed', `${device} | ${video} | ${formats[0]} | ${level}`, 4));
+};
 
 const QUADRO = 'Quadro RTX 6000';
 const RADEON = 'Radeon 780M';
