@@ -155,6 +155,8 @@ The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of vi
 - **One cache for all threads.** Threads create pipelines in parallel. Reading or merging the same cache waits for exclusive access.
   [Intel's Windows driver can crash](https://www.intel.com/content/www/us/en/support/articles/000103625/graphics.html) if `vkGetPipelineCacheData` overlaps `vkCreateComputePipelines`.
   The compiler saves the cache between batches and every 5 s, including what another program has saved meanwhile. File I/O leaves other threads free to compile.
+- **Push constants: 128 bytes at most, forced by drivers.** Vulkan guarantees no more. A convolution once took 192, and drivers that stop at 128, such as Samsung's, refused the engine. CUDA has a limit of the same kind
+  ([cuda.md](cuda.md#how-it-is-built)).
 - **Coefficient images.** The pipeline file also holds the two layout choices. The loader removes this footer before handing the bytes to Vulkan.
   A change of device UUID, pipeline cache UUID or driver version invalidates the choices. A cache without a footer can still supply the kernels.
   With no writable cache the process keeps the measurements in memory.

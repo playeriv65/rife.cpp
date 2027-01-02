@@ -87,6 +87,10 @@ Opening takes 0.1 s, also the first time: the kernels are compiled already. With
   functions (`driver.h`), which are looked up when it starts. `src/engine/loaded.cpp` opens the finished file and hands calls on through the C interface.
 - Kernels: the same Slang files, translated to CUDA by `slangc` and compiled by `nvcc` for the four generations into one compressed block (`build.py`, `kernels.txt`). Written by hand: the convolutions (`conv.cu`)
   and the encoder (`encoder.cu`).
+- No kernel takes more than 4096 bytes of parameters, and weights never go into them. **A driver forces this on us, it is not our choice.** NVIDIA's compiler allows 32764 bytes, and Linux takes them. On Windows
+  (GeForce RTX 3070 Ti Laptop, driver 576.80, 2 January 2027) `cuModuleLoadData` refuses the whole file with error 200, `device kernel image is invalid`, if a single kernel has too many: 4112 bytes load, 8192 do not.
+  The last convolution of block 4 had its 10416 bytes of weights there, so no kernel could be used, also in 0.2.3. They now lie in constant memory of the module (`<kernel>_weights`), on every system.
+  `build.py` stops at a kernel with more. Speed on the Quadro RTX 6000 is the same within 2%.
 - Building: `-DRIFE_CUDA=ON`. On Linux CMake downloads the compiler from NVIDIA, 84 MB, under NVIDIA's license; elsewhere `RIFE_NVCC` names one, or `RIFE_CUDA_KERNELS` a folder with the `kernels.cpp` made under Linux,
   which is the same for all systems. The release does the latter.
 - `tests/test_cuda.py` compares every level with the network in fp32 and with Vulkan (`RIFE_GPU=<UUID> pytest -s tests/test_cuda.py` prints the table). `RIFE_BACKEND=cuda` runs all of `tests/test_engine.py` on it.
