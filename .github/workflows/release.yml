@@ -69,17 +69,24 @@ jobs:
           status=0
           for image in "system-images;android-24;default;x86_64" "system-images;android-36;google_apis_ps16k;x86_64"; do
             "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null
-            echo no | "$tools/avdmanager" create avd --force --name test --package "$image"
-            env -u VK_ICD_FILENAMES "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu lavapipe -memory 4096 -qemu -cpu android64,+xsave,+avx,+avx2,+fma,+f16c > emulator.log 2>&1 & # the processor of its own has no AVX2; with `host` Android 7 does not boot; with its usual 2.5 GB Android 16 ends the test for want of memory
-            timeout 600 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done; getprop ro.build.version.sdk; getconf PAGE_SIZE || true' || { tail -50 emulator.log; exit 1; }
-            gradle connectedDebugAndroidTest -Pmodel="$(ls "$PWD"/../models/*.gguf)" || status=1
-            apk=consumer/build/outputs/apk/release/consumer-x86_64-release.apk
-            timeout 120 "$adb" install -r $apk || { "$adb" kill-server; timeout 120 "$adb" install -r $apk || status=1; } # adb hung here for half an hour once
-            said=$(timeout 600 "$adb" shell am instrument -w com.playeriv65.rife.consumer/.Check) || status=1
-            echo "$said"
-            grep -q "rife: right pictures" <<< "$said" || status=1 # am itself says nothing by its status
-            "$adb" logcat -d -s rife AndroidRuntime DEBUG libc tombstoned crash_dump64 lmkd lowmemorykiller ActivityManager:I | tail -400 # also who ended a process without a trace
-            "$adb" emu kill; wait
+            for try in 1 2; do
+              echo no | "$tools/avdmanager" create avd --force --name test --package "$image"
+              memory=; [[ $image != *android-36* ]] || memory="-memory 4096" # with its usual 2.5 GB the system ends the test for want of memory
+              env -u VK_ICD_FILENAMES "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu lavapipe $memory -qemu -cpu android64,+xsave,+avx,+avx2,+fma,+f16c > emulator.log 2>&1 & emulator=$! # the processor of its own has no AVX2; with `host` Android 7 does not boot
+              timeout 600 "$adb" wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done; getprop ro.build.version.sdk; getconf PAGE_SIZE || true' || { tail -50 emulator.log; exit 1; }
+              if ! gradle connectedDebugAndroidTest -Pmodel="$(ls "$PWD"/../models/*.gguf)"; then
+                # Android 7 sometimes stops answering adb after its start. Only then once more, with a new emulator
+                if [ $try = 1 ] && [ "$(timeout 20 "$adb" get-state)" != device ]; then kill -9 $emulator; wait; "$adb" kill-server; continue; fi
+                status=1
+              fi
+              apk=consumer/build/outputs/apk/release/consumer-x86_64-release.apk
+              timeout 120 "$adb" install -r $apk || { "$adb" kill-server; timeout 120 "$adb" install -r $apk || status=1; } # adb hung here for half an hour once
+              said=$(timeout 600 "$adb" shell am instrument -w com.playeriv65.rife.consumer/.Check) || status=1
+              echo "$said"
+              grep -q "rife: right pictures" <<< "$said" || status=1 # am itself says nothing by its status
+              timeout 60 "$adb" logcat -d -s rife AndroidRuntime DEBUG libc tombstoned crash_dump64 lmkd lowmemorykiller ActivityManager:I | tail -400 # also who ended a process without a trace
+              timeout 20 "$adb" emu kill || kill -9 $emulator; wait; break
+            done
           done
           exit $status
       - run: ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865 ./program.sh files

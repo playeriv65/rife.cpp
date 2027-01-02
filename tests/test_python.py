@@ -1,7 +1,10 @@
 """The Python package around a stand-in for the network, which shows the nearer of the two pictures; test_library.py has the real one."""
 
+import ctypes
 import importlib.util
 import re
+import shutil
+import subprocess
 import sys
 import types
 from concurrent.futures import ThreadPoolExecutor
@@ -14,6 +17,7 @@ import rife
 import torch
 from conftest import ABOUT, FILMS, ROOT, random_state, scene
 from convert import layers, write
+from rife import library as interface
 
 H, W = 90, 160
 FILM_TO_60 = 60 / (24000 / 1001)
@@ -252,3 +256,29 @@ def test_pictures_from_several_threads(between):
         for i, made in enumerate(threads.map(compute, range(24))):
             for k in range(2):
                 np.testing.assert_array_equal(made[k], picture(i + k))
+
+
+@pytest.mark.skipif(not shutil.which('cc'), reason='needs a C compiler')
+def test_the_structures_lie_in_memory_as_in_c(tmp_path):
+    """ctypes believes what library.py says. A wrong field there writes behind the object"""
+    python = {
+        f'rife_{name}': getattr(interface, python)
+        for name, python in {
+            'video': 'Video', 'frame': 'Frame', 'output': 'Output', 'memory_info': 'MemoryInfo', 'shared': 'Shared', 'options': 'Options',
+            'gpu': 'Gpu', 'change': 'Change', 'check': 'Check', 'wish': 'Wish',
+        }.items()
+    }  # fmt: skip
+    fields = [(s, f[0]) for s, kind in python.items() for f in kind._fields_]
+    lines = [f'printf("%zu %zu\\n", offsetof({s}, {f}), sizeof((({s}*)0)->{f}));' for s, f in fields]
+    lines += [f'printf("%zu\\n", sizeof({s}));' for s in python]
+    (tmp_path / 'layout.c').write_text(
+        '#include <stddef.h>\n#include <stdio.h>\n#include "rife.h"\nint main(void) {' + '\n'.join(lines) + '}'
+    )
+    subprocess.run(['cc', '-I', ROOT / 'include', tmp_path / 'layout.c', '-o', tmp_path / 'layout'], check=True)
+    c = subprocess.run([tmp_path / 'layout'], check=True, capture_output=True, text=True).stdout.splitlines()
+    assert dict(zip(fields, c, strict=False)) == {
+        (s, f): f'{getattr(python[s], f).offset} {getattr(python[s], f).size}' for s, f in fields
+    }
+    sizes = dict(zip(python, map(int, c[len(fields) :]), strict=True))
+    assert sizes.pop('rife_gpu') > ctypes.sizeof(python['rife_gpu'])  # Python reads only its beginning
+    assert sizes == {s: ctypes.sizeof(kind) for s, kind in python.items() if s != 'rife_gpu'}
