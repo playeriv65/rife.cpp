@@ -61,7 +61,8 @@ A key that is lost: a new one, and a new RIFE Kit with it; those that are out ge
 Most CI tests use a stand-in for the network. The ARM, browser and Apple jobs also run the network. The release workflow tests the finished packages. Check the following on the commit to be released:
 
 - `RIFE_GPU=<UUID> tools/ci.sh engine` on a computer with an NVIDIA card; while none is free, the same on Mesa's Vulkan for the CPU.
-- The same with the engine for CUDA: `RIFE_BACKEND=cuda` and `tests/test_engine.py tests/test_cuda.py`, and `bench_cuda` on one card of every NVIDIA generation from Turing on.
+- The same with the engine for CUDA: `RIFE_BACKEND=cuda` and `tests/test_engine.py tests/test_cuda.py`, and `bench_cuda` on one card of every NVIDIA generation from Turing on, and on a Windows computer with an NVIDIA card: its driver refused kernels that Linux takes ([drivers.md](drivers.md#unexpected-behaviour)).
+- `AGENTS.md` and `docs/drivers.md` against the code: merge what is said twice, remove what no longer holds.
 - `bench` with its check of every output frame (`bench/README.md`) on a Windows computer with another maker's GPU, built there or cross compiled with `tools/ci.sh windows`, and on an Android phone. It ends with an error at a wrong picture.
 - The same on one card of every NVIDIA generation, rented where there is none at hand: Volta (V100), Ampere (A40 or A100), Ada (L40S or RTX 40), Hopper (H100); Turing and Blackwell likewise. Look at the
   pictures and not only at the times: H100 and L40S were fast and wrong. On each card, with a new `--cache` folder, for clips of 1080p with 480 and 720 lines and of 4K: `bench model.gguf clip.bin --seconds 0`

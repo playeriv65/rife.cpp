@@ -98,8 +98,6 @@ uv build --wheel python                   # the Python package; takes the defaul
 - A Vulkan device that is still open when a process ends crashes it on NVIDIA under Linux: the driver unloads its libraries while its threads work. Who keeps a network closes it in an exit handler.
 - Limits and faults of drivers go into `docs/drivers.md`, in two lists that are never mixed: what a specification or the maker documents, and what nobody announced, with device, driver version and our way around it. Look the documentation up before
   choosing the list.
-- Matrices in a kernel may only have shapes that the driver lists; one compiler takes others, the next one fails without a reason.
-- Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
 - A shared library shows only the names in `cmake/names.map`: pieces of its own C++ runtime would mix with those of the program that loads it (numbers vanished from streams beside PyTorch).
 - Slang declares UniformAndStorageBuffer16BitAccess for every storage buffer of fp16; `adapted` in `vulkan.cpp` corrects it, because Adreno lacks the feature. It also takes the capability Float16 out of the kernels for GPUs without it.
 - New code asks the driver for a feature (`Features` in `vulkan.cpp`), never for a version of Vulkan, and structures or functions of 1.2 and later only go to drivers that have them.
