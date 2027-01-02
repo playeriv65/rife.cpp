@@ -78,7 +78,7 @@ jobs:
             said=$(timeout 600 "$adb" shell am instrument -w com.playeriv65.rife.consumer/.Check) || status=1
             echo "$said"
             grep -q "rife: right pictures" <<< "$said" || status=1 # am itself says nothing by its status
-            "$adb" logcat -d -s rife AndroidRuntime DEBUG
+            "$adb" logcat -d -s rife AndroidRuntime DEBUG libc tombstoned crash_dump64 lmkd lowmemorykiller ActivityManager:I | tail -400 # also who ended a process without a trace
             "$adb" emu kill; wait
           done
           exit $status
