@@ -96,6 +96,8 @@ uv build --wheel python                   # the Python package; takes the defaul
 - NVIDIA's Vulkan driver opens every card of the computer and leaves a context on the first one, whatever `CUDA_VISIBLE_DEVICES` says. On a shared server run everything that touches Vulkan, NVENC or
   OpenGL (tests, mpv, ffmpeg, `rife`) on lavapipe (`VK_ICD_FILENAMES`), or in a sandbox that shows only the device file of the card in use.
 - A Vulkan device that is still open when a process ends crashes it on NVIDIA under Linux: the driver unloads its libraries while its threads work. Who keeps a network closes it in an exit handler.
+- Limits and faults of drivers go into `docs/drivers.md`, in two lists that are never mixed: what a specification or the maker documents, and what nobody announced, with device, driver version and our way around it. Look the documentation up before
+  choosing the list.
 - Matrices in a kernel may only have shapes that the driver lists; one compiler takes others, the next one fails without a reason.
 - Mesa 25.2 (Ubuntu 24.04) crashes in kernels whose first lane is idle; 23.2 and 26.2 run them.
 - A shared library shows only the names in `cmake/names.map`: pieces of its own C++ runtime would mix with those of the program that loads it (numbers vanished from streams beside PyTorch).

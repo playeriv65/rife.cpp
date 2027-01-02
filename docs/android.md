@@ -185,8 +185,6 @@ convolutions of blocks 0 to 3, `planes.slang` the others. Nobody has run the pre
 
 - The kernels with more than 8 KB of filter in a uniform buffer wrote nothing there, without an error: the ResConvs of block 4, whose picture was wrong (34.5 dB), and with fp32 filters also the
   encoder's. So these layers take launches of 8 or 16 output channels, as with matrix instructions. A small kernel that reads 16 KB computes rightly, so the size alone is not the cause.
-- Two things that an Adreno 840 computes wrongly and NVIDIA, AMD and lavapipe rightly: arguments (push constants) indexed with a number that differs between the lanes of a wave, which Vulkan does not allow;
-  and an array in group memory whose length is computed from specialization constants, for which the driver reserves too little. Its length has to be a constant of its own.
 - **fp16 is the slow arithmetic**: `fma` on fp16 reaches 0.31 TFLOPS, on fp32 1.45. An Adreno 840 has it the other way round, 7.2 and 3.7. The ResConvs run at 0.24 TFLOPS and the encoder at 0.23, close to
   that limit.
 
@@ -214,7 +212,7 @@ GPU, mean / P99. 24 to 60 frames per second leave 20.8 ms for a new frame:
 - **How far from the limit.** For 256 multiply-adds a lane loads 12 texels of 16 bytes. `probe` gets 41 billion of those per second on the G720, which is 870 billion multiply-adds: its large layers reach 700 to 900, the small ones of
   blocks 0 to 2 160 to 370, and all 7.1 billion of a frame at 720-5 would take 8.1 of the 13.7 ms. The G68 has 110 billion multiply-adds per second in `probe`; its layers reach 45 to 65, and at 360-4 the network
   alone needs 9.3 of the 26.7 ms. A search of 10 minutes for every layer makes whole frames 3 to 4% faster on both, so the engine does not search.
-- Mali, r44p1: no memory is both coherent and cached. And the driver refused `plain.slang` as long as a function in it got an array and changed it; Arm's offline compiler (2026.5) crashed at the same kernels for the G57, G68, G77 and G78.
-  It takes a kernel as SPIR-V with its constants (`malioc --vulkan --compute --spirv -c Mali-G68 -S 0=2 ...`), so kernels can be tried for every Mali without one.
-- PowerVR: after `bench --tune` the driver crashed whenever it read its own cache of compiled kernels; the engine drops the file after such a start. Its time stamps belong to whole submissions, so times of single kernels mean nothing there.
+- Mali, r44p1: no memory is both coherent and cached. What it refuses: [drivers.md](drivers.md#unexpected-behaviour).
+  Arm's offline compiler takes a kernel as SPIR-V with its constants (`malioc --vulkan --compute --spirv -c Mali-G68 -S 0=2 ...`), so kernels can be tried for every Mali without one.
+- PowerVR: its time stamps belong to whole submissions, so times of single kernels mean nothing there.
   A video with rows of 1916 pixels is refused ("whole groups of four texels per row"): not solved.

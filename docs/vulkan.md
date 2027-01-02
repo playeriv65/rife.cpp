@@ -155,8 +155,6 @@ The driver compiles 40 to 100 kernels when the GPU, the driver or the kind of vi
 - **One cache for all threads.** Threads create pipelines in parallel. Reading or merging the same cache waits for exclusive access.
   [Intel's Windows driver can crash](https://www.intel.com/content/www/us/en/support/articles/000103625/graphics.html) if `vkGetPipelineCacheData` overlaps `vkCreateComputePipelines`.
   The compiler saves the cache between batches and every 5 s, including what another program has saved meanwhile. File I/O leaves other threads free to compile.
-- **Push constants: 128 bytes at most, forced by drivers.** Vulkan guarantees no more. A convolution once took 192, and drivers that stop at 128, such as Samsung's, refused the engine. CUDA has a limit of the same kind
-  ([cuda.md](cuda.md#how-it-is-built)).
 - **Coefficient images.** The pipeline file also holds the two layout choices. The loader removes this footer before handing the bytes to Vulkan.
   A change of device UUID, pipeline cache UUID or driver version invalidates the choices. A cache without a footer can still supply the kernels.
   With no writable cache the process keeps the measurements in memory.
@@ -220,9 +218,7 @@ ready after 2.1 s. Later starts take 0.2 s. Without the first three of these poi
 Tried and dropped: Winograd F(2x2, 3x3) for 16 and 24 channels (1.6-2.2 times slower: 16 inputs per lane leave registers for one or two waves), the same on matrix steps
 (the compiler runs out of registers), maps of the full-resolution block on chip as images, swapping pixels between lanes for denser samples.
 
-Driver traps: matrix kernels that went through `spirv-opt` crash its compiler, matrix loads across a loop iteration fail, fp16 members of uniform buffers are read wrongly
-without an error, on-chip images need the size and alignment of `VkTileMemoryRequirementsQCOM`. On NVIDIA's Ada (L40S) and Hopper (H100), driver 580.196.11,
-an image over the memory of a buffer must not be cleared as an image ("Images over the memory of a buffer"), and needs `VK_IMAGE_USAGE_STORAGE_BIT` even if it is only sampled, else the samples are wrong.
+What drivers limit and what they get wrong: [drivers.md](drivers.md).
 
 Kernels are compiled with `-O0`, for all GPUs. Slang's `-O2` (which runs `spirv-opt`) changes the time of a frame by less than 1% on a Quadro RTX 6000 and at 720 lines on a Radeon 780M, and that of compiling by less than 5%.
 The kernels would be a quarter smaller. 2026-12-27.
