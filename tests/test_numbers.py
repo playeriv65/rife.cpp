@@ -105,7 +105,7 @@ def test_table_precision():
                     continue
                 values = [(v, 0) for v in cells[1:]]
             elif unit == 'FPS':
-                values = zip(cells[3:], (0, 0, 2, 2, 2), strict=True)
+                values = zip(cells[4:], (0, 0, 2, 2, 2), strict=True)
             else:
                 values = [
                     (v, 1 if unit == 'W' else 2)

@@ -23,11 +23,14 @@ The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` 
 
 - Windows ARM64 and macOS now have a command line program, C library and Python wheel. On a Mac they use Metal. The program and wheel also include [Vulkan](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac).
 - The Android library for Kotlin and Java runs from Android 7 on. It uses the processor for bitmaps when it cannot use the GPU. Recompile your app.
+- The NPU of the Snapdragon 888 and 8 Gen 1 works too. Every Snapdragon NPU is checked on a known picture first; the GPU computes alone where the check fails.
+- Vulkan runs on more phones: drivers with only the guaranteed limits, such as Samsung's, are no longer refused.
+- Faster on Intel's Arc 140V. Each GPU now times two ways to store the picture at the first start and keeps the faster one.
 - You can distribute the VapourSynth plugin, its built-in engine and the mpv-lazy scripts under Apache-2.0 or GPL-2.0-or-later. See [NOTICE](https://github.com/playeriv65/rife.cpp/blob/v{version}/NOTICE).
 
 **Fixed**
 
-- The first GPU check now waits for the driver to finish compiling before reading the kernel cache.
+- On Windows, Intel's driver no longer crashes at the first start, while it compiles the kernels.
 - On Android, closing the library now returns unused memory to the system.
 
 **When you update**
@@ -53,11 +56,14 @@ macOS 的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl`
 
 - Windows ARM64 和 macOS 都有了命令行程序、C 库和 Python wheel。Mac 上默认用 Metal，程序和 wheel 还带 [Vulkan 引擎](https://github.com/playeriv65/rife.cpp/blob/v{version}/docs/metal.md#vulkan-on-a-mac)。
 - Kotlin 和 Java 库从 Android 7 起就能用。GPU 不可用时，可以用 CPU 处理位图。请重新编译应用。
+- 骁龙 888 和 8 Gen 1 的 NPU 也能用了。每种骁龙 NPU 都先用一张已知画面自检，不通过就只用 GPU。
+- Vulkan 支持更多手机：只提供规范最低限度的驱动（例如三星的）不再被拒绝。
+- Intel Arc 140V 上更快。每块 GPU 首次启动时会比较两种画面存法，保留更快的一种。
 - 分发 VapourSynth 插件、内置引擎和 mpv-lazy 脚本时，可选 Apache-2.0 或 GPL-2.0-or-later，见 [NOTICE](https://github.com/playeriv65/rife.cpp/blob/v{version}/NOTICE)。
 
 **修复**
 
-- GPU 首次自检时会等驱动编译完再读取内核缓存。
+- Windows 上首次启动编译内核时，Intel 显卡驱动可能崩溃，现已修复。
 - Android 上关闭库时会把闲置内存还给系统。
 
 **更新时注意**

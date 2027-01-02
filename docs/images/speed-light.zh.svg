@@ -2,26 +2,26 @@
 <text x="0" y="22" font-size="16" font-weight="600" fill="#1f2328">每秒生成的新帧数（FPS），1920 × 1080，Quadro RTX 6000</text>
 <line x1="200" y1="54" x2="200" y2="334" stroke="#d1d9e0"/>
 <text x="0" y="76" font-size="14" fill="#1f2328">ncnn</text><text x="110" y="76" font-size="14" fill="#59636e">Vulkan</text>
-<path d="M200 62h25.5a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-25.5z" fill="#a8b0b9"/>
-<text x="237.5" y="76" font-size="14" fill="#1f2328">51</text>
+<path d="M200 62h19.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-19.8z" fill="#a8b0b9"/>
+<text x="231.8" y="76" font-size="14" fill="#1f2328">51</text>
 <text x="0" y="110" font-size="14" fill="#1f2328">ncnn</text><text x="110" y="110" font-size="14" fill="#59636e">no Winograd</text>
-<path d="M200 96h30.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-30.7z" fill="#a8b0b9"/>
-<text x="242.7" y="110" font-size="14" fill="#1f2328">60</text>
+<path d="M200 96h24.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-24.0z" fill="#a8b0b9"/>
+<text x="236.0" y="110" font-size="14" fill="#1f2328">60</text>
 <text x="0" y="144" font-size="14" fill="#1f2328">PyTorch</text><text x="110" y="144" font-size="14" fill="#59636e">CUDA</text>
-<path d="M200 130h31.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-31.8z" fill="#a8b0b9"/>
-<text x="243.8" y="144" font-size="14" fill="#1f2328">62</text>
+<path d="M200 130h24.9a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-24.9z" fill="#a8b0b9"/>
+<text x="236.9" y="144" font-size="14" fill="#1f2328">62</text>
 <text x="0" y="178" font-size="14" fill="#1f2328">ONNX Runtime</text><text x="110" y="178" font-size="14" fill="#59636e">CUDA</text>
-<path d="M200 164h34.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-34.7z" fill="#a8b0b9"/>
-<text x="246.7" y="178" font-size="14" fill="#1f2328">67</text>
+<path d="M200 164h27.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-27.2z" fill="#a8b0b9"/>
+<text x="239.2" y="178" font-size="14" fill="#1f2328">67</text>
 <text x="0" y="212" font-size="14" fill="#1f2328">TensorRT</text><text x="110" y="212" font-size="14" fill="#59636e"></text>
-<path d="M200 198h82.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-82.7z" fill="#a8b0b9"/>
-<text x="294.7" y="212" font-size="14" fill="#1f2328">150</text>
+<path d="M200 198h65.9a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-65.9z" fill="#a8b0b9"/>
+<text x="277.9" y="212" font-size="14" fill="#1f2328">150</text>
 <text x="0" y="246" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="246" font-size="14" fill="#59636e">相同模型</text>
-<path d="M200 232h248.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-248.0z" fill="#2a78d6"/>
-<text x="460.0" y="246" font-size="14" fill="#1f2328">436</text>
+<path d="M200 232h199.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-199.2z" fill="#2a78d6"/>
+<text x="411.2" y="246" font-size="14" fill="#1f2328">436</text>
 <text x="0" y="280" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="280" font-size="14" fill="#59636e">720-5</text>
-<path d="M200 266h420.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-420.7z" fill="#2a78d6"/>
-<text x="632.7" y="280" font-size="14" fill="#1f2328">735</text>
+<path d="M200 266h429.8a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-429.8z" fill="#2a78d6"/>
+<text x="641.8" y="280" font-size="14" fill="#1f2328">931</text>
 <text x="0" y="314" font-size="14" fill="#1f2328">rife.cpp</text><text x="110" y="314" font-size="14" fill="#59636e">720-4</text>
 <path d="M200 300h571.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-571.0z" fill="#2a78d6"/>
-<text x="783.0" y="314" font-size="14" fill="#1f2328">995</text></svg>
+<text x="783.0" y="314" font-size="14" fill="#1f2328">1234</text></svg>

@@ -21,7 +21,7 @@ Where rife.cpp has computed pictures. On phones, “Vulkan” means the GPU alon
 | Snapdragon | 8 Elite Gen 5 (OnePlus 15) | Android 16 | WebGPU in Chrome and WebView | — | 2026-12-28 | | Drawing the frames delayed playback. |
 | Snapdragon | 8 Gen 3 for Galaxy (Galaxy S24 Ultra) | Android 16 | Vulkan, GPU and NPU | 0.2.4 (not released) | 2027-01-01 | | |
 | Snapdragon | 8 Gen 2 for Galaxy (Galaxy S23 Ultra) | Android 15 | Vulkan, GPU and NPU | 0.2.4 (not released) | 2027-01-01 | | |
-| Snapdragon | 8 Gen 1 (Galaxy S22 Ultra) | Android 14 | Vulkan, GPU and NPU | 0.2.4 (not released) | 2027-01-01 | | When throttled, the GPU alone can give slightly wrong frames. We are looking into it. |
+| Snapdragon | 8 Gen 1 (Galaxy S22 Ultra) | Android 14 | Vulkan, GPU and NPU | 0.2.4 (not released) | 2027-01-01 | | |
 | Snapdragon | 888 (Galaxy Z Flip3) | Android 15 | Vulkan, GPU and NPU | 0.2.4 (not released) | 2027-01-01 | | The GPU and NPU do not share memory. |
 | Snapdragon | 865 (Galaxy S20 FE) | Android 13 | Vulkan, 32-bit | 0.2.4 (not released) | 2027-01-01 | | The self-check refuses the 16-bit kernels. The 32-bit kernels give the right picture. |
 | Snapdragon | 845 (Pixel 3) | Android 9 | processor only | 0.2.4 (not released) | 2027-01-01 | | The Vulkan driver lacks 16-bit storage. |

@@ -50,84 +50,84 @@ Browser build from `web/dist`, 2027-01-01, `c7a2f28`. Sizes before and after gzi
 
 One new frame at a time, halfway between two pictures already on the GPU. The older picture’s features are reused. The timed interval excludes transfers, video decoding, video encoding and display. After five seconds of warm-up we time at least five seconds and at least 240 frames. We check the pictures outside the timed interval. In rife.cpp we record the commands once before warm-up. Each timed call submits the work and waits for completion, including synchronization between GPU and NPU where both run. FPS is rounded to the nearest whole frame per second.
 
-2027-01-01, rife.cpp at b243cce with the updated `bench --end-to-end 100000 --at-most 5` timer. The enhanced model uses 8-bit 4:4:4. rife.cpp uses Vulkan unless marked CUDA. Arc 140V on Windows 11, driver 32.0.101.9033, uses 8×16×16 matrix steps unless marked plain. Radeon 780M on Windows, driver 26.12.1, uses 16×16×16 matrix steps unless marked plain. Quadro RTX 6000 on Linux, driver 550.120. OnePlus 15 uses Adreno 840 and Hexagon v81 with direct shared memory and the default event wait. The test selects levels directly, including levels outside the playback presets.
+2027-01-01, `bench --end-to-end 100000 --at-most 5`. All inputs have 8 bits. rife.cpp is at cd8ff9c for 4:2:0 and at b243cce for RGB and 4:4:4. rife.cpp uses Vulkan unless marked CUDA. Arc 140V on Windows 11, driver 32.0.101.9033, uses 8×16×16 matrix steps unless marked plain. Radeon 780M on Windows, driver 26.12.1, uses 16×16×16 matrix steps unless marked plain. Quadro RTX 6000 on Linux, driver 550.120. OnePlus 15 uses Adreno 840 and Hexagon v81 with direct shared memory and the default event wait. The test selects levels directly, including levels outside the playback presets.
 
 The rows marked `original` use the same 1080p RGB pair and original RIFE 4.25 lite weights on the Quadro. rife.cpp uses `1080-5` with `--off all`. All engines use fp16. We tested ncnn 20261020 on Vulkan with and without Winograd, PyTorch 2.13 with `--fp16`, ONNX Runtime 1.29 with CUDA and TensorRT 10.13. We time one network call and its wait. ncnn records single-use Vulkan commands inside that call.
 
-| device | video | level | FPS | frames | seconds | mean ms | P99 ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Arc 140V | 1080p | 360-4 | 452 | 2261 | 5.00 | 2.21 | 2.28 |
-| Arc 140V | 1080p | 480-4 | 393 | 1965 | 5.00 | 2.54 | 2.61 |
-| Arc 140V | 1080p | 720-4 | 288 | 1443 | 5.00 | 3.47 | 3.54 |
-| Arc 140V | 1080p | 720-5 | 221 | 1104 | 5.00 | 4.53 | 4.61 |
-| Arc 140V | 1080p | 1080-4 | 183 | 916 | 5.00 | 5.46 | 5.78 |
-| Arc 140V | 1080p | 1080-5 | 121 | 608 | 5.00 | 8.23 | 8.66 |
-| Arc 140V | 4K | 480-4 | 208 | 1043 | 5.00 | 4.80 | 4.88 |
-| Arc 140V | 4K | 720-5 | 145 | 724 | 5.00 | 6.91 | 7.30 |
-| Arc 140V plain | 1080p | 360-4 | 348 | 1740 | 5.00 | 2.87 | 3.91 |
-| Arc 140V plain | 1080p | 480-4 | 257 | 1283 | 5.00 | 3.90 | 5.18 |
-| Arc 140V plain | 1080p | 720-4 | 152 | 761 | 5.00 | 6.57 | 8.40 |
-| Arc 140V plain | 1080p | 720-5 | 116 | 580 | 5.01 | 8.63 | 12.02 |
-| Arc 140V plain | 1080p | 1080-4 | 87 | 433 | 5.00 | 11.56 | 13.74 |
-| Arc 140V plain | 1080p | 1080-5 | 69 | 346 | 5.01 | 14.49 | 16.00 |
-| Arc 140V plain | 4K | 480-4 | 161 | 807 | 5.01 | 6.20 | 6.64 |
-| Arc 140V plain | 4K | 720-5 | 94 | 470 | 5.00 | 10.65 | 12.02 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 360-4 | 349 | 1745 | 5.00 | 2.87 | 3.23 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 480-4 | 309 | 1544 | 5.00 | 3.24 | 3.63 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 720-4 | 246 | 1230 | 5.00 | 4.07 | 4.45 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 720-5 | 194 | 969 | 5.00 | 5.16 | 5.61 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 1080-4 | 174 | 869 | 5.01 | 5.76 | 6.18 |
-| Snapdragon 8 Elite Gen 5 | 1080p | 1080-5 | 125 | 628 | 5.01 | 7.97 | 8.10 |
-| Snapdragon 8 Elite Gen 5 | 4K | 480-4 | 121 | 603 | 5.00 | 8.30 | 8.47 |
-| Snapdragon 8 Elite Gen 5 | 4K | 720-5 | 98 | 491 | 5.00 | 10.19 | 10.43 |
-| Quadro RTX 6000 | 1080p | 360-4 | 1250 | 6251 | 5.00 | 0.80 | 0.95 |
-| Quadro RTX 6000 | 1080p | 480-4 | 1140 | 5698 | 5.00 | 0.88 | 1.03 |
-| Quadro RTX 6000 | 1080p | 720-4 | 995 | 4975 | 5.00 | 1.00 | 1.17 |
-| Quadro RTX 6000 | 1080p | 720-5 | 735 | 3678 | 5.00 | 1.36 | 1.45 |
-| Quadro RTX 6000 | 1080p | 1080-4 | 682 | 3411 | 5.00 | 1.47 | 1.53 |
-| Quadro RTX 6000 | 1080p | 1080-5 | 498 | 2491 | 5.00 | 2.01 | 2.11 |
-| Quadro RTX 6000 | 4K | 480-4 | 549 | 2745 | 5.00 | 1.82 | 1.90 |
-| Quadro RTX 6000 | 4K | 720-5 | 439 | 2196 | 5.00 | 2.28 | 2.38 |
-| Quadro RTX 6000 | 1080p | original | 436 | 2181 | 5.00 | 2.29 | 2.41 |
-| Quadro RTX 6000 CUDA | 1080p | 360-4 | 1553 | 7768 | 5.00 | 0.64 | 0.67 |
-| Quadro RTX 6000 CUDA | 1080p | 480-4 | 1364 | 6822 | 5.00 | 0.73 | 0.76 |
-| Quadro RTX 6000 CUDA | 1080p | 720-4 | 1159 | 5794 | 5.00 | 0.86 | 0.89 |
-| Quadro RTX 6000 CUDA | 1080p | 720-5 | 879 | 4394 | 5.00 | 1.14 | 1.17 |
-| Quadro RTX 6000 CUDA | 1080p | 1080-4 | 808 | 4039 | 5.00 | 1.24 | 1.33 |
-| Quadro RTX 6000 CUDA | 1080p | 1080-5 | 524 | 2621 | 5.00 | 1.91 | 2.02 |
-| Quadro RTX 6000 CUDA | 4K | 480-4 | 600 | 3001 | 5.00 | 1.67 | 1.72 |
-| Quadro RTX 6000 CUDA | 4K | 720-5 | 475 | 2376 | 5.00 | 2.10 | 2.16 |
-| Quadro RTX 6000 CUDA | 1080p | original | 451 | 2255 | 5.00 | 2.22 | 2.27 |
-| Quadro RTX 6000 plain | 1080p | 360-4 | 1137 | 5685 | 5.00 | 0.88 | 0.91 |
-| Quadro RTX 6000 plain | 1080p | 480-4 | 996 | 4982 | 5.00 | 1.00 | 1.03 |
-| Quadro RTX 6000 plain | 1080p | 720-4 | 692 | 3459 | 5.00 | 1.45 | 1.51 |
-| Quadro RTX 6000 plain | 1080p | 720-5 | 506 | 2533 | 5.00 | 1.97 | 2.04 |
-| Quadro RTX 6000 plain | 1080p | 1080-4 | 425 | 2123 | 5.00 | 2.36 | 2.45 |
-| Quadro RTX 6000 plain | 1080p | 1080-5 | 294 | 1470 | 5.00 | 3.40 | 3.50 |
-| Quadro RTX 6000 plain | 4K | 480-4 | 484 | 2419 | 5.00 | 2.07 | 2.13 |
-| Quadro RTX 6000 plain | 4K | 720-5 | 343 | 1716 | 5.00 | 2.91 | 2.99 |
-| Quadro RTX 6000 plain | 1080p | original | 237 | 1188 | 5.00 | 4.21 | 4.31 |
-| PyTorch | 1080p | original | 62 | 311 | 5.01 | 16.10 | 18.53 |
-| ONNX Runtime | 1080p | original | 67 | 334 | 5.01 | 15.00 | 15.08 |
-| ncnn | 1080p | original | 51 | 258 | 5.01 | 19.43 | 20.49 |
-| ncnn, no Winograd | 1080p | original | 60 | 299 | 5.01 | 16.76 | 18.23 |
-| TensorRT | 1080p | original | 150 | 752 | 5.00 | 6.65 | 6.69 |
-| Radeon 780M | 1080p | 360-4 | 346 | 1729 | 5.00 | 2.89 | 4.34 |
-| Radeon 780M | 1080p | 480-4 | 303 | 1514 | 5.00 | 3.30 | 4.82 |
-| Radeon 780M | 1080p | 720-4 | 233 | 1165 | 5.00 | 4.29 | 5.66 |
-| Radeon 780M | 1080p | 720-5 | 152 | 761 | 5.00 | 6.57 | 10.31 |
-| Radeon 780M | 1080p | 1080-4 | 146 | 733 | 5.00 | 6.83 | 8.27 |
-| Radeon 780M | 1080p | 1080-5 | 86 | 428 | 5.00 | 11.69 | 20.96 |
-| Radeon 780M | 4K | 480-4 | 113 | 566 | 5.00 | 8.84 | 19.85 |
-| Radeon 780M | 4K | 720-5 | 86 | 429 | 5.00 | 11.66 | 13.88 |
-| Radeon 780M plain | 1080p | 360-4 | 307 | 1535 | 5.00 | 3.26 | 4.54 |
-| Radeon 780M plain | 1080p | 480-4 | 258 | 1291 | 5.00 | 3.87 | 5.28 |
-| Radeon 780M plain | 1080p | 720-4 | 174 | 872 | 5.00 | 5.74 | 9.62 |
-| Radeon 780M plain | 1080p | 720-5 | 121 | 606 | 5.01 | 8.26 | 13.50 |
-| Radeon 780M plain | 1080p | 1080-4 | 101 | 505 | 5.01 | 9.91 | 17.19 |
-| Radeon 780M plain | 1080p | 1080-5 | 63 | 316 | 5.01 | 15.85 | 20.05 |
-| Radeon 780M plain | 4K | 480-4 | 104 | 522 | 5.00 | 9.59 | 11.17 |
-| Radeon 780M plain | 4K | 720-5 | 72 | 360 | 5.00 | 13.90 | 26.07 |
+| device | video | format | level | FPS | frames | seconds | mean ms | P99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Arc 140V | 1080p | 4:2:0 | 360-4 | 502 | 2510 | 5.00 | 1.99 | 2.06 |
+| Arc 140V | 1080p | 4:2:0 | 480-4 | 421 | 2104 | 5.00 | 2.38 | 2.44 |
+| Arc 140V | 1080p | 4:2:0 | 720-4 | 313 | 1566 | 5.00 | 3.19 | 3.25 |
+| Arc 140V | 1080p | 4:2:0 | 720-5 | 226 | 1132 | 5.00 | 4.42 | 4.48 |
+| Arc 140V | 1080p | 4:2:0 | 1080-4 | 183 | 914 | 5.00 | 5.47 | 5.79 |
+| Arc 140V | 1080p | 4:2:0 | 1080-5 | 120 | 603 | 5.01 | 8.30 | 8.69 |
+| Arc 140V | 4K | 4:2:0 | 480-4 | 243 | 1215 | 5.00 | 4.12 | 4.18 |
+| Arc 140V | 4K | 4:2:0 | 720-5 | 159 | 796 | 5.00 | 6.29 | 6.70 |
+| Arc 140V plain | 1080p | 4:2:0 | 360-4 | 266 | 1333 | 5.00 | 3.75 | 3.92 |
+| Arc 140V plain | 1080p | 4:2:0 | 480-4 | 213 | 1066 | 5.00 | 4.69 | 4.96 |
+| Arc 140V plain | 1080p | 4:2:0 | 720-4 | 147 | 733 | 5.00 | 6.82 | 8.52 |
+| Arc 140V plain | 1080p | 4:2:0 | 720-5 | 118 | 592 | 5.00 | 8.45 | 9.66 |
+| Arc 140V plain | 1080p | 4:2:0 | 1080-4 | 87 | 434 | 5.00 | 11.52 | 14.04 |
+| Arc 140V plain | 1080p | 4:2:0 | 1080-5 | 69 | 344 | 5.00 | 14.54 | 16.09 |
+| Arc 140V plain | 4K | 4:2:0 | 480-4 | 165 | 823 | 5.00 | 6.08 | 6.59 |
+| Arc 140V plain | 4K | 4:2:0 | 720-5 | 95 | 475 | 5.01 | 10.54 | 11.95 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 4:2:0 | 360-4 | 458 | 2288 | 5.00 | 2.19 | 2.55 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 4:2:0 | 480-4 | 391 | 1955 | 5.00 | 2.56 | 2.95 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 4:2:0 | 720-4 | 293 | 1467 | 5.00 | 3.41 | 3.82 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 4:2:0 | 720-5 | 224 | 1119 | 5.00 | 4.47 | 4.84 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 4:2:0 | 1080-4 | 197 | 983 | 5.00 | 5.09 | 5.42 |
+| Snapdragon 8 Elite Gen 5 | 1080p | 4:2:0 | 1080-5 | 134 | 671 | 5.00 | 7.45 | 7.80 |
+| Snapdragon 8 Elite Gen 5 | 4K | 4:2:0 | 480-4 | 181 | 904 | 5.00 | 5.53 | 5.71 |
+| Snapdragon 8 Elite Gen 5 | 4K | 4:2:0 | 720-5 | 135 | 675 | 5.00 | 7.41 | 7.62 |
+| Quadro RTX 6000 | 1080p | 4:2:0 | 360-4 | 1762 | 8811 | 5.00 | 0.57 | 0.62 |
+| Quadro RTX 6000 | 1080p | 4:2:0 | 480-4 | 1538 | 7690 | 5.00 | 0.65 | 0.68 |
+| Quadro RTX 6000 | 1080p | 4:2:0 | 720-4 | 1234 | 6169 | 5.00 | 0.81 | 0.84 |
+| Quadro RTX 6000 | 1080p | 4:2:0 | 720-5 | 931 | 4653 | 5.00 | 1.07 | 1.11 |
+| Quadro RTX 6000 | 1080p | 4:2:0 | 1080-4 | 833 | 4168 | 5.00 | 1.20 | 1.35 |
+| Quadro RTX 6000 | 1080p | 4:2:0 | 1080-5 | 548 | 2739 | 5.00 | 1.83 | 1.88 |
+| Quadro RTX 6000 | 4K | 4:2:0 | 480-4 | 857 | 4287 | 5.00 | 1.17 | 1.37 |
+| Quadro RTX 6000 | 4K | 4:2:0 | 720-5 | 579 | 2897 | 5.00 | 1.73 | 1.77 |
+| Quadro RTX 6000 | 1080p | RGB | original | 436 | 2181 | 5.00 | 2.29 | 2.41 |
+| Quadro RTX 6000 CUDA | 1080p | 4:2:0 | 360-4 | 1864 | 9321 | 5.00 | 0.54 | 0.55 |
+| Quadro RTX 6000 CUDA | 1080p | 4:2:0 | 480-4 | 1607 | 8037 | 5.00 | 0.62 | 0.64 |
+| Quadro RTX 6000 CUDA | 1080p | 4:2:0 | 720-4 | 1339 | 6698 | 5.00 | 0.75 | 0.76 |
+| Quadro RTX 6000 CUDA | 1080p | 4:2:0 | 720-5 | 978 | 4890 | 5.00 | 1.02 | 1.05 |
+| Quadro RTX 6000 CUDA | 1080p | 4:2:0 | 1080-4 | 900 | 4501 | 5.00 | 1.11 | 1.13 |
+| Quadro RTX 6000 CUDA | 1080p | 4:2:0 | 1080-5 | 551 | 2757 | 5.00 | 1.81 | 1.89 |
+| Quadro RTX 6000 CUDA | 4K | 4:2:0 | 480-4 | 886 | 4431 | 5.00 | 1.13 | 1.15 |
+| Quadro RTX 6000 CUDA | 4K | 4:2:0 | 720-5 | 606 | 3029 | 5.00 | 1.65 | 1.70 |
+| Quadro RTX 6000 CUDA | 1080p | RGB | original | 451 | 2255 | 5.00 | 2.22 | 2.27 |
+| Quadro RTX 6000 plain | 1080p | 4:2:0 | 360-4 | 1386 | 6931 | 5.00 | 0.72 | 0.75 |
+| Quadro RTX 6000 plain | 1080p | 4:2:0 | 480-4 | 1176 | 5882 | 5.00 | 0.85 | 0.89 |
+| Quadro RTX 6000 plain | 1080p | 4:2:0 | 720-4 | 810 | 4052 | 5.00 | 1.23 | 1.38 |
+| Quadro RTX 6000 plain | 1080p | 4:2:0 | 720-5 | 562 | 2811 | 5.00 | 1.78 | 1.83 |
+| Quadro RTX 6000 plain | 1080p | 4:2:0 | 1080-4 | 449 | 2247 | 5.00 | 2.23 | 2.31 |
+| Quadro RTX 6000 plain | 1080p | 4:2:0 | 1080-5 | 311 | 1554 | 5.00 | 3.22 | 3.28 |
+| Quadro RTX 6000 plain | 4K | 4:2:0 | 480-4 | 730 | 3651 | 5.00 | 1.37 | 1.41 |
+| Quadro RTX 6000 plain | 4K | 4:2:0 | 720-5 | 434 | 2171 | 5.00 | 2.30 | 2.35 |
+| Quadro RTX 6000 plain | 1080p | RGB | original | 237 | 1188 | 5.00 | 4.21 | 4.31 |
+| PyTorch | 1080p | RGB | original | 62 | 311 | 5.01 | 16.10 | 18.53 |
+| ONNX Runtime | 1080p | RGB | original | 67 | 334 | 5.01 | 15.00 | 15.08 |
+| ncnn | 1080p | RGB | original | 51 | 258 | 5.01 | 19.43 | 20.49 |
+| ncnn, no Winograd | 1080p | RGB | original | 60 | 299 | 5.01 | 16.76 | 18.23 |
+| TensorRT | 1080p | RGB | original | 150 | 752 | 5.00 | 6.65 | 6.69 |
+| Radeon 780M | 1080p | 4:4:4 | 360-4 | 346 | 1729 | 5.00 | 2.89 | 4.34 |
+| Radeon 780M | 1080p | 4:4:4 | 480-4 | 303 | 1514 | 5.00 | 3.30 | 4.82 |
+| Radeon 780M | 1080p | 4:4:4 | 720-4 | 233 | 1165 | 5.00 | 4.29 | 5.66 |
+| Radeon 780M | 1080p | 4:4:4 | 720-5 | 152 | 761 | 5.00 | 6.57 | 10.31 |
+| Radeon 780M | 1080p | 4:4:4 | 1080-4 | 146 | 733 | 5.00 | 6.83 | 8.27 |
+| Radeon 780M | 1080p | 4:4:4 | 1080-5 | 86 | 428 | 5.00 | 11.69 | 20.96 |
+| Radeon 780M | 4K | 4:4:4 | 480-4 | 113 | 566 | 5.00 | 8.84 | 19.85 |
+| Radeon 780M | 4K | 4:4:4 | 720-5 | 86 | 429 | 5.00 | 11.66 | 13.88 |
+| Radeon 780M plain | 1080p | 4:4:4 | 360-4 | 307 | 1535 | 5.00 | 3.26 | 4.54 |
+| Radeon 780M plain | 1080p | 4:4:4 | 480-4 | 258 | 1291 | 5.00 | 3.87 | 5.28 |
+| Radeon 780M plain | 1080p | 4:4:4 | 720-4 | 174 | 872 | 5.00 | 5.74 | 9.62 |
+| Radeon 780M plain | 1080p | 4:4:4 | 720-5 | 121 | 606 | 5.01 | 8.26 | 13.50 |
+| Radeon 780M plain | 1080p | 4:4:4 | 1080-4 | 101 | 505 | 5.01 | 9.91 | 17.19 |
+| Radeon 780M plain | 1080p | 4:4:4 | 1080-5 | 63 | 316 | 5.01 | 15.85 | 20.05 |
+| Radeon 780M plain | 4K | 4:4:4 | 480-4 | 104 | 522 | 5.00 | 9.59 | 11.17 |
+| Radeon 780M plain | 4K | 4:4:4 | 720-5 | 72 | 360 | 5.00 | 13.90 | 26.07 |
 
 ## Earlier measurements (ms)
 
