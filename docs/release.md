@@ -132,7 +132,7 @@ for url in $(jq -r '.list | fromjson | .engines[].packages[].url' updates/engine
   tag=$(basename "$(dirname "$url")")
   gh release download "$tag" -p "$(basename "$url")" --dir "releases/$tag"
 done
-kit=$(gh release view -R playeriv65/rife-kit --json tagName --jq .tagName)
+kit=$(gh release list -R playeriv65/rife-kit --exclude-drafts -L 1 --json tagName --jq '.[0].tagName')   # `view` would skip a test version
 gh release download "$kit" -R playeriv65/rife-kit --dir "releases/kit-$kit"
 node site/build.mjs releases out                       # all of it; a server may give out this folder as it is
 site/publish.sh out server:/srv/rifecpp                # `server`: a name that ssh knows
