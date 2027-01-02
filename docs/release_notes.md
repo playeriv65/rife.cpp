@@ -31,6 +31,7 @@ The files for macOS are not notarised by Apple. What `pip`, or `curl` and `tar` 
 **Fixed**
 
 - On Windows, Intel's driver no longer crashes at the first start, while it compiles the kernels.
+- The CUDA engine opens on a GeForce RTX 3070 Ti with Windows. 0.2.3 stopped there with `device kernel image is invalid`.
 - On Android, closing the library now returns unused memory to the system.
 
 **When you update**
@@ -64,6 +65,7 @@ macOS 的文件没有经过 Apple 公证。用 `pip`，或在终端里用 `curl`
 **修复**
 
 - Windows 上首次启动编译内核时，Intel 显卡驱动可能崩溃，现已修复。
+- CUDA 引擎在 Windows 的 GeForce RTX 3070 Ti 上能打开了。0.2.3 会报 `device kernel image is invalid`。
 - Android 上关闭库时会把闲置内存还给系统。
 
 **更新时注意**

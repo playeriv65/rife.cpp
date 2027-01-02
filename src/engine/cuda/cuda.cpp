@@ -399,9 +399,10 @@ Launch Vulkan::launch(const Kernel& kernel, const std::string& role, const std::
       const CudaKernel::Slot& to = k.slots[i];
       if (!to.bytes) continue;
       const Address v = value(binds[i]);
-      if (binds[i].type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) {  // its content goes along with every launch
-        CHECK(MemcpyAsync(reinterpret_cast<uintptr_t>(p->parameters.data() + to.at), v, to.bytes, cuda_->stream));
-        CHECK(StreamSynchronize(cuda_->stream));
+      if (binds[i].type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) {  // weights, in constant memory that belongs to this kernel
+        Address weights = 0;
+        CHECK(ModuleGetGlobal(&weights, nullptr, cuda_->module, (name + "_weights").c_str()));
+        CHECK(MemcpyAsync(weights, v, to.bytes, cuda_->stream));
       } else {
         put(to.at, &v, sizeof(v));
       }

@@ -85,6 +85,7 @@ struct Copy {  // of a rectangle
   X(CtxPopCurrent, "cuCtxPopCurrent_v2", (Context* context)) \
   X(ModuleLoadData, "cuModuleLoadData", (Module* module, const void* image)) \
   X(ModuleUnload, "cuModuleUnload", (Module module)) \
+  X(ModuleGetGlobal, "cuModuleGetGlobal_v2", (Address* address, size_t* bytes, Module module, const char* name)) \
   X(ModuleGetFunction, "cuModuleGetFunction", (Function* function, Module module, const char* name)) \
   X(MemAlloc, "cuMemAlloc_v2", (Address* address, size_t bytes)) \
   X(MemFree, "cuMemFree_v2", (Address address)) \

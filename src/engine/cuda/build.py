@@ -15,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 SHADERS = HERE.parent / 'shaders'
 # The first of a generation: its code runs on all others with the same first digits. Turing; Ampere, Ada; Hopper; Blackwell
 GENERATIONS = ('75', '80', '90', '120')
+# Bytes of parameters. Windows with a GeForce RTX 3070 Ti and driver 576.80 refuses the whole file (200) if one kernel has 8192; 4112 still load
+MOST = 4096
 
 
 def run(*command):
@@ -42,6 +44,18 @@ def translated(slangc, words, known, out):
     text = code.read_text()
     for p in about['parameters']:
         at, size = p['binding']['offset'], p['binding']['size']
+        if p['type']['kind'] == 'struct' and p['name'] == 'k':  # weights: in constant memory of the module, see MOST
+            assert p is about['parameters'][-1], name
+            slots[where['k']['index']] = (-1, size)
+            text, n = re.subn(
+                r'^(struct (?:alignas\(16\) )?GlobalParams_0\n\{[^}]*?)    (\w+) k_0;\n',
+                rf'extern "C" __constant__ \2 {name}_weights;\n\1',
+                text,
+                flags=re.M,
+            )
+            assert n == 1, name
+            text = text.replace('globalParams_0->k_0', f'{name}_weights')
+            continue
         end = max(end, at + size)
         kind, index = where[p['name']]['kind'], where[p['name']].get('index', 0)
         if kind == 'pushConstantBuffer':
@@ -53,6 +67,7 @@ def translated(slangc, words, known, out):
         else:
             slots[index] = (at, size)
     end = (end + 15) // 16 * 16
+    assert end <= MOST, f'{name}: {end} bytes of parameters'
     lanes_are = -1
     sized = re.search(r'\[numthreads\((\w+), 1, 1\)\]', source.read_text())
     if sized and (constant := re.search(rf'^GROUP_CONSTANT\((\d+), {sized[1]},', source.read_text(), re.M)):

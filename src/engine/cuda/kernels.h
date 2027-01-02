@@ -13,7 +13,7 @@ struct CudaKernel {
   int args;                    // byte of the arguments (../shaders/args.h)
   std::vector<int> constants;  // bytes of the specialization constants 0, 1, ...; -1: the kernel has none with this number
   struct Slot {
-    int at, bytes;
+    int at, bytes;  // at -1: weights, in the constant memory `<name>_weights`
   };
   std::vector<Slot> slots;  // of the bindings 0, 1, ...; no bytes: the kernel has none with this number
 };

@@ -5,6 +5,7 @@ Where rife.cpp has computed pictures. On phones, “Vulkan” means the GPU alon
 | kind | chip (device) | system | what works | version or commit | date | extra power, 1080p from 24 to 60 | limits |
 |---|---|---|---|---|---|---:|---|
 | NVIDIA | RTX PRO 6000 Blackwell Server Edition | Linux | Vulkan, CUDA | 42eebae | 2026-12-30 | | |
+| NVIDIA | GeForce RTX 3070 Ti Laptop | Windows 11 | Vulkan, CUDA | 0.2.4 (not released) | 2027-01-02 | | |
 | NVIDIA | Quadro RTX 6000 | Linux | Vulkan, CUDA | 0.2.3 | 2026-12-30 | 8.5 W | |
 | NVIDIA | Quadro RTX 6000 | Linux (Wine 11.23) | Vulkan | — | 2026-12-30 | | |
 | NVIDIA | Quadro RTX 6000 | Linux | WebGPU | — | 2026-12-28 | | |
