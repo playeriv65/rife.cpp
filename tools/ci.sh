@@ -1,5 +1,5 @@
 #!/bin/bash
-# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | sanitize | engine | arm | windows | lint | web | browser | site
+# The checks of the workflows, one place for GitHub and for a computer of one's own: tools/ci.sh build [target ...] | test | sanitize | engine | arm | windows | lint | web | browser
 # RIFE_JOBS: processes at a time. RIFE_BUILD: the build folder, which the tests read too. The caller brings the tools, as the workflows do.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -89,17 +89,6 @@ END
     ;;
   browser) # what every engine computes, in Chrome (RIFE_CHROME) on the processor, after `web`
     uv run pytest -q -ra -m engine --durations=6 tests/test_web.py -k every_case
-    ;;
-  site) # the product page, with packages that are empty; Node 22.23 or later. All of the site: site/build.mjs
-    files=$(mktemp -d) && mkdir "$files/kit-v0.0.0"
-    export RIFE_KIT_NOTES=$files.md
-    printf '## What changed\n\nNothing.\n\n---\n\n## 变化\n\n没有。\n' > "$RIFE_KIT_NOTES"
-    for end in setup.exe portable.zip; do echo > "$files/kit-v0.0.0/RIFE-Kit-0.0.0-windows-x64-$end"; done
-    cd site
-    npm ci
-    npm run check
-    RIFE_FILES=$files npm run build
-    RIFE_FILES=$(mktemp -d) npm run build # as before the first release of RIFE Kit
     ;;
   *)
     echo "ci.sh: no part $1" >&2

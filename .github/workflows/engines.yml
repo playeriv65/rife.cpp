@@ -72,4 +72,4 @@ jobs:
           git add updates/engines.json
           git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -qm "Engines for RIFE Kit: $STEP $VERSION" && git push -q
-          echo "RIFE Kit finds it on GitHub now, and on the site after the workflow \`site\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "RIFE Kit finds it on GitHub now, and on the site once that is published" >> "$GITHUB_STEP_SUMMARY"

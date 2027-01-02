@@ -11,7 +11,6 @@ import speed_pictures
 FOR_OTHERS = (
     'README*.md', 'python/README.md', 'dart/README.md',
     'swift/README.md', 'android/README.md', 'android/media3/README.md', 'web/npm/README.md', 'docs/release_notes.md',
-    'site/src/pages/**/mpv-lazy.md', 'site/src/texts.ts',
 )  # fmt: skip
 UNITS = {'FPS': 'FPS', 'ms': 'ms', '毫秒': 'ms', 'MB': 'MB', 'W': 'W', 's': 's', '秒': 's'}
 FIGURE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)[ \u00a0]?(FPS|ms|毫秒|MB|W|s|秒)(?![A-Za-z])')

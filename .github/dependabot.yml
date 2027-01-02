@@ -13,7 +13,3 @@ updates:
     directory: /web
     patterns: ['*']
     multi-ecosystem-group: monthly
-  - package-ecosystem: npm
-    directory: /site
-    patterns: ['*']
-    multi-ecosystem-group: monthly

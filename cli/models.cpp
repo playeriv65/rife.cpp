@@ -29,7 +29,7 @@ extern const char* const kCatalog;  // models/models.json as it was when this pr
 namespace {
 
 // Catalogs, asked in turn: the site, then the main branch. Programs that are installed see the models that came later. The entries name files of releases on
-// GitHub; the site has copies of them beside its catalog, in folders named like the releases (site/build.mjs)
+// GitHub; the site has copies of them beside its catalog, in folders named like the releases (build.mjs of rife-site)
 const char* const kAddresses = "https://rifecpp.playeriv65.com/files/models.json https://raw.githubusercontent.com/playeriv65/rife.cpp/main/models/models.json";
 constexpr int kPatience = 5, kLastPatience = 30;  // seconds without an answer, before the next address is asked and before it fails
 constexpr int kSchema = 1;                        // of the catalog. More fields do not change it

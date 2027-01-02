@@ -9,7 +9,7 @@
 3. `python tools/catalog.py models-<date> models/rife-<name>-<date>.gguf`. For a file that older versions cannot run add `--program <version>`: they show it as needing a newer one. In a new entry write name, tags, publisher and
    descriptions by hand; read those of an old one again.
 4. Commit and push to main. GitHub serves the new list within minutes. Try it: `rife model.list which=all`, `rife model.download model=rife-<name>`.
-5. Start the workflow `site`, which copies file and list to the site.
+5. Build and publish [rife-site](https://github.com/playeriv65/rife-site#build-and-publish), which copies file and list.
 
 The engine release includes `DEFAULT_MODEL` of `tools/package.py` under its catalog filename, with a line in `sha256sum.txt`. The desktop program and Python wheels also carry the weights. The C library takes the path of a separate file. Fields of the catalog may be added; `schema` rises only when older programs would read it wrongly, and those keep to the copy
 that they brought along.
@@ -30,7 +30,7 @@ The desktop and iOS archives have the version in their name. Their top-level fol
   `rife.cpp`, workflow `release.yml`, environment `pypi`. A version on PyPI can never be replaced. A run that broke off can be started again: it sends only what is missing.
 - Dart takes its libraries from a published release. Test the draft with the [local library setting](../dart/README.md#the-library). After publication run `gh release download v<version> -p sha256sum.txt`, then `python tools/package.py dart sha256sum.txt` and commit the version and hashes. Run the example in a new app without the local setting. The Dart and Flutter tests use local builds, so they miss an old download that lacks new functions such as `rife_open_sized`.
 - `rife.cpp-<version>-npm.tgz` is the package for browsers, `web/npm`. Nobody has sent it to the registry of npm yet.
-- No release publishes the site: start the workflow `site` afterwards.
+- No release publishes the site: build and publish [rife-site](https://github.com/playeriv65/rife-site#build-and-publish) afterwards.
 
 ## Where a file comes from
 
@@ -50,9 +50,9 @@ against `include/rife.h`, and because it calls the actions of [cli.md](cli.md): 
 
 The private key, Ed25519, is the secret `ENGINES_KEY` of the environment `engines`, which only `main` may use; GitHub never shows it again and there is no copy. The public key is the variable `RIFE_ENGINE_KEY` of rife-kit. A new pair: `openssl genpkey -algorithm ed25519 | gh secret set ENGINES_KEY --env engines` with the key in a shell variable, as its public half is needed too: `openssl pkey -pubout -outform DER | tail -c 32 | base64`.
 
-After a release is published and tried, start the workflow `engines` with `add` and its version; it signs the list and commits it to main. Then the workflow `site`.
+After a release is published and tried, start the workflow `engines` with `add` and its version; it signs the list and commits it to main. Then publish the site.
 
-An engine that should not have gone out: the workflow `engines` with `remove`, then `site`; nobody gets it from then on. RIFE Kit never goes back, so those who have it need a release with a higher number.
+An engine that should not have gone out: the workflow `engines` with `remove`, then publish the site; nobody gets it from then on. RIFE Kit never goes back, so those who have it need a release with a higher number.
 
 A key that is lost: a new one, and a new RIFE Kit with it; those that are out get no engines any more. A key in wrong hands: the same, and until people have installed the new RIFE Kit theirs takes what the other one signs, if it gets into our site or this repository.
 
@@ -114,50 +114,6 @@ What the owner of the repository has to do is marked **you**. Until then the wor
 
 Start the workflow with `draft`. It asks SignPath for the programs; **you** confirm in SignPath within three hours, or the run fails and can be started again. Then publish
 the draft. The configuration in `.signpath` follows SignPath's documentation and could not be tried without an account.
-
-# The site
-
-https://rifecpp.playeriv65.com is static: `/` the page of rife.cpp, which leads to RIFE Kit, `/kit/` RIFE Kit in the browser, `/files/` packages of RIFE Kit and models under the names of their releases (`kit-v...` for those of RIFE Kit). The workflow `site` needs a published RIFE Kit release with a web archive. It builds and copies the site, and runs only when somebody starts it;
-without the secrets below it says so and does nothing. The page shows the part "What changed" / "变化" of the notes of RIFE Kit. A file under `/files/` never changes and is never deleted; pages and catalog come after the files, and the pages change in one step.
-
-By hand, with Node 24 and `npm ci` in `site`:
-
-```
-for tag in $(jq -r '.models[].url | split("/")[-2]' models/models.json | sort -u); do
-  gh release download "$tag" --dir "releases/$tag"
-done
-gh release download models-20261226 --dir releases/models-20261226   # the demo, in AV1 and in H.264 for browsers without that
-for url in $(jq -r '.list | fromjson | .engines[].packages[].url' updates/engines.json); do
-  tag=$(basename "$(dirname "$url")")
-  gh release download "$tag" -p "$(basename "$url")" --dir "releases/$tag"
-done
-kit=$(gh release list -R playeriv65/rife-kit --exclude-drafts -L 1 --json tagName --jq '.[0].tagName')   # `view` would skip a test version
-gh release download "$kit" -R playeriv65/rife-kit --dir "releases/kit-$kit"
-node site/build.mjs releases out                       # all of it; a server may give out this folder as it is
-site/publish.sh out server:/srv/rifecpp                # `server`: a name that ssh knows
-```
-
-Back to an earlier version, on the server: `ls /srv/rifecpp/versions`, then `ln -sfn versions/<time> /srv/rifecpp/current`. Five are kept.
-
-RIFE Kit on a site of its own: `node site/build.mjs releases out https://rifekit.playeriv65.com/`, and its part of `site/Caddyfile`; it takes its files from `/files/` of the first site, which allows that (CORS).
-
-## The server (**you**, once)
-
-1. A DNS record for the name, ports 80 and 443 open, rsync 3.2.3 or later (it brings `rrsync`; Debian 12: `/usr/bin/rrsync`), and Caddy or nginx.
-2. A user that owns only this folder and has no password. sshd starts a forced command with the user's shell, so it needs one, but no key opens it:
-
-   ```
-   sudo useradd --system --create-home --shell /bin/sh rifesite
-   sudo install -d -o rifesite -g rifesite -m 755 /srv/rifecpp
-   ```
-3. A key for GitHub, made on your computer: `ssh-keygen -t ed25519 -N '' -C site -f site_key`. Its public half goes into `/home/rifesite/.ssh/authorized_keys` (folder 700, file 600, both of rifesite), limited to rsync in this folder:
-
-   ```
-   restrict,command="/usr/bin/rrsync /srv/rifecpp" ssh-ed25519 AAAA... site
-   ```
-4. `site/Caddyfile` or `site/nginx.conf`, then reload the web server.
-5. On GitHub (Settings, Secrets and variables, Actions) the secrets `SITE_HOST`, `SITE_USER` (rifesite), `SITE_KEY` (the file `site_key`, then delete it), `SITE_HOST_KEY` (type and key, the first two words of `/etc/ssh/ssh_host_ed25519_key.pub` on the server) and, if it is not 22, `SITE_PORT`.
-6. Start the workflow `site`.
 
 # Reports
 
