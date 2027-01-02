@@ -8,8 +8,8 @@ let engine: Target =
     .binaryTarget(name: "CRife", path: path)
   } else {
     .binaryTarget(
-      name: "CRife", url: "https://github.com/playeriv65/rife.cpp/releases/download/swift-20261231/CRife.xcframework.zip",
-      checksum: "0b2b9ffadafec17674618bd8aafa5caf71a6a7a71a35a15d5e2ba17daf613cfb")
+      name: "CRife", url: "https://github.com/playeriv65/rife.cpp/releases/download/swift-20270102/CRife.xcframework.zip",
+      checksum: "c4e12d5e4e43a66fa9c0cbb29af14a71543e6e7bdadd468d8ce3ef3285540028")
   }
 
 let package = Package(
