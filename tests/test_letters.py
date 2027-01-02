@@ -9,7 +9,9 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
-from conftest import LAVAPIPE, run
+from conftest import ABOUT, LAVAPIPE, random_state, run
+from convert import layers
+from convert import write as write_model
 from test_program import FFMPEG, ffprobe, program, pytestmark  # noqa: F401
 
 W, H, N = 160, 90, 5
@@ -145,7 +147,11 @@ def test_help_and_version(program):  # noqa: F811
 
 def test_what_only_the_other_program_can_do(rife, folder):
     assert 'rife-4.25-lite-enhanced' in rife('-i', 'in', '-o', 'a', '-m', 'models/rife-v4.6/')[0]
-    assert rife('-i', 'in', '-o', 'b', '-m', 'models/rife-v4.25-lite', '-j', '1:2,2:2', '-u') == []
+    assert rife('-i', 'in', '-o', 'b', '-m', 'models/rife-v4.25-lite', '-j', '1:2,2:2') == []
+    # -u asks for 1080 lines and all 5 blocks of the released models
+    five = folder / 'five.gguf'
+    write_model(five, layers(random_state((32, 16, 16, 16, 16), 2)), 'five', [16, 8, 4, 2, 1], levels=[(0, 4)], **ABOUT)
+    assert rife('-i', 'in', '-o', 'u', '-m', five, '-u') == []
     assert len(rife('-i', 'in', '-o', 'c', '-xz', '-g', '0,1')) == 2
 
 

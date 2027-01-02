@@ -246,7 +246,7 @@ typedef struct rife_wish {
 // Without a network only whether the name is one: level 0 if so.
 // "smooth", "balanced" or "quality": what docs/levels.md says for this size of video, and faster ones while a film plays and the GPU does not keep up.
 // "max-720-5": the same from this level down, for programs that have timed the GPU. "720-5": this one and no other; if this size of video does not have it, the
-// best one that is no larger
+// best one that is no larger. One with more blocks than the model of r has is none
 RIFE_API rife_wish rife_find_level(const rife* r, const char* name);
 // What it computes with, as rife_gpu_kernels says it: slower ones where the fastest failed the check. With the DSP of a Snapdragon beside the GPU
 // "matrix 64x64x16 + Hexagon v81 1f3a5c7e", until that stops: then the GPU goes on alone (docs/hexagon.md)

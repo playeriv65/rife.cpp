@@ -739,6 +739,7 @@ PFN_vkVoidFunction Vulkan::function(const char* name) const {
 void Vulkan::destroy() {
   compiler_.reset();
   if (layout_changed_) save_cache();
+  if (dev && hung_) dev = VK_NULL_HANDLE;  // what it may still use cannot be freed: the device and its memory stay until the process ends
   if (dev) {
     if (DeviceWaitIdle) idle();
     // every function below was found, or nothing of its kind was made
@@ -1689,16 +1690,22 @@ void Vulkan::send(Lane lane, VkCommandBuffer c, const std::vector<VkSemaphore>& 
   if (result != VK_SUCCESS) failed(result, "starting work on the GPU");
 }
 
+VkResult Vulkan::wait_for_device() const {
+  while (lacks("signal")) std::this_thread::sleep_for(std::chrono::seconds(1));  // tests: a GPU that hangs
+  return DeviceWaitIdle(dev);
+}
+
 VkResult Vulkan::idle() const {
   const std::lock_guard<std::mutex> lock(queue_mutex_);
-  return DeviceWaitIdle(dev);
+  return hung_ ? VK_TIMEOUT : wait_for_device();
 }
 
 // With queue_mutex_. Earlier submissions may still use the job even when the one with its fence failed.
 // No further work can rely on the state of the binary semaphores or the contents of the slots.
 void Vulkan::failed(VkResult result, const char* what) const {
   failed_ = true;
-  DeviceWaitIdle(dev);
+  if (result == VK_TIMEOUT) hung_ = true;
+  if (!hung_) wait_for_device();
   check(result, what);
 }
 
@@ -1752,7 +1759,7 @@ void Vulkan::send_setup() {
 
 void Vulkan::wait(VkFence done) const {
   constexpr uint64_t kMinute = 60'000'000'000;
-  const VkResult waited = WaitForFences(dev, 1, &done, VK_TRUE, 10 * kMinute);
+  const VkResult waited = hung_ || lacks("signal") ? VK_TIMEOUT : WaitForFences(dev, 1, &done, VK_TRUE, 10 * kMinute);
   const VkResult result = waited == VK_SUCCESS ? ResetFences(dev, 1, &done) : waited;
   if (result != VK_SUCCESS) {
     const std::lock_guard<std::mutex> lock(queue_mutex_);

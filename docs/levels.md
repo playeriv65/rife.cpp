@@ -3,7 +3,7 @@
 A level is the size of the picture that the network sees together with how many of its blocks run. Which ones are worth having was measured on 2026-12-22 with the first weights of `rife-4.25-lite-enhanced`, the
 correction of the flow and the B-spline output, on 13 sets of videos. A level is taken by itself only if no other one is as good for less work. It is written as lines and the number of blocks: `720-5`, `1080-5`.
 As input, `full-5` asks for the whole picture at any size. The name you get back uses the shorter side of the frame in pixels, before padding.
-It is `1080-5` for 1920 x 1080 or 1080 x 1920, `800-5` for 1920 x 800 and `2160-5` for 3840 x 2160.
+It is `1080-5` for 1920 x 1080 or 1080 x 1920, `800-5` for 1920 x 800 and `2160-5` for 3840 x 2160. A level with more blocks than the model has is refused.
 
 | frames | levels, fastest first (lines of the network's picture - blocks that run) | input for the whole picture, taken only when named |
 |---|---|---|

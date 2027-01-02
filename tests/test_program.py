@@ -591,6 +591,15 @@ def test_levels(rife, clips, program, tmp_path):
             output = tmp_path / f'{level}.mkv'
             rife('video.interpolate', input=clips / 'film.mkv', output=output, model='rife-five', level=level)
             used[level] = int(re.findall(r'level (\d)', (tmp_path / 'log').read_text())[-1])
+        refused = rife(
+            'video.interpolate',
+            input=clips / 'film.mkv',
+            output=tmp_path / 'no.mkv',
+            model='rife-five',
+            level='480-9',
+            status=2,
+        )
+        assert refused['code'] == 'bad_argument' and 'has 2 blocks' in refused['message']
     finally:
         path.unlink()
     names = [f'{lines or 1080}-{block + 1}' for lines, block in places[0][1]]

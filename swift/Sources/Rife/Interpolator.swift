@@ -142,8 +142,14 @@ final class Network: @unchecked Sendable {  // rife.h: its functions may be call
       }
     }
     guard let opened else { throw RifeError.last }
+    let found = rife_find_level(opened, level.name).level
+    guard found >= 0 else {  // more blocks than the model has
+      let error = RifeError.last
+      rife_close(opened)
+      throw error
+    }
     handle = opened
-    self.level = rife_find_level(opened, level.name).level
+    self.level = found
     self.format = format
   }
   deinit { rife_close(handle) }

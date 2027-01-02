@@ -53,8 +53,11 @@ inline std::pair<int, int> numbers_of(const std::string& text, char between, con
 
 constexpr const char* kLevelHelp = "smooth, balanced or quality, or the lines of the network's picture and how many of its blocks run, such as 720-5 or full-5";
 
-// Why `name` is no level. Up to 0.2.3 one was written with a slash and the index of the last block: such a name gets the new one
-inline std::string no_level(const std::string& name) {
+// Why `name` is no level, of a model with so many blocks (0: of no model in particular). Up to 0.2.3 one was written with a slash and the index of the last
+// block: such a name gets the new one
+inline std::string no_level(const std::string& name, int blocks = 0) {
+  if (blocks && numbers_of(name.substr(name.rfind("max-", 0) == 0 ? 4 : 0), '-', "full").second > blocks)
+    return name + " is no level of this model, which has " + std::to_string(blocks) + " blocks";
   const std::string most = name.rfind("max-", 0) == 0 ? "max-" : "";
   const auto [lines, last] = numbers_of(name.substr(most.size()), '/', "all");
   if (lines < 1 || last < 0) return "\"" + name + "\" is no level: " + kLevelHelp;
@@ -64,7 +67,8 @@ inline std::string no_level(const std::string& name) {
 class Levels {
  public:
   Levels() = default;
-  explicit Levels(std::vector<Level> of_a_size) : all(std::move(of_a_size)) {
+  // blocks: of the network, if there is one
+  explicit Levels(std::vector<Level> of_a_size, int blocks = 0) : all(std::move(of_a_size)), of_model(blocks) {
     for (const Worth& w : worth()) {
       if (all.empty() || w.frame != all[0].frame) continue;
       for (int l = 0; l < size(); ++l)
@@ -82,12 +86,14 @@ class Levels {
 
   std::vector<Level> all;      // the fastest first
   std::vector<int> automatic;  // those of `all` that are worth their time
+  int of_model = 0;            // the blocks of the network, 0 without one
 
   int size() const { return static_cast<int>(all.size()); }
   // Where nobody has timed the GPU
   int of(Preset p) const { return p == SMOOTH ? automatic.front() : p == BALANCED ? balanced_ : automatic.back(); }
   // What a program asks for: a preset, which gets faster while the GPU does not keep up; "max-720-5", which does so too, from this level on, for programs that
-  // know the GPU; or "720-5", which stays. A size of video without that level takes the best one that is no larger. level -1: it is none of these
+  // know the GPU; or "720-5", which stays. A size of video without that level takes the best one that is no larger. level -1: it is none of these, or it
+  // runs more blocks than the network has
   struct Wish {
     int level;
     bool stays;
@@ -97,7 +103,7 @@ class Levels {
       if (name == kPresets[p]) return {of(p), false};
     const bool most = name.rfind("max-", 0) == 0;
     const auto [lines, blocks] = numbers_of(name.substr(most ? 4 : 0), '-', "full");
-    if (lines < 1 || blocks < 1) return {-1, false};
+    if (lines < 1 || blocks < 1 || (of_model && blocks > of_model)) return {-1, false};
     int found = -1;
     for (int l = size() - 1; l >= 0; --l) {
       const int n = all[l].named_lines();

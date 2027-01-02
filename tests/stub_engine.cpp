@@ -1,12 +1,13 @@
 // Stands in for the network where the tests are about everything around it: the output is the nearer of the two frames. RIFE_STUB_LOG names a file that gets a
 // line per engine and per computed frame; RIFE_STUB_FAIL is the number of calls after which every one fails; RIFE_STUB_MS is the time a computation takes, one
-// after the other as on a GPU, at the best level and proportionally less at the others. RIFE_STUB_PREPARE is how many seconds it takes to make a level ready:
-// first the one that is asked for, then those below it, then those above. Without it all are ready at once.
-// RIFE_STUB_KERNELS (the fastest ones; behind those for matrices are the plain ones) and RIFE_STUB_DRIVER are what the GPU says of itself; RIFE_STUB_FAULTS,
-// such as "matrix=wrong plain=crash", are what its kernels do, "cpu=wrong" what the processor does. RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one
-// that does not run the engine, "software" for one that is a program on the processor. RIFE_STUB_CPU: what the processor lacks. RIFE_STUB_DSP is the signal
-// processor beside the GPU, "dsp=" in RIFE_STUB_FAULTS what the two do together; also "absent": it does not start, "other": it has no room, and "lost": it
-// stops, after RIFE_STUB_LOSE frames of a film. RIFE_STUB_BUSY: rife_tune finds other programs on the GPU.
+// after the other as on a GPU, at the best level and proportionally less at the others. RIFE_STUB_BESIDE: ms that a computation takes beside the GPU, which no
+// figure of the engine has. RIFE_STUB_PREPARE is how many seconds it takes to make a level ready: first the one that is asked for, then those below it, then
+// those above. Without it all are ready at once. RIFE_STUB_KERNELS (the fastest ones; behind those for matrices are the plain ones) and RIFE_STUB_DRIVER are
+// what the GPU says of itself; RIFE_STUB_FAULTS, such as "matrix=wrong plain=crash", are what its kernels do, "cpu=wrong" what the processor does.
+// RIFE_STUB_GPUS: "none", "no Vulkan", "old" for only the one that does not run the engine, "software" for one that is a program on the processor.
+// RIFE_STUB_CPU: what the processor lacks. RIFE_STUB_DSP is the signal processor beside the GPU, "dsp=" in RIFE_STUB_FAULTS what the two do together; also
+// "absent": it does not start, "other": it has no room, and "lost": it stops, after RIFE_STUB_LOSE frames of a film. RIFE_STUB_BUSY: rife_tune finds other
+// programs on the GPU.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -70,6 +71,7 @@ struct StubEngine::State {
   bool dsp = false;
   std::atomic<int> until{INT_MAX};  // calls until the DSP is gone
   std::mutex gpu, choice_mutex;
+  std::mutex copying;
   std::unique_ptr<LevelChoice> choice;
 
   // Seconds per level, and when the first one was asked for
@@ -197,6 +199,10 @@ double StubEngine::interpolate(const rife_frame& given_a, const rife_frame& give
       check_gpu_ = {};
     }
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(state_->takes(level)));
+  }
+  if (const std::string beside_the_gpu = environment("RIFE_STUB_BESIDE"); !beside_the_gpu.empty()) {  // copies and waits, one after the other
+    const std::lock_guard<std::mutex> lock(state_->copying);
+    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(std::atof(beside_the_gpu.c_str())));
   }
   if (state_->fault == "crash") std::_Exit(3);
   while (state_->fault == "hang") std::this_thread::sleep_for(std::chrono::seconds(1));

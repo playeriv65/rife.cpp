@@ -138,7 +138,7 @@ class Player {
         off_(off),
         chroma_location_(chroma_location),
         intervals_(off, realtime, v),
-        levels(model.levels_for(v.width, v.height)) {
+        levels(model.levels_for(v.width, v.height), static_cast<int>(model.blocks.size())) {
     for (const Level& l : levels.all) {
       const Size size = picture_size(v, l.lines, lines, model.padding());
       auto it = std::find_if(networks_.begin(), networks_.end(), [&](const auto& n) { return n->size == size; });
@@ -449,7 +449,7 @@ EXPORT(rife_web_level_name) const char* rife_web_level_name(int level) {
 EXPORT(rife_web_find_level) int rife_web_find_level(const char* name, int* stays) {  // -1 and `failure`: there is none
   const Levels::Wish wish = player->levels.find(name);
   *stays = wish.stays;
-  if (wish.level < 0) failure = no_level(name);
+  if (wish.level < 0) failure = no_level(name, player->levels.of_model);
   return wish.level;
 }
 EXPORT(rife_web_automatic) int rife_web_automatic(int level) {

@@ -206,7 +206,7 @@ struct rife {
     }
   }
   void name_levels(const Model& m, const rife_video& v) {
-    levels = Levels(m.levels_for(v.width, v.height));
+    levels = Levels(m.levels_for(v.width, v.height), static_cast<int>(m.blocks.size()));
     for (const Level& l : levels.all) names.push_back(name_of(l));
   }
   std::shared_ptr<Engine> opened(const std::string& with);
@@ -600,7 +600,7 @@ rife_wish rife_find_level(const rife* r, const char* name) {
       [&] {
         require(name, "an argument is NULL");
         const Levels::Wish wish = (r ? r->levels : Levels(std::vector<Level>(1))).find(name);
-        require(wish.level >= 0, no_level(name));
+        require(wish.level >= 0, no_level(name, r ? r->levels.of_model : 0));
         return rife_wish{wish.level, wish.stays};
       },
       rife_wish{-1, 0});

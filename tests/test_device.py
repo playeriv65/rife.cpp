@@ -150,3 +150,33 @@ def test_coefficient_choice_survives_new_video_but_not_new_driver(small_model, t
     path.write_bytes(stale)
     open_video(1, 0)
     assert path.read_bytes().endswith(saved[-15:])
+
+
+@pytest.mark.skipif(not LAVAPIPE, reason="needs Mesa's Vulkan for the CPU")
+def test_a_gpu_that_hangs_is_left_alone(small_model):
+    """Once the wait for a fence ran out, nothing waits for the device again, also not to free its memory, which it may still use: Vulkan has no time limit for
+    that wait. RIFE_LACKS=signal: from then on no fence is signalled and the device never becomes idle"""
+    asks = f"""
+import os
+import sys
+import numpy as np
+sys.path.insert(0, {str(ROOT / 'python')!r})
+from rife.library import Library, Video, frame
+library = Library({str(built('rife_emulated'))!r})
+pictures = [frame([np.full((64, 64), v, np.uint8)] * 3, n + 1, full_range=1) for n, v in enumerate((90, 160))]
+with library.open({str(small_model)!r}, Video(64, 64, 8, 0, 0, 1)) as network:
+    network.interpolate(*pictures, 0.5)
+    os.environ['RIFE_LACKS'] = 'signal'
+    for _ in range(2):
+        try:
+            network.interpolate(*pictures, 0.5)
+        except RuntimeError as e:
+            print(e)
+print('closed')
+"""
+    environment = {**os.environ, 'RIFE_STEP': 'plain'}
+    done = subprocess.run(
+        [sys.executable, '-c', asks], capture_output=True, text=True, env=environment, timeout=60, check=True
+    )
+    said = done.stdout.splitlines()
+    assert len(said) == 3 and 'did not finish before the timeout' in said[0] and said[2] == 'closed'

@@ -95,6 +95,12 @@ rife* Interpolator::open(const Computing& c, const rife_video& video, bool realt
               rife_error(), why == RIFE_FAILED || why == RIFE_WRONG_PICTURE ? kFailed : kNotRun);
 }
 
+int Interpolator::level(const std::string& name) const {
+  const int level = rife_find_level(r_, name.c_str()).level;
+  if (level < 0) throw Error("bad_argument", rife_error(), kNotRun);
+  return level;
+}
+
 Compiled compiled(const rife* r, int level) {
   if (const Compiled c = compiled_elsewhere; !r && c.needed) return c;
   Compiled c = {};

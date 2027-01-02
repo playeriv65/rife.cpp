@@ -5,7 +5,7 @@ import itertools
 
 import pytest
 from conftest import built
-from rife.library import Video
+from rife.library import Error, Video
 
 HD = (1080, ((360, 3), (480, 3), (720, 3), (720, 4), (0, 4)))
 QHD = (1440, ((480, 3), (720, 3), (1080, 3), (1080, 4), (0, 4)))
@@ -176,6 +176,15 @@ def test_no_preset_is_slower_than_a_better_one(core, took, smooth, at_60, at_120
         found = search(core, UHD, [*took, 99], hint=hint)
         assert (found[5], *found[:3]) == (smooth, at_60, at_120, keeps_up)
     assert search(core, UHD, [10, 8, 9.5, 30, 99])[5] == '720-4'  # the fastest, not the best of the faster ones
+
+
+def test_more_blocks_than_the_model_has_are_refused(library, small_model):
+    """Two blocks: "480-9" is no level of it, whatever the size of the video; a size without a level takes a smaller one"""
+    with library.open(small_model, Video(1280, 720, 8, 1, 1)) as network:
+        assert network.find_level('720-2').level == network.find_level('max-2160-2').level == 1
+        for name in ('480-3', 'max-480-9', 'full-5'):
+            with pytest.raises(Error, match=f'{name} is no level of this model, which has 2 blocks'):
+                network.find_level(name)
 
 
 @pytest.mark.parametrize(

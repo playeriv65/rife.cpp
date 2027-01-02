@@ -67,7 +67,7 @@ class Interpolator {
   int gpu() const { return gpu_; }  // that computes: the processor in place of one with wrong pictures
   int levels() const { return rife_levels(r_); }
   std::string name(int level) const { return rife_level_name(r_, level); }
-  int level(const std::string& name) const { return rife_find_level(r_, name.c_str()).level; }
+  int level(const std::string& name) const;  // of the names that rife_find_level takes
   std::string kernels() const { return rife_kernels(r_); }
   // outputs: see rife_interpolate_one_of. beside: another method for the right half (rife_method), or 0
   void interpolate(const rife_frame& a, const rife_frame& b, double t, int level, int outputs, rife_output& out, int beside = 0) const;

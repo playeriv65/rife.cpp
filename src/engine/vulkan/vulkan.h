@@ -344,6 +344,8 @@ class Vulkan {
   VkCommandBuffer setup();
   mutable std::mutex queue_mutex_;
   mutable std::atomic<bool> failed_{false};
+  mutable std::atomic<bool> hung_{false};  // a wait ran out: the GPU may be at work for ever, and nothing waits for it again
+  VkResult wait_for_device() const;        // vkDeviceWaitIdle, which has no time limit
   void failed(VkResult result, const char* what) const;
 #ifdef __ANDROID__
   std::set<DriverContext> contexts_;  // of `dev`
